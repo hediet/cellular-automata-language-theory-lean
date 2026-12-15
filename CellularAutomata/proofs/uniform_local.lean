@@ -1,0 +1,48 @@
+import CellularAutomata.proofs.uniform_local.expressions
+import CellularAutomata.proofs.uniform_local.program
+import CellularAutomata.proofs.uniform_local.correctness
+import CellularAutomata.proofs.uniform_local.composition
+import CellularAutomata.proofs.uniform_local.examples
+import CellularAutomata.proofs.uniform_local.pipelines
+import CellularAutomata.proofs.uniform_local.branching
+import CellularAutomata.proofs.uniform_local.bursts
+import CellularAutomata.proofs.uniform_local.diagonal
+import CellularAutomata.proofs.uniform_local.hardness
+
+/-!
+# Uniform opaque-state local simulation
+
+`UniformLocal.Program` is a finite program parameterized by a target CA.
+`Program.compile` interprets it as a radius-one CA transformer. Primitive
+wrappers have finite control and a fixed number of target-state registers.
+Expressions can copy states, embed input symbols, apply the target transition,
+and observe target outputs. They cannot enumerate, compare, pattern-match,
+or otherwise inspect the target's internal state representation.
+
+Programs admit static composition: an outer wrapper targets the entire inner
+compiled CA. This remains a local CA, not a scheduled sequence of computations.
+The syntax deliberately permits finite nesting; no flattening theorem into a
+single primitive `LocalRule` is claimed.
+
+`CellAutomaton.IsUniformlyLocal f` asserts that one such program implements
+`f` for every target. Endpoint correctness is an independent predicate,
+`PreservesRtEndpointOn`. Both implementation and correctness compose.
+
+`Advice.IsUniformlyLocallySimulatable` requires one program per alphabet lift
+and output alphabet, chosen before the target CA. Its target receives both
+input and advice, matching advised recognition. It has no empty-word endpoint
+obligation and makes no time-zero or whole-diagram decoding assertion.
+
+`pipelines` gives actual programs for scans, CART, two-stage advice, and
+both finite-stage hierarchies. They compose and zip, and yield strong RT
+closure and state-space naturality. With bounded anticipation even weak
+semantic closure suffices for uniform simulation.
+
+`Program.volume_bound` limits the number of distinct free subterms across
+any finite batch. Bounded distortion is equivalent to linear expansion of
+prefix trees. `StableExpansion` tests this after all input-retaining lifts;
+it is necessary but not sufficient. `stable_marker_iff` gives an exact
+interval test for single length markers. Even on unary inputs, exact middle
+and asymptotically accurate interior rational markers cannot be simulated.
+This is not semantic nonclosure: `hardness` identifies the missing step.
+-/

@@ -1,0 +1,127 @@
+\def\shorttitle{Trace composition}
+\def\papertitle{Composing two streams at the real-time deadline}
+\input{style}
+\begin{abstract}
+An automaton reports one letter per round at its leftmost input cell.
+Can a second automaton read that report as a spatial input without
+missing a single deadline? We give a construction. Groups of three
+letters become available two rounds farther apart at successive sites.
+The receiving computation spends three rounds per group, enough to
+absorb the stagger in starting times.
+\end{abstract}
+
+\section{Trace composition reduces to the last letter}
+On the integer line put a word $w$ in sites $0,\ldots,n-1$ and a
+distinguished exterior symbol elsewhere. A letter, including the exterior,
+determines an initial state. A common rule $d:Q^3\to Q$ updates each
+site from its left neighbor, itself and its right neighbor. A map
+$o:Q\to B$ reads a letter. All alphabets and state sets are finite.
+Write $C(t,i)$ for the state at round $t$, position $i$.
+\begin{definition}[Origin trace]
+$T_C(w)$ is the word $o(C(0,0))\cdots o(C(n-1,0))$, empty for $n=0$.
+This is a temporal output, not the row of states at time $n-1$.
+\end{definition}
+\begin{theorem}[Composition]
+For any compatible $A,B$ there is a machine $C$ with
+$T_C(w)=T_B(T_A(w))$ for every $w$.
+\end{theorem}
+\topic{Example}
+An input track moving left reports $w$ itself. Add a toggle at the
+origin to report the parity of each prefix of a binary word. Feeding
+this trace to a second prefix-parity machine turns $1011$ into $1101$
+and then $1001$. In general the second machine need not be a finite
+streaming algorithm: its cells communicate in both directions.
+
+\begin{lemma}[Prefix principle]
+It suffices to match the last letter on every nonempty word.
+\end{lemma}
+\begin{proof}
+At time $t$ the origin depends only on sites $-t,\ldots,t$.
+Thus truncating after letter $t+1$ preserves the first $t+1$ outputs.
+Apply this twice to the composed function and once to the candidate.
+\end{proof}
+
+\section{Turning a column into input blocks}
+Let $a_t$ be the $t$th output of $A$, indexed from zero, replaced by
+the exterior symbol for $t\ge n$. The replacement needs only a track
+shifting input presence to the left. We need triples
+$X_p=(a_{3p},a_{3p+1},a_{3p+2})$ at position $p\ge0$; negative
+positions receive exterior triples. Computing $a_{3p}$ at the origin
+and then shipping it to $p$ would take $4p$ rounds.
+
+\begin{lemma}[Diagonal delivery]
+On nonempty inputs a finite machine can emit $X_p$ once at site $p$
+at time $3+2|p|$, with the same schedule for exterior triples.
+\end{lemma}
+\begin{proof}[Construction]
+First shear the producer to a machine $D$ using only self and right.
+At $(2t,i)$ it stores $A(t,i+t)$; at odd rounds it stores two
+adjacent values. Two overlapping pairs give exactly the three inputs
+for the next even value. On the negative half-line group the diagonal
+into triples. Lane $j=0,1,2$ at $(u,i)$ stands for
+\[
+                   D(u-2i-j,3i+j),\qquad -u\le i<0 .
+\]
+To advance a block, update lane 2 from its old value and lane 0 of
+the block to the right, then lane 1 using the new lane 2, then lane 0
+using the new lane 1. Indeed the right operand for lane 2 has time
+$u-2i-2$. At the seam use the uncompressed nonnegative half-line.
+Before the input arrives, an empty dependency interval has a common
+state depending only on time; its finite orbit can be tracked separately.
+Equivalently one may first make the empty exterior quiescent, keeping
+the background phase where the input has arrived.
+
+Convert the resulting one-way machine back by reading $(2t,x-t)$
+at $(t,x)$: two one-way steps need only the three adjacent sites.
+Substitution gives the following samples, with odd pairs decoded by
+selecting the appropriate component.
+\[
+\begin{array}{ccl}
+\text{round}&\text{site}&\text{available output}\\ \midrule
+2p&p&a_{3p}\\
+2p+1&p&a_{3p+1}\\
+2p+2&p+1&a_{3p+2},\ a_{3p+3}
+\end{array}
+\]
+The first sample at $p=0$ is the initial letter. Retain a bounded
+history and the previous right neighbor. The three samples now meet
+at $(2p+3,p)$. A pulse starting at the left edge and moving one site
+every two ticks in each direction selects the emission time.
+\end{proof}
+
+\section{Staggered simulation}
+Pack the consumer into triples too. A single update of three adjacent
+blocks can compute the central block three rounds later: the required
+interval is exactly nine cells. Remember the three intermediate
+outputs at the first lane. After $j+1$ packed updates the report at
+the origin contains the original outputs at $3j,3j+1,3j+2$.
+
+\begin{lemma}[One saved generation suffices]
+At site $p$ the packed state of generation $g$ can be held throughout
+the three ticks starting at $3+2|p|+3g$.
+\end{lemma}
+\begin{proof}
+Initialize on the local emission. Just before changing to generation
+$g+1$, a neighbor that started two ticks later has just reached $g$.
+A neighbor that started two ticks earlier is already at $g+1$ and
+still has $g$ in its previous register. The local phase counters
+distinguish the cases. This proves the invariant by induction, including
+the origin where both neighbors started later.
+\end{proof}
+At the origin the first useful block arrives at round six. Serialize
+it and subsequent blocks in order. Output $t$ now occurs at $t+6$.
+
+\section{Removing the fixed delay}
+By the prefix principle we need only recover the last output, now
+available at $n-1+6$. At this endpoint both neighboring states can
+be predicted without waiting another round.
+
+\input{lookahead}
+
+\begin{proof}[Proof of the theorem]
+Iterate Lemma~\ref{lem:save} six times. Even the earliest readout,
+at $t=n-1$, satisfies $n\le t+1$. Apply the prefix principle.
+In particular no speedup was assumed for outputs before their inputs
+could have arrived.
+\end{proof}
+\end{document}

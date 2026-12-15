@@ -1,0 +1,51 @@
+\begin{theorem}[Sequential orbits]\label{thm:orbit}
+If \(\RT=\LT\), there exist an integer \(c>1\) and a single algorithm
+which, given a Boolean circuit \(f:\bits^s\to\bits^s\) and two states
+\(x,y\in\bits^s\), decides whether \(f^j(x)=y\) for some \(j\ge0\)
+in time
+\[
+                   2^{(1-1/c)s} (|f|+s+1)^{O(1)} .
+\]
+The same \(c\) works for all widths, circuits and endpoints.
+\prooflink{proof:orbit}
+\end{theorem}
+
+The direct algorithm follows the orbit for up to \(2^s\) steps.
+Each query depends on the preceding answer. Theorem~\ref{thm:orbit}
+gives a saving even when the successor has no known structure beyond
+its circuit description. Here \(|f|\) is the bit length of a gate list
+with wire indices and output selectors; the input gives the width in
+unary and both endpoints explicitly.
+
+To transfer the saving to a machine computation, encode one step by
+the circuit and use a distinguished accepting configuration as the
+target. We charge separately for constructing this description and
+for the number of bits it takes to name a configuration.
+
+\begin{definition}[Exact configuration width]\label{def:space}
+For \(s:\mathbb N\to\mathbb N\), a language belongs to
+\(\mathsf{ConfigurationSpace}(s)\) if a polynomial-time machine, on each
+input \(w\) of length \(n\), produces a successor circuit \(f_w\)
+and two states \(x_w,y_w\) of a common width at most \(s(n)\), with
+\[
+             w\text{ in the language}
+             \quad\Longleftrightarrow\quad
+             \exists j\ge0:\ f_w^j(x_w)=y_w .
+\]
+\end{definition}
+
+\begin{corollary}[Exact-width acceleration]\label{cor:space}
+If \(\RT=\LT\), there is an integer \(c>1\) such that for every \(s\),
+\[
+ \mathsf{ConfigurationSpace}(s)\ \subseteq\
+ \mathsf{DTIME}\!\left(2^{(1-1/c)s(n)}(n+1)^{O(1)}\right).
+\]
+Consequently, ruling out such a uniform saving separates \(\RT\)
+from \(\LT\).
+\prooflink{proof:space}
+\end{corollary}
+
+The polynomial may depend on the language. The fractional saving
+may not. Definition~\ref{def:space} is deliberately different from a
+work-tape bound of \(O(s(n))\) cells: even a factor of two in the
+number of configuration bits would change the exponent.

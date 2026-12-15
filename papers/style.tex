@@ -1,0 +1,46 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo,courier,amsmath,amssymb,amsthm,booktabs,microtype}
+\usepackage[margin=29mm,top=27mm,bottom=27mm,headheight=15pt]{geometry}
+\usepackage{xcolor,fancyhdr}
+\definecolor{ink}{HTML}{152D42}
+\definecolor{teal}{HTML}{006862}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{ink}\textsc{\shorttitle}}
+\fancyhead[R]{\small\color{teal}\nouppercase{\leftmark}}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection.\enspace #1}{}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{2pt plus 1pt}
+\setlength{\emergencystretch}{1em}
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+\newcommand{\RT}{\mathsf{RT}}
+\newcommand{\LT}{\mathsf{LT}}
+\newcommand{\poly}{\operatorname{poly}}
+\newcommand{\bits}{\{0,1\}}
+\newcommand{\rev}{\operatorname{rev}}
+\newcommand{\acc}{\mathsf{yes}}
+\newcommand{\st}{\mathsf{start}}
+\newcommand{\topic}[1]{\par\medskip\noindent\textbf{\color{teal}#1}\enspace}
+\newcommand{\prooflink}[1]{\unskip\nobreak\hfill\penalty50\hskip1em\null\nobreak
+  \hfill\textnormal{\small\hyperref[#1]{Proof on p.~\pageref*{#1}}}}
+\usepackage[colorlinks,linkcolor=teal,urlcolor=teal,citecolor=teal,
+  pdftitle={\papertitle},pdfdisplaydoctitle]{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\paperhead}{%
+  \thispagestyle{plain}
+  \noindent{\color{teal}\small\textsc{Cellular automata \quad / \quad \shorttitle}}\par
+  \vspace{5mm}\noindent{\LARGE\bfseries\color{ink}\papertitle\par}
+  \vspace{3mm}\hrule}
+
+\begin{document}
+\paperhead

@@ -1,0 +1,108 @@
+\section{Preliminaries}\label{sec:prelim}
+
+\subsection{Recognizers and clocks}
+
+A recognizer has a finite state set \(Q\), an injective input map
+from a fixed alphabet into \(Q\), a blank \(q_0\), a local rule
+\(d:Q^3\to Q\) with \(d(q_0,q_0,q_0)=q_0\), and a set of accepting
+states. At round zero the input occupies sites \(0,\ldots,n-1\)
+of \(\mathbb Z\); all other sites are blank. The row \(S\) evolves by
+\[
+ S_i(t+1)=d(S_{i-1}(t),S_i(t),S_{i+1}(t)).
+\]
+Only the state at zero at the specified round determines acceptance.
+An earlier visit to an accepting state does not count. Real time
+means \(\max(0,n-1)\); linear time here means exactly \(2n\).
+Write \(\RT_A,\LT_A\) for these classes over a finite nonempty
+alphabet \(A\); subscript \(2\), or no subscript, denotes binary.
+The empty decision can always be set separately: tag the initial
+letters, and distinguish the quiescent blank from all active states
+as in Lemma~\ref{lem:blank}.
+
+\begin{lemma}[Clock inclusion]\label{lem:inclusion}
+\(\RT_A\subseteq\LT_A\) for every \(A\).
+\end{lemma}
+\begin{proof}
+Given a recognizer, store three fields per cell, initially all copies
+of its initial state. At each update replace \((a,b,c)\) by
+\((b,c,d(b_{\rm left},b,b_{\rm right}))\). At even round \(2t\)
+the three rows are the original rows at times
+\(\max(0,t-1),t,t\), by induction in pairs of steps.
+Read the first field at \(2n\). The triple of blanks is quiescent.
+\end{proof}
+
+\begin{lemma}[Uniform exterior]\label{lem:blank}
+For a nonempty input, a construction with an arbitrary evolving
+uniform exterior and a possibly noninjective input map can be replaced
+by a recognizer with the same output at zero at every round.
+\end{lemma}
+\begin{proof}
+Let \(q_{t+1}=d(q_t,q_t,q_t)\) be the evolution of the uniform
+blank row of the construction. Initially mark just the input sites
+active. At time \(t\) keep the true state and \(q_t\) at every active
+site. Whenever the three-site neighborhood contains an active site,
+read \(q_t\) from one such site, substitute it for every inactive
+argument, and apply \(d\). Mark the result active with background
+\(q_{t+1}\). In particular a newly activated site performs the
+transition on that very round. Three inactive sites produce the
+inactive blank. By induction the active interval is
+\([-t,n-1+t]\) and outside it the original state is \(q_t\).
+An extra input-letter tag, ignored by the readout and erased on the
+first update, makes the embedding injective.
+\end{proof}
+
+\subsection{The program model and its cost}
+
+The recognizers above have a fixed rule. To use one recognizer for
+many different computations, we will put a list of rules in its input.
+The following is the language of programs it will interpret.
+
+\begin{definition}[Array program]\label{def:array}
+An array program \(P=(I_1,\ldots,I_L)\) is a list of local rules,
+one per round, rather than a single rule repeated every round.
+Each cell stores eight bits, so an instruction \(I_j\) can be any
+function \(S^3\to S\) with \(S=\bits^8\).
+
+A \emph{track} is one bit position across all cells. On input
+\(h=h_1\cdots h_m\), the initial row \(M_0\) has a one on the
+\(\mathsf{origin}\) track at cell zero (the \emph{pin}) and
+\(h_i\) on the \(\mathsf{arg}\) track at cell \(i\) for \(1\le i\le m\).
+All other bits are zero. Round \(j\) updates all cells simultaneously:
+\[
+  M_j(i)=I_j\bigl(M_{j-1}(i-1),\,M_{j-1}(i),\,M_{j-1}(i+1)\bigr).
+\]
+The output \(P(h)\) is the \(\mathsf{answer}\) bit of \(M_L(0)\).
+The cost is \(L=|P|\) rounds.
+\end{definition}
+
+\noindent\textbf{Example.}
+Repeat \(\mathsf{arg}\gets\mathsf{right.arg}\) for \(k\) rounds:
+each cell copies its right neighbor's argument bit, shifting the track
+left. Then copy \(\mathsf{arg}\) to \(\mathsf{answer}\) in every cell.
+This returns \(h_k\) for \(1\le k\le m\), and zero for \(k>m\).
+Thus even two instructions suffice to write infinitely many programs.
+
+The instruction set is fixed before we assume \(\RT=\LT\).
+Juxtaposition denotes concatenation and \(\rev\) reversal.
+Appending zeros to an argument leaves \(M_0\) unchanged.
+
+\begin{lemma}[Simulation on tapes]\label{lem:tape}
+Given a program of length \(L\), a deterministic multitape machine
+computes \(P(\varepsilon)\) in \(O((L+1)^2)\) time.
+\end{lemma}
+\begin{proof}
+Count the instructions and write the initial row on sites \(-L\)
+through \(L\). For each instruction sweep the row with a window of
+three cells and write the updated interior on a second tape. Omit
+both endpoints. After \(t\) sweeps the retained sites are precisely
+\([-L+t,L-t]\); their neighborhoods were present on the preceding
+sweep. Swapping tapes and rewinding costs at most another linear
+scan per round. The final row consists of the origin alone. The
+finite instruction table gives constant time per window.
+\end{proof}
+
+We count both the time to \emph{write} a program and the time to
+simulate it. The abbreviations \(\poly(N)\) and \((N+1)^{O(1)}\)
+allow fixed polynomial factors, never a change in a displayed
+exponential rate. In particular, a polynomial-time transformation of
+an already exponential program can destroy a saving in the exponent.

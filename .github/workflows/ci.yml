@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      MATHLIB_NO_CACHE_ON_UPDATE: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check README statistics
+        run: |
+          lines=$(git ls-files -z -- '*.lean' | xargs -0 cat | wc -l)
+          files=$(git ls-files -- '*.lean' | wc -l)
+          echo "$lines Lean lines in $files files"
+          grep -F "$(( (lines + 500) / 1000 )) KLOC across $files Lean files" README.md
+
+      - name: Install elan
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Cache dependencies only
+        id: lake
+        uses: actions/cache@v4
+        with:
+          path: .lake/packages
+          key: lake-${{ runner.os }}-${{ hashFiles('lake-manifest.json', 'lakefile.lean', 'lean-toolchain') }}
+
+      - name: Get imported Mathlib modules
+        if: steps.lake.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          # A full Mathlib restore plus Frontier exceeds the hosted runner's disk.
+          imports=$(lake query +CellularAutomata:transImports | grep -E '^Mathlib(\.|$)')
+          mapfile -t modules <<< "$imports"
+          lake exe cache get "${modules[@]}"
+
+      - name: Get missing CSLib Frontier artifacts
+        if: steps.lake.outputs.cache-hit != 'true'
+        run: .lake/packages/cslib-frontier/scripts/cache/get-missing.sh
+
+      - name: Build and audit transitive axioms of every proof module
+        run: lake build
+
+      - name: Replay the solution export in the Lean kernel
+        run: |
+          bash scripts/exports.sh
+          lake env leanchecker --silent --from-export build/Solution.ndjson
+
+  exposition:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Typeset manuscripts and check cross-references
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends texlive-latex-base texlive-latex-recommended texlive-fonts-recommended
+          sh papers/build.sh

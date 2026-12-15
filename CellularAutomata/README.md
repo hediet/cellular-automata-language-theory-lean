@@ -1,0 +1,65 @@
+# Guide to the proofs
+
+Start with the [16 statements](Challenge.lean), their [definitions](Model.lean) and the corresponding [proofs](Solution.lean). [results.lean](results.lean) is the broader catalog, including the advice classes, geometry and unconditional constructions. The imported [open questions](open_questions.lean) are recorded as propositions to investigate, not axioms assumed by the proofs.
+
+## Conditional theorems
+
+The [public statements](Challenge.lean#L56) use [CSLib Frontier's clock definitions](https://github.com/cslib-community/cslib-frontier/blob/35d59c1216b1d28751a3193273e1edf550c1c105/CslibFrontier/Computability/Automata/Cellular.lean). In the [QBF model](Model.lean#L88), `Prenex.language` consists of the true formulas, `Prenex.encoding` encodes the input in binary, and `Prenex.binders` counts the quantifiers. The power `1/2` gives the square-root exponent.
+
+```lean
+open Cslib.Automata.CA Cslib.Complexity
+
+def QBFHardness : Prop :=
+  ¬DecidableInPowerExpTime Prenex.language Prenex.encoding Prenex.binders (1/2)
+
+theorem qbf_hard_of_weakETH : WeakETH → QBFHardness
+theorem ne_of_qbf_hard : QBFHardness → realTime Bool ≠ linearTime Bool
+```
+
+In the [orbit model](Model.lean#L91), `Sigma.fst` extracts the state width in bits. The [proof](Solution.lean#L177) gives one constant for all circuits.
+
+```lean
+theorem orbit_speedup (h : realTime Bool = linearTime Bool) :
+    ∃ c : ℕ, 1 < c ∧ DecidableInExpTime Orbit.language Orbit.encoding Sigma.fst (1 - 1 / c)
+```
+
+## Machines and clocks
+
+The internal [automaton model](defs.lean) allows a changing exterior and noninjective letter initialization. [Frontier equivalence](proofs/language/frontier_equivalence.lean) proves equality of the language classes, not an identification of state types. [Linear speedup](proofs/constructions/linear_time_speedup.lean) relates linear clocks to twice the real-time deadline. The [alternative characterization](results.lean#L338) identifies real time with the reversals of one-way linear-time languages under the specified observation convention.
+
+**From binary to arbitrary alphabets.** [Binary collapse implies collapse on every finite nonempty alphabet](Solution.lean#L108). The papers on QBF and orbits prove this directly by expanding and packing pairs at the two exact clocks. [Lean](proofs/conditional/binary.lean) reuses the reversal theorem instead: binary collapse gives ordinary reversal closure, pair coding lifts that closure to all alphabets, and [Ibarra–Jiang](proofs/rt_eq_2n_iff_rt_eq_rt_rev/rt_eq_2n_iff_rt_eq_rt_rev.lean) gives collapse. The fresh padding symbol is why that proof needs larger alphabets: pad on the right, reverse, [remove the left padding](proofs/rt_eq_2n_iff_rt_eq_rt_rev/lx_rt_implies_rt.lean), then reverse again.
+
+## Advice
+
+The arrows below are proved inclusions. Only the first horizontal inclusion is asserted strict here, for Boolean outputs and any finite nonempty input alphabet. The two finite-stage syntaxes are **not** identified.
+
+```text
+two-stage  ⊊  single fractional stage  →  fractional finite stages
+                                                    │
+locally clocked finite stages ────────────────────┐  │
+                                                 ▼  ▼
+                                            uniform local
+                                                 │
+                                                 ▼
+                                              RT-closed  →  weakly RT-closed
+```
+
+* [Trace composition](proofs/advice_theory/compose_trace_rt/) uses triples and staggered clocks. [Finite RT disclosure](proofs/advice_theory/finite_rt_disclosure.lean) recovers two-stage advice from observable information on prefixes. [Finite future variation](proofs/advice_theory/finite_future_variation_iff_free_disclosure.lean) instead allows an unrestricted observation.
+* [Fractional stages](proofs/advice_theory/fractional/classes.lean) use a common cut inside a rational band. [The log marker](proofs/advice_theory/fractional/log_marker.lean) proves strictness. [Local packet readout](proofs/advice_theory/local_horizon/) gives a separate construction with domain-relative timing contracts.
+* [Uniform programs](proofs/uniform_local/program.lean) have finite control independent of the target. The [pipeline compiler](proofs/uniform_local/pipelines.lean) proves the two inclusions. The [volume bound](proofs/uniform_local/volume.lean) is necessary even for a Boolean endpoint, and [middle markers](proofs/uniform_local/markers.lean) violate it. [Prefix counting](proofs/uniform_local/prefixes.lean) gives a geometric formulation. [Diagonal broadcast](proofs/uniform_local/diagonal.lean) shows why geometry alone cannot imply effective elimination.
+
+## Binary language and conditional algorithms
+
+* **Complete language:** [compile a reversed argument](proofs/conditional/reversal.lean), [execute it with a fixed reader](proofs/conditional/reader.lean), [encode the reader in binary](proofs/conditional/witness.lean). The [header removal theorem](proofs/conditional/remove.lean) needs the projection to work for every sufficiently large capacity, not just the input length.
+* **Common simulation:** On the interpreter's token alphabet, `reverse_of_collapse` gives a stronger operation than ordinary reversal: a recognizer can consult the input **and** its reversal together. At each prefix deadline the [fixed interpreter](proofs/conditional/skew.lean) reads the same program forwards and the newest query backwards. [Batch evaluation and search](proofs/conditional/search.lean) compile this trace into another [array program](proofs/conditional/array.lean). The [multitape bounds](proofs/conditional/multitape.lean) count both writing and running the code.
+* **Quantified formulas:** [trace invariant](proofs/conditional/qbfTrace.lean), [program generation](proofs/conditional/qbfCompile.lean), [solver](proofs/conditional/qbfSolver.lean), [hardness implication](proofs/conditional/qbfHardness.lean).
+* **Sequential orbits:** [Toeplitz hashing](proofs/conditional/orbitHash.lean), [landmarks](proofs/conditional/orbitLandmarks.lean), [split-state powering](proofs/conditional/orbitPower.lean), [fine](proofs/conditional/orbitFine.lean) and [coarse](proofs/conditional/orbitCoarse.lean) simulations, [clock inequalities](proofs/conditional/orbitClock.lean), [uniform generation](proofs/conditional/orbitGenerator.lean). [frontier.lean](frontier.lean) transfers the exact-width bound to generated systems and distinguishes it from an asymptotic space bound.
+
+## Verification
+
+The [toolchain](../lean-toolchain) and [dependencies](../lake-manifest.json) are pinned. [CI](../.github/workflows/ci.yml) shows how to restore the required dependency caches.
+
+1. [Model](Model.lean) imports Frontier, not our proof library. The 16 intentional `sorry` placeholders in [Challenge](Challenge.lean) are comparator inputs only.
+2. Run `lake build` at the repository root. [Solution](Solution.lean) proves the claims without importing the challenge. The [root audit](../CellularAutomata.lean) rejects an imported challenge and checks all project modules in the proof closure, including the catalog and open questions.
+3. In a trusted built checkout, run `bash scripts/exports.sh` followed by `lake env leanchecker --silent --from-export build/Solution.ndjson` to replay the kernel.
+4. For an independent comparison, run `lake comparator` on Linux with working `bubblewrap` namespaces in a clean checkout without a pre-existing Lake build directory. This builds both inputs in isolation and compares the [configured targets](../comparator.json).

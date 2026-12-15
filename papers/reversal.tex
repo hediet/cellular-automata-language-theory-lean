@@ -1,0 +1,228 @@
+\def\shorttitle{Reversal}
+\def\papertitle{Two reversals, one padding track and advice elimination}
+\input{style}
+\begin{abstract}
+Ibarra and Jiang proved that real-time cellular automata recognize the
+same languages as linear-time ones if and only if real-time languages
+are closed under reversal. We give a self-contained account of the
+padding argument using explicit space-time coordinates and an
+eight-stage pipeline whose last step is two-stage advice elimination.
+\end{abstract}
+
+\section{The Ibarra--Jiang equivalence}
+Use finite nonempty alphabets and synchronous finite-state machines
+on the integer line with nearest-neighbor communication. A word
+\(w\) of length \(n\) is embedded at sites \(0,\ldots,n-1\), with a
+blank exterior \(\#\) elsewhere:
+\[
+ \langle w\rangle(p)=
+ \begin{cases}
+  w_p & \text{if }0\le p<n,\\
+  \#  & \text{otherwise.}
+ \end{cases}
+\]
+Write \(\mathrm{comp}_C(c,t,i)\) for the projected output of \(C\) at
+time \(t\) and site \(i\) starting from configuration \(c\). Read site
+zero at round \(n-1\) for \(\RT\) and \(2n\) for \(\LT\), both zero on
+the empty word. We use linear speedup in the form that the clock
+\(2(n-1)\) gives the same language class as \(2n\). Write
+\(L^R=\{w:w^R\in L\}\).
+
+\begin{theorem}[Ibarra--Jiang~\cite{IJ}]
+Uniformly over all finite nonempty alphabets,
+\[
+ \RT = \LT \quad\Longleftrightarrow\quad \RT = \RT^R .
+\]
+\end{theorem}
+\emph{Easy direction (\(\Rightarrow\)).}
+Given \(L\in\RT\), reflect its recognizer by swapping left and right
+neighbors. On \(w\) the answer for \(w^R\) appears at site \(n-1\) at
+round \(n-1\). A leftward shift track carries that answer to site zero
+at round \(2(n-1)\), placing \(L^R\in\LT=\RT\).
+
+\emph{Remark on binary alphabets.}
+Because binary collapse \(\RT_2=\LT_2\) lifts to every finite alphabet
+(proved in the companion paper \emph{Weak ETH separates real time from
+linear time for cellular automata} and formalized in
+\texttt{CellularAutomata/proofs/conditional/binary.lean}), testing
+reversal closure on binary languages alone also suffices.
+
+\section{Two reversals turn extra time into removable padding}
+For the converse (\(\Leftarrow\)), the route from \(L\in\LT\) to
+\(L\in\RT\) is
+\[
+ L \ \xrightarrow{\text{pad}}\ R(L)
+ \ \xrightarrow{\text{reverse}}\ P(L^R)
+ \ \xrightarrow{\text{remove prefix}}\ L^R
+ \ \xrightarrow{\text{reverse}}\ L .
+\]
+Every language after the first arrow will be real-time.
+For \(x\) a fresh input letter, distinct from the machine exterior, set
+\[
+ R(L)=\{wx^m:w\in L,\ m\ge |w|\},\qquad
+ P(L)=\{x^mw:w\in L,\ m\ge |w|\}.
+\]
+\begin{lemma}[Suffix gives time]
+If \(L\in\LT\) then \(R(L)\in\RT\).
+\end{lemma}
+\begin{proof}[Construction outline]
+Normalize to \(2(n-1)\) rounds on a payload of length \(n\).
+Interpret the suffix as exterior for this computation. Independently
+test the format: the word must consist of data then only padding,
+and the padding must be at least as long as the data.
+For the latter comparison send two signals inward from opposite
+ends. Their meeting (or crossing) selects zero-based position
+\(\lfloor(n+m)/2\rfloor\). On a correctly ordered nonempty input
+this position is padding exactly when \(n\le m\). Return its tag to
+the origin and remove a one-tick delay by endpoint speedup.
+Latch the payload answer at its own deadline, not when the
+first accepting state is visited. A round trip across the \(n\)
+payload sites times this latch. The total deadline \(n+m-1\) is
+at least \(2(n-1)\) on valid nonempty payloads. Intersect the format
+test with the held answer; for an all-padding input use \(L\)'s
+empty decision.
+\end{proof}
+Right padding cannot simply be removed: it bought precisely the
+time we are trying to save. Reversal changes the geometry.
+
+\section{Removing the prefix: eight-stage coordinate pipeline}
+
+\begin{lemma}[Prefix can be removed]
+If \(P(H)\in\RT\), then \(H\in\RT\).
+\end{lemma}
+
+Let \(C\) be a real-time recognizer for \(P(H)\), let \(w\) have length
+\(n\ge 9\), and set \(m := 2^{\lceil\log_2 n\rceil}\) (the least power
+of two at least \(n\)). Because \(n\ge 9\), we have \(8\mid m\),
+\(n\le m\le 2(n-1)\), and \(r := 7(n-1)-2m\ge 0\). Since \(x\) is
+disjoint from the payload alphabet and \(m\ge n\),
+\[
+ w\in H \iff x^m w\in P(H)
+ \iff \mathrm{comp}_C(\langle x^m w\rangle,\, m+n-1,\, 0)=1.
+\]
+We evaluate the right-hand side from \(\langle w\rangle\) alone through
+the following pipeline. A machine marked \emph{OCA} is left-independent:
+its local rule ignores its left neighbor. Write
+\([x^m\mathbin{\|} w](i):=\langle x^m w\rangle(i+m)\) for the shifted
+embedding with \(w\) starting at site \(0\) and \(x^m\) occupying sites
+\(-m,\ldots,-1\).
+
+\begin{center}
+\small
+\begin{tabular}{@{}lcll@{}}
+\hline
+Stage & OCA & Configuration & Acceptance \((\text{time},\text{pos})\) \\
+\hline
+\(C\) (hypothesis) & & \(\langle x^m w\rangle\) & \((m+n-1,\; 0)\) \\
+\(C_1\) (CA \(\to\) OCA) & \(\checkmark\) & \(\langle x^m w\rangle\) & \((2(m+n-1),\; -(m+n-1))\) \\
+\(C_2\) (broadcast \(r\)) & \(\checkmark\) & \(\langle x^m w\rangle\) & \((9(n-1),\; m-8(n-1))\) \\
+\(C_2\) (shift by \(m\)) & \(\checkmark\) & \([x^m\mathbin{\|} w]\) & \((9(n-1),\; -8(n-1))\) \\
+\(C_4\) (\(8\)-compress) & \(\checkmark\) & \(\mathrm{compress\_left}_8([x^m\mathbin{\|} w])\) & \((2(n-1),\; -(n-1))\), lane \(0\) \\
+\(C_5\) (OCA \(\to\) CA) & & \(\mathrm{compress\_left}_8([x^m\mathbin{\|} w])\) & \((n-1,\; 0)\) \\
+\(C_6\) (fold) & & \(\mathrm{fold}(\mathrm{compress\_left}_8([x^m\mathbin{\|} w]))\) & \((n-1,\; 0)\) \\
+\(C_7\) (border norm.) & & \(\langle\mathrm{encoded\_word}(w)\rangle\) & \((n-1,\; 0)\) \\
+\(C_{\mathrm{final}}\) (advice) & & \(\langle w\rangle\) & \((n-1,\; 0)\) \\
+\hline
+\end{tabular}
+\end{center}
+
+\begin{proof}[Stage-by-stage verification]
+We verify each coordinate transition for \(n\ge 9\); the finitely many
+words of length \(n<9\) are patched by a finite table.
+
+\topic{\(C_1\): Regular \(\to\) left-independent}
+Any CA \(A\) has a left-independent simulation \(A'\) with
+\(\Delta^{2t}_{A'}(c)_i=\Delta^t_A(c)_{i+t}\). Setting \(t=m+n-1\) and
+\(i=-(m+n-1)\) moves the acceptance point from \((m+n-1,\,0)\) to
+\((2(m+n-1),\,-(m+n-1))\).
+
+\topic{\(C_2\): Broadcast and shift}
+For any left-independent CA \(A\), a broadcast wrapper \(A'\) satisfies
+\[
+ \mathrm{comp}_{A'}(c,\, 2T+r,\, -T-r) = \mathrm{comp}_A(c,\, 2T,\, -T)
+ \qquad\text{for all }r\ge 0.
+\]
+A boundary signal moves left at half speed (one cell every two ticks),
+capturing the projected value when it reaches each new site and then
+streaming that value left at full speed (one cell per tick).
+Taking \(T=m+n-1\) and \(r=7(n-1)-2m\ge 0\) yields
+\[
+ (2T+r,\,-T-r) = \bigl(9(n-1),\, m-8(n-1)\bigr).
+\]
+By translation invariance, shifting the input by \(m\) replaces
+\(\langle x^m w\rangle\) by \([x^m\mathbin{\|} w]\) and shifts the
+observation site by \(-m\) to \((9(n-1),\,-8(n-1))\). Both coordinates
+now depend only on \(n\).
+
+\topic{\(C_4\): Left-only \(8\)-compression}
+For \(k=8\), define the left-compressed configuration
+\[
+ \mathrm{compress\_left}_8(c)(i) :=
+ \begin{cases}
+  \mathrm{Single}(c(i)) & \text{if }i\ge 0,\\
+  \mathrm{Spatial}\bigl(j\mapsto c(8i+j)\bigr) & \text{if }i<0.
+ \end{cases}
+\]
+Because \(8\mid m\), the prefix \(x^m\) occupies exactly the \(m/8\)
+negative blocks \(-m/8,\ldots,-1\), with blank blocks to their left.
+The left-independent speedup construction stores a \(k\)-tuple per
+negative site and satisfies, for all \(i<0\) and \(t\ge -i\),
+\[
+ \mathrm{comp}_{C_4}\bigl(\mathrm{compress\_left}_8(c),\, t,\, i\bigr)_j
+ = \mathrm{comp}_{C_2}\bigl(c,\, t-7i-j,\, 8i+j\bigr).
+\]
+(Negative blocks start spatially aligned and sweep right-to-left into
+diagonal alignment before the seam's influence arrives.) Setting
+\(t=2(n-1)\), \(i=-(n-1)\), and \(j=0\) gives
+\(t-7i-j=9(n-1)\) and \(8i+j=-8(n-1)\), recovering the answer at
+\((2(n-1),\,-(n-1))\) in lane \(0\).
+
+\topic{\(C_5, C_6, C_7\): Back to regular CA, fold, and normalize borders}
+Converting two one-way steps back to one regular CA step satisfies
+\(\mathrm{comp}_{C_5}(c,t,i)=\mathrm{comp}_{C_4}(c,2t,i-t)\), moving
+acceptance to \((n-1,\,0)\). Next, fold negative sites onto nonnegative
+ones:
+\[
+ \mathrm{fold}(c)(i) :=
+ \begin{cases}
+  \mathrm{some}\bigl(c(i),\, c(-i-1)\bigr) & \text{if }i\ge 0,\\
+  \mathrm{none} & \text{if }i<0,
+ \end{cases}
+\]
+preserving \(\mathrm{comp}_{C_6}(\mathrm{fold}(c),t,i)=\mathrm{comp}_{C_5}(c,t,i)\)
+for \(i\ge 0\) by reversing neighbor order on the folded track.
+Finally, border normalization replaces the uniform outside values by
+standard word-embedding blanks on \(\langle\mathrm{encoded\_word}(w)\rangle\),
+where \(\mathrm{encoded\_word}(w)_i\) for \(0\le i<n\) pairs \(w_i\)
+with the advice block at site \(-i-1\).
+
+\topic{\(C_{\mathrm{final}}\): Two-stage advice elimination}
+The folded track on \(0\le i<n\) is simply the advice
+\[
+ \mathrm{adv}(w)_i =
+ \begin{cases}
+  (\_\mapsto\mathrm{some}(x)) & \text{if }i < m/8,\\
+  (\_\mapsto\mathrm{none}) & \text{if }i \ge m/8.
+ \end{cases}
+\]
+This is two-stage advice: flag powers of two in the origin trace, and
+use a right-to-left finite-state scan from the last scale reached to
+mark the prefix of length \(m/8\) (for \(2^j < n \le 2^{j+1}\), the cut
+is \(2^{j-2}\), identified by a pulse at \(2^j+1\) and four residue
+classes of \(j\)). Because two-stage advice is RT-closed (proved in
+\emph{Which annotations can a real-time machine do without?}), we
+eliminate \(\mathrm{adv}\) to obtain \(C_{\mathrm{final}}\) on
+\(\langle w\rangle\) alone at \((n-1,\,0)\).
+\end{proof}
+
+\begin{proof}[Conclusion of the Ibarra--Jiang theorem]
+Starting from \(L\in\LT\), recognize \(R(L)\in\RT\), reverse to obtain
+\(P(L^R)\in\RT\), remove the prefix to get \(L^R\in\RT\), and reverse
+once more to get \(L\in\RT\).
+\end{proof}
+\begin{thebibliography}{1}
+\bibitem{IJ} O.~H.~Ibarra and T.~Jiang, \emph{Theoretical Computer
+Science} (1988), \href{https://doi.org/10.1016/0304-3975(88)90040-0}
+{doi:10.1016/0304-3975(88)90040-0}.
+\end{thebibliography}
+\end{document}

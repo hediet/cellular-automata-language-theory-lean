@@ -1,0 +1,1472 @@
+\section{Accelerating sequential orbits}\label{sec:orbits}
+
+Assume $\RT=\LT$ throughout this section and fix the recognizer $C$ from
+Theorem~\ref{thm:batch}. The batch theorem requires that all questions
+be listed in advance. For a sequential orbit
+$z_0, z_1, \dots$ with $z_{i+1} = f(z_i)$, the $(i+1)$-st state is unknown
+when the queries are written, so a naive batch cannot ask for $f(z_1)$
+until $f(z_0)$ has been computed.
+
+We overcome this dependency in two stages. First, we accelerate a map
+$F : \bits^p \to \bits^p$ to its $B$-th iterate $F^B$ by guessing only the
+\emph{high} parts of the intermediate states, retrieving full transition
+tables over the \emph{low} parts via Theorem~\ref{thm:batch}, checking the
+guesses in a single left-to-right scan, and eliminating the guesses via
+Corollary~\ref{cor:search}. Second, because the resulting bound would
+lose its saving in the quadratic simulation of Lemma~\ref{lem:tape} on full
+$s$-bit states, we contract the orbit twice onto sparse families of affine
+landmark graphs: first from $f$ to a fine jump $G$ on shorter names, and
+then from $G$ to a coarse jump $H$ on still shorter names. The fine jumps
+are powered with split-state guesses to implement a single coarse jump; the
+coarse names are then short enough to power without guesses. Finally, the
+two landmark families themselves are eliminated existentially by
+Corollary~\ref{cor:search}, yielding a deterministic program with no advice
+or randomness whose length $L$ satisfies $L^2 \le 2^{(1-1/c)s}\poly(|f|+s+1)$.
+
+The two main ingredients are independent. Lemma~\ref{lem:power}
+gives the cost of powering, using the register operations of
+Section~\ref{subsec:registers}. Lemma~\ref{lem:two-level} gives the
+reduction to a fixed power, without using any automata. We choose
+parameters in Lemma~\ref{lem:params} so that these costs fit together,
+then combine the constructions in Lemma~\ref{lem:final-program}.
+
+Write $\mathsf{init}(w)$ for the initial array of Definition~\ref{def:array}
+and $\mathsf{run}(P,S)$ for the array after running $P$ on $S$. We
+write $x \cdot y$ for concatenation of bit strings, $\varepsilon$ for the
+empty string, and $N := |f| + s + 1$ for the size parameter of an orbit
+instance $(f,x,y)$ with $f:\bits^s \to \bits^s$.
+
+\subsection{Processing a long table with a short register}\label{subsec:registers}
+
+After an ordered retrieval (Theorem~\ref{thm:batch}), the retrieved bits
+occupy the \texttt{answer} track starting at site $0$, followed by a zero
+separator and the shared suffix. To process an exponentially long stream
+without paying for its length at every local operation, we maintain a short
+register prefix immediately ahead of the unread tail and shift the stream
+past it.
+
+\begin{definition}[Answer-track frame]\label{def:frame}
+A configuration $S$ of the eight-track array is a \emph{frame storing}
+$x \in \bits^*$ if:
+\begin{enumerate}
+  \item the \texttt{pin} bit of $S$ at site $p \in \mathbb{Z}$ equals $1$
+    if $p=0$ and $0$ otherwise; and
+  \item for every $0 \le i < |x|$, the \texttt{answer} bit of $S$ at site
+    $i$ equals $x_i$.
+\end{enumerate}
+No assumption is placed on the remaining six tracks or on \texttt{answer}
+bits outside $\{0, \dots, |x|-1\}$.
+\end{definition}
+
+For any track $\tau$ and signed integer $\delta \in \mathbb{Z}$, let
+$\mathsf{fetch}(\tau,\delta)$ be the program of length $|\delta|+1$ that
+copies $\tau$ locally into \texttt{scratch} and then shifts
+\texttt{scratch} by $\delta$ (reading the right neighbor $|\delta|$ times
+if $\delta > 0$, or the left neighbor $|\delta|$ times if $\delta < 0$).
+After running $\mathsf{fetch}(\tau,\delta)$ on $S$, every track other than
+\texttt{scratch} is unchanged, and the \texttt{scratch} bit at every site
+$p \in \mathbb{Z}$ equals the initial $\tau$-bit at site $p + \delta$.
+
+\begin{lemma}[Bridging argument and answer tracks]\label{lem:bridge}
+\begin{enumerate}
+  \item There is a one-instruction program $\mathsf{open}$ such that for
+    every $w \in \bits^*$, $\mathsf{run}(\mathsf{open},\mathsf{init}(w))$
+    is a frame storing $w$.
+  \item For every integer $m \ge 0$, there is a program
+    $\mathsf{close}(m)$ of length $m+2$ such that for every $x \in \bits^m$,
+    every $\tau \in \bits^*$, and every frame $S$ storing $x \cdot \tau$,
+    \[
+      \mathsf{run}\bigl(\mathsf{close}(m), S\bigr) = \mathsf{init}(x).
+    \]
+    Given $m$ in unary, $\mathsf{close}(m)$ is generated in time $O(m+1)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (1), let $\mathsf{open}$ set \texttt{answer} at each site $p$ to the
+right neighbor's \texttt{arg} bit, leaving \texttt{pin} unchanged. On
+$\mathsf{init}(w)$, site $i \in \{0,\dots,|w|-1\}$ receives the
+\texttt{arg} bit of site $i+1$, which is $w_i$.
+
+For (2), define $\mathsf{close}(m)$ as follows. First clear \texttt{anchor}
+everywhere ($1$ instruction). Next apply $m$ times the rule replacing
+\texttt{anchor} at site $p$ by the disjunction of the left neighbor's
+\texttt{pin} and \texttt{anchor} bits. By induction on $j \in \{0,\dots,m\}$,
+after $j$ steps the \texttt{anchor} bit at site $p$ equals $1$ if and only
+if $1 \le p \le j$. Finally, apply one rule that preserves \texttt{pin},
+sets \texttt{arg} at site $p$ to the conjunction of site $p$'s
+\texttt{anchor} bit and its left neighbor's \texttt{answer} bit, and sets
+the remaining six tracks to $0$.
+
+On any frame $S$ storing $x \cdot \tau$ with $|x| = m$, at sites
+$1 \le p \le m$ the \texttt{anchor} bit is $1$ and the left neighbor's
+\texttt{answer} bit is $x_{p-1}$; at all other sites \texttt{anchor} is
+$0$, so \texttt{arg} becomes $0$. Since \texttt{pin} is untouched and all
+other tracks are zeroed, the resulting configuration is exactly
+$\mathsf{init}(x)$. The length is $m+2$, and writing $m$ copies of a fixed
+rule takes $O(m+1)$ time.
+\end{proof}
+
+Notice that $\mathsf{close}(m)$ completely sanitizes the array: neither
+residual scratch bits nor unread \texttt{answer} bits at sites $\ge m$ or
+$< 0$ can leak into a subsequent packed evaluator.
+
+\begin{lemma}[Local register updates]\label{lem:register}
+Let $\Gamma$ be a Boolean circuit over $\{\mathsf{const}_0,
+\mathsf{const}_1, \neg, \land, \lor\}$ with $n$ input wires
+$0,\dots,n-1$, $g$ gates writing wires $n,\dots,n+g-1$ (gate $t$ taking up
+to two indices $< n+t$), and $m$ output wire indices
+$o_0,\dots,o_{m-1} < n+g$. There is an array program $\mathsf{upd}_n(\Gamma)$
+such that:
+\begin{enumerate}
+  \item The program turns any frame storing $x\cdot\tau$ into one storing
+    $\Gamma(x)\cdot\tau$, for $x\in\bits^n$ and any tail $\tau\in\bits^*$.
+  \item The length of $\mathsf{upd}_n(\Gamma)$ is
+    $O\bigl(n+1 + (g+m)(n+g+1)\bigr)$, independent of $|\tau|$.
+  \item Given $n$ in unary and the gate list $\Gamma$, a deterministic
+    multitape Turing machine generates $\mathsf{upd}_n(\Gamma)$ in time
+    $\poly(n + |\Gamma|)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+We copy the $n$-bit prefix $x$ to the \texttt{data} track, discard $x$ from
+the \texttt{answer} track by shifting $\tau$ left by $n$, evaluate all
+gates in place on \texttt{data}, and push the $m$ output bits back onto the
+front of \texttt{answer}.
+
+\emph{Initialization.} Copy \texttt{answer} to \texttt{data} locally ($1$
+instruction), then run $\mathsf{fetch}(\texttt{answer}, +n)$ ($n+1$
+instructions) and copy \texttt{scratch} to \texttt{answer} ($1$
+instruction). Maintain the invariant $\mathcal{W}(k)$ that \texttt{pin} is
+intact, \texttt{answer} stores $\tau$ from site $0$, and \texttt{data} at
+sites $0,\dots,k-1$ holds the wire values $w_0,\dots,w_{k-1}$ of $\Gamma$
+on $x$. After initialization, $\mathcal{W}(n)$ holds because site $i$ of
+\texttt{answer} now holds the former site $n+i$, which is $\tau_i$ for
+$0 \le i < |\tau|$.
+
+\emph{Gate evaluation.} Suppose $\mathcal{W}(k)$ holds with $k = n+t$
+($0 \le t < g$), and gate $t$ has operation $\mathrm{op}$ and input wire
+indices $i_0, i_1 < k$. Omit the fetches of unused operands for unary
+or constant gates; the operation ignores the corresponding track. Execute:
+\begin{enumerate}
+  \item $\mathsf{fetch}(\texttt{data}, -(k-i_0))$ followed by copying
+    \texttt{scratch} to \texttt{term}; at site $k$, \texttt{term} now
+    equals $w_{i_0}$;
+  \item $\mathsf{fetch}(\texttt{data}, -(k-i_1))$; at site $k$,
+    \texttt{scratch} now equals $w_{i_1}$;
+  \item local update $\texttt{fresh} \leftarrow
+    \mathrm{op}(\texttt{term},\texttt{scratch})$; at site $k$,
+    \texttt{fresh} now equals $w_k$;
+  \item $\mathsf{fetch}(\texttt{pin}, -k)$; now \texttt{scratch} is $1$ at
+    site $k$ and $0$ everywhere else;
+  \item local masked write: replace \texttt{data} by \texttt{fresh} if
+    \texttt{scratch} is $1$, else keep \texttt{data}.
+\end{enumerate}
+Neither \texttt{pin} nor \texttt{answer} is modified, \texttt{data} is
+unchanged at every site other than $k$, and site $k$ receives $w_k$,
+establishing $\mathcal{W}(k+1)$. Gate $t$ uses at most $3k+6 \le 3(n+g)+6$
+instructions. After all $g$ gates, $\mathcal{W}(n+g)$ holds.
+
+\emph{Output insertion.} Let $k = n+g$. For $r = m-1, m-2, \dots, 0$ in
+reverse order, execute $\mathsf{fetch}(\texttt{data}, +o_r)$ ($o_r+1$
+instructions, placing $w_{o_r}$ on \texttt{scratch} at site $0$), followed
+by the single right-insertion rule replacing \texttt{answer} at site $p$ by
+site $p$'s \texttt{scratch} bit if \texttt{pin} is $1$, and by the left
+neighbor's \texttt{answer} bit otherwise. Each step shifts all non-negative
+\texttt{answer} sites right by $1$ and inserts $w_{o_r}$ at site $0$ while
+leaving \texttt{pin} and \texttt{data} intact. After pushing
+$o_{m-1},\dots,o_0$ in reverse order, \texttt{answer} stores
+$(w_{o_0},\dots,w_{o_{m-1}}) \cdot \tau = \Gamma(x) \cdot \tau$ from site
+$0$, giving (1).
+
+Summing the instruction counts gives at most
+$n + 3 + g(3(n+g)+6) + m(n+g+2) = O\bigl(n+1 + (g+m)(n+g+1)\bigr)$, proving
+(2). Given $n$ in unary and $\Gamma$, every fetch distance is at most
+$n+g$ and can be emitted in unary in polynomial time, proving (3).
+\end{proof}
+
+By standard uniform compilation of polynomial-time Turing machines to
+Boolean circuits, any function $(a,x) \mapsto \Phi(a,x) \in \bits^{m(a)}$
+computable in deterministic time $\poly(|a|)$ on runtime input
+$x \in \bits^{n(a)}$ (where $n(a), m(a)$ are computable in unary in
+$\poly(|a|)$ time) yields a uniform family of circuits $\Gamma_a$ of size
+$\poly(|a|)$, and hence by Lemma~\ref{lem:register} a uniform array program
+$\mathsf{upd}_{n(a)}(\Gamma_a)$ of length $\poly(|a|)$ that transforms any
+frame storing $x \cdot \tau$ into a frame storing $\Phi(a,x) \cdot \tau$.
+Moreover, wrapping with $\mathsf{open}$ before and $\mathsf{close}(m(a))$
+after (Lemma~\ref{lem:bridge}) yields a uniform \emph{router} transforming
+$\mathsf{init}(x)$ into $\mathsf{init}(\Phi(a,x))$.
+
+We also need one operation that moves a short block of shared data from
+behind an exponentially long trace to the front of the \texttt{answer}
+track.
+
+\begin{lemma}[Bringing shared data to the front]\label{lem:front}
+For all integers $T, w \ge 0$, there is a program $\mathsf{front}(T,w)$ of
+length $T + O(w^2 + 1)$ such that for every $\mathrm{trace} \in \bits^T$,
+every $x \in \bits^w$, every $\tau \in \bits^*$, and every frame $S$
+storing $\mathrm{trace} \cdot x \cdot \tau$,
+$\mathsf{run}(\mathsf{front}(T,w), S)$ is a frame storing
+$x \cdot \mathrm{trace}$. Given $T$ in binary and $w$ in unary,
+$\mathsf{front}(T,w)$ is generated in time $O(T + w^2 + 1)$.
+\end{lemma}
+
+\begin{proof}
+Execute $\mathsf{fetch}(\texttt{answer}, +T)$ ($T+1$ instructions) and copy
+\texttt{scratch} to \texttt{data} ($1$ instruction). Now \texttt{data}
+holds $x_0,\dots,x_{w-1}$ at sites $0,\dots,w-1$, while \texttt{answer}
+still stores $\mathrm{trace}$ from site $0$. Then run the output-insertion
+loop of Lemma~\ref{lem:register} for indices $r = w-1, w-2, \dots, 0$,
+costing $\sum_{r=0}^{w-1}(r+2) = O(w^2 + 1)$ instructions. This prepends
+$x$ in front of $\mathrm{trace}$ on \texttt{answer}, preserving
+\texttt{pin}. Generation emits $T$ copies of a fixed shift instruction
+using a binary counter, followed by the $O(w^2+1)$ tail, in total time
+$O(T + w^2 + 1)$.
+\end{proof}
+
+\subsection{Split-state powering}\label{subsec:power}
+
+We turn a single-bit evaluator for $F : \bits^p \to \bits^p$ into one
+for $F^B$. Split each state into $h$ high and $\ell$ low bits.
+Guessing the high bits of the $B-1$ intermediate states leaves only
+$2^\ell$ possible rows to look up at each step. The point of nesting
+two batches is that the table cost $B2^\ell$ and the guess cost
+$2^{(B-1)h}$ \emph{add}, rather than multiply
+(Lemma~\ref{lem:power}).
+
+To keep indexing
+uniform and polynomial-time in $p$, we encode bit indices in fixed-width
+unary: for $p \ge 0$ and $0 \le j \le p$, put
+\[
+  \mathsf{un}_p(j) := 1^j 0^{p-j} \in \bits^p.
+\]
+We allow the endpoint $j=p$ for offsets; bit indices are strictly smaller.
+For a state
+$z \in \bits^p$, bit index $j \in \{0,\dots,p-1\}$, and shared parameter
+word $\omega \in \bits^\rho$, define the query word
+\[
+  \mathsf{req}_p(z, j, \omega) := z \cdot \mathsf{un}_p(j) \cdot \omega
+  \in \bits^{2p+\rho}.
+\]
+We say that a program $P$ \emph{computes $F$ with parameters $\omega$} if
+$P(\mathsf{req}_p(z, j, \omega)) = F(z)_j$ for every $z \in \bits^p$ and
+every $j \in \{0,\dots,p-1\}$.
+
+Split $p = h + \ell$ with $h, \ell \ge 0$, writing each state
+$z \in \bits^p$ as $z = z_{\mathrm{hi}} \cdot z_{\mathrm{lo}}$ with
+$z_{\mathrm{hi}} \in \bits^h$ and $z_{\mathrm{lo}} \in \bits^\ell$. Let
+$B \ge 1$ be the fan-in and put $g := (B-1)h$. Given a tuple of $B-1$
+guessed high words $\mathbf{a} = (a_1,\dots,a_{B-1}) \in (\bits^h)^{B-1}$
+and an initial state $z \in \bits^p$, set $a_0 := z_{\mathrm{hi}}$ and
+consider the $B$ low-part transition tables
+\[
+  T_i[k] := F(a_i \cdot k) \in \bits^p
+  \qquad (0 \le i < B,\; k \in \bits^\ell).
+\]
+Define the sequential scan over $(T_0,\dots,T_{B-1})$ starting from
+$x^{(0)} := z$ and validity flag $\mathsf{ok}^{(0)} := 1$ as follows: for
+slot $i = 0, \dots, B-1$, sweep $k \in \bits^\ell$ in binary order while
+holding the address $u := x^{(i)}_{\mathrm{lo}}$ fixed, updating a register
+$\mathsf{saved}$ to $T_i[k]$ whenever $k = u$. At the end of slot $i$, set
+$x^{(i+1)} := \mathsf{saved}$; if $i < B-1$, also set
+$\mathsf{ok}^{(i+1)} := \mathsf{ok}^{(i)} \land
+[x^{(i+1)}_{\mathrm{hi}} = a_{i+1}]$. After slot $B-1$, output
+$\mathsf{ok}^{(B-1)} \land x^{(B)}_j$.
+
+\begin{lemma}[Correctness of split-state lookup]\label{lem:power-correct}
+For every $F : \bits^{h+\ell} \to \bits^{h+\ell}$, $B \ge 1$,
+$z \in \bits^{h+\ell}$, and $j \in \{0,\dots,h+\ell-1\}$:
+\begin{enumerate}
+  \item For any guess $\mathbf{a} = (a_1,\dots,a_{B-1}) \in (\bits^h)^{B-1}$,
+    the scan ends with $\mathsf{ok}^{(B-1)} = 1$ if and only if
+    $a_i = (F^i(z))_{\mathrm{hi}}$ for all $1 \le i < B$, in which case
+    $x^{(B)} = F^B(z)$.
+  \item Consequently,
+    \[
+      F^B(z)_j \;=\; \bigvee_{\mathbf{a} \in (\bits^h)^{B-1}}
+        \bigl(\mathsf{ok}^{(B-1)}(\mathbf{a}) \land x^{(B)}(\mathbf{a})_j\bigr).
+    \]
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Until the first wrong guess the scan follows the true orbit.
+Indeed $x^{(0)}=z$ and $a_0=z_{\mathrm{hi}}$. If
+$x^{(i)}=F^i(z)$ and $a_i=x^{(i)}_{\mathrm{hi}}$, the fixed address
+matches exactly one row, so
+\[
+ x^{(i+1)}=T_i[x^{(i)}_{\mathrm{lo}}]
+ =F(a_i\cdot x^{(i)}_{\mathrm{lo}})=F^{i+1}(z).
+\]
+Thus the comparison before entering the next slot detects exactly
+the first wrong guess, if any, and the flag then stays zero.
+The unique tuple of true high parts passes every comparison and
+returns $F^B(z)_j$. All other tuples contribute zero.
+\end{proof}
+
+To implement the scan, form a stream of $Bp2^\ell$ bits. Write
+$\mathsf{stream}(F, a_0,\dots,a_{B-1})$ for the concatenation of
+$T_i[k]_r$ in lexicographic order of
+$(i, k, r) \in \{0,\dots,B-1\} \times \bits^\ell \times \{0,\dots,p-1\}$
+(with $k$ in standard binary order $0,\dots,2^\ell-1$). Abuse notation and
+write $\mathbf{a} \in \bits^g$ for the flattened guess
+$a_1 \cdot a_2 \cdots a_{B-1}$.
+
+\begin{lemma}[Array implementation of the sequential table scan]\label{lem:scan-code}
+For all integers $h, \ell \ge 0$ (with $p = h+\ell$) and $B \ge 1$ (with
+$g = (B-1)h$), there is an array program $\mathsf{scan}_{B,h,\ell}$ such
+that:
+\begin{enumerate}
+  \item For every $F:\bits^p \to \bits^p$, $z \in \bits^p$,
+    $j \in \{0,\dots,p-1\}$, $\omega \in \bits^*$,
+    $\mathbf{a} \in \bits^g$, and every frame $S$ storing
+    \[
+      \mathsf{stream}(F, z_{\mathrm{hi}}, a_1, \dots, a_{B-1})
+        \cdot 0 \cdot \mathbf{a} \cdot \mathsf{req}_p(z, j, \omega),
+    \]
+    the \texttt{answer} bit of $\mathsf{run}(\mathsf{scan}_{B,h,\ell}, S)$
+    at site $0$ equals
+    $\mathsf{ok}^{(B-1)}(\mathbf{a}) \land x^{(B)}(\mathbf{a})_j$.
+  \item The length of $\mathsf{scan}_{B,h,\ell}$ is
+    $\poly(p + g + 1) \cdot B 2^\ell$.
+  \item Given $h, \ell, g$ in unary and $B$ in binary, a deterministic
+    multitape Turing machine generates $\mathsf{scan}_{B,h,\ell}$ in time
+    $\poly(p + g + 1) \cdot B 2^\ell$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+First run $\mathsf{front}(Bp2^\ell + 1, g + 2p)$ (Lemma~\ref{lem:front}).
+This copies the prefix $\mathbf{a} \cdot z \cdot \mathsf{un}_p(j)$ from
+behind the stream and its $0$-separator to the front of \texttt{answer},
+producing a frame storing
+$\mathbf{a} \cdot z \cdot \mathsf{un}_p(j) \cdot
+\mathsf{stream}(F, z_{\mathrm{hi}}, a_1,\dots,a_{B-1})$ (discarding
+$\omega$, which the scan does not read).
+
+During the scan we maintain a register prefix of the form
+\[
+  \mathsf{buf}(u, \mathsf{ok}, j, \mathbf{a}_{\mathrm{rem}}, \mathsf{saved})
+  := u \cdot \mathsf{ok} \cdot \mathsf{un}_p(j) \cdot
+     \mathbf{a}_{\mathrm{rem}} \cdot \mathsf{saved}
+\]
+immediately in front of the unconsumed suffix of $\mathsf{stream}$, where
+$u \in \bits^\ell$, $\mathsf{ok} \in \bits$, $\mathsf{saved} \in \bits^p$,
+and $\mathbf{a}_{\mathrm{rem}} \in \bits^{th}$ holds the $t$ remaining
+guessed high words ($0 \le t < B$). Its width is
+$\ell + 1 + p + th + p \le g + 3p + 1$. By Lemma~\ref{lem:register}, we
+compile four uniform short register routines, each of length and generation
+time $\poly(p + g + 1)$:
+\begin{itemize}
+  \item $\mathsf{setup}_{h,\ell,g}$: consumes
+    $\mathbf{a} \cdot z \cdot \mathsf{un}_p(j)$ (width $g+2p$) and writes
+    $\mathsf{buf}(z_{\mathrm{lo}}, 1, j, \mathbf{a}, z)$.
+  \item $\mathsf{pick}_{p,w,k}$ (for remaining guess width $w \le g$ and
+    key $k \in \bits^\ell$): consumes
+    $\mathsf{buf}(u, \mathsf{ok}, j, \mathbf{a}_{\mathrm{rem}}, \mathsf{saved})
+    \cdot v$ (where $|\mathbf{a}_{\mathrm{rem}}| = w$ and $v \in \bits^p$
+    is the next table record) and writes
+    $\mathsf{buf}(u, \mathsf{ok}, j, \mathbf{a}_{\mathrm{rem}},
+    \text{if } u = k \text{ then } v \text{ else } \mathsf{saved})$.
+  \item $\mathsf{commit}_{h,\ell,w}$ (for remaining guess width $w$ with
+    $h+w \le g$): consumes
+    $\mathsf{buf}(u, \mathsf{ok}, j, a_{\mathrm{next}} \cdot \mathbf{a}'_{\mathrm{rem}},
+    \mathsf{saved})$ (where $|a_{\mathrm{next}}| = h$ and
+    $|\mathbf{a}'_{\mathrm{rem}}| = w$) and writes
+    $\mathsf{buf}\bigl(\mathsf{saved}_{\mathrm{lo}},
+    \mathsf{ok} \land [\mathsf{saved}_{\mathrm{hi}} = a_{\mathrm{next}}],
+    j, \mathbf{a}'_{\mathrm{rem}}, \mathsf{saved}\bigr)$.
+  \item $\mathsf{finish}_{\ell,p}$: consumes
+    $\mathsf{buf}(u, \mathsf{ok}, j, \varepsilon, \mathsf{saved})$, counts
+    the number of $1$-bits in $\mathsf{un}_p(j)$ to obtain $j$, and writes
+    the single bit $\mathsf{ok} \land \mathsf{saved}_j$.
+\end{itemize}
+Define $\mathsf{scan}_{B,h,\ell}$ by concatenating
+$\mathsf{front}(Bp2^\ell + 1, g + 2p)$, $\mathsf{setup}_{h,\ell,g}$, and
+then for $i = 0, \dots, B-1$ (putting $t := B - 1 - i$ for the number of
+remaining guesses): the $2^\ell$ routines $\mathsf{pick}_{p,th,k}$ over all
+$k \in \bits^\ell$ in binary order, followed by
+$\mathsf{commit}_{h,\ell,(t-1)h}$ if $t > 0$, or
+$\mathsf{finish}_{\ell,p}$ if $t = 0$.
+
+Each $\mathsf{pick}$ leaves the address unchanged, so exactly one record
+overwrites the saved state. By Lemma~\ref{lem:register} and induction
+on $i$, after slot $i<B-1$ the register prefix holds
+\[
+  \mathsf{buf}(x^{(i+1)}_{\mathrm{lo}},
+    \mathsf{ok}^{(i+1)}, j, a_{i+2}\cdots a_{B-1}, x^{(i+1)}).
+\]
+After slot $B-1$ the \texttt{answer} bit at site $0$ is
+$\mathsf{ok}^{(B-1)} \land x^{(B)}_j$. Note that when $h = 0$, we have
+$g = 0$ and $th = 0$ for every $t$; $\mathsf{commit}_{0,\ell,0}$ vacuously
+accepts the empty high-part comparison and simply installs
+$\mathsf{saved}_{\mathrm{lo}}$ as the next low address. Because every short
+routine is parameterized by the remaining guess width
+$w = \min(g, th) \le g$ in unary (never by $B$ in unary), each of the
+$B(2^\ell + 1) + 1$ routines has length and generation time
+$\poly(p+g+1)$, even when $h = 0$ and $B$ is exponential. Enumerating
+$(i, k)$ with binary counters yields (2) and (3): over $B$ increments
+the bit at position $j$ changes at most $\lfloor B/2^j\rfloor$ times
+(numbering from the least significant bit). Thus carrying and returning
+to the low end cost $O(B)$ in total, not $O(B\log B)$.
+\end{proof}
+
+The scan verifies one guess. We now put the ordered retrieval of its
+tables \emph{inside} the existential search over guesses. In particular
+the labels must specify where to find the guessed bits, not their values.
+
+\begin{lemma}[Split-state powering layer]\label{lem:power}
+Assume $\RT = \LT$ and fix the evaluator $C$ of Theorem~\ref{thm:batch} and
+Corollary~\ref{cor:search}. There exists a constant $K \ge 2$ depending
+only on $C$ such that for all integers $h, \ell \ge 0$ (with $p = h+\ell$),
+$B \ge 1$ (with $g = (B-1)h$), $\rho \ge 0$, and every child program $P$ of
+length $L$ computing $F : \bits^p \to \bits^p$ with shared parameters
+$\omega \in \bits^\rho$, there is a program
+$P' = \mathsf{Pow}_{B,h,\ell,\rho}(P)$ such that:
+\begin{enumerate}
+  \item $P'$ computes $F^B$ with shared parameters $\omega$.
+  \item The length of $P'$ satisfies
+    \[
+      |P'| \;\le\; K L + \poly(p + g + \rho + 1) \cdot
+        \bigl(B 2^\ell + 2^g + 1\bigr),
+    \]
+    where the polynomial depends only on $C$.
+  \item Given $h, \ell, g, \rho$ in unary, $B$ in binary, and $P$, a
+    deterministic multitape Turing machine generates $P'$ in time
+    \[
+      O_C(L) + \poly(p + g + \rho + 1) \cdot \bigl(B 2^\ell + 2^g + 1\bigr).
+    \]
+    Moreover, the construction splits into a static phase depending only on
+    $(B, h, \ell, \rho)$ (producing the routing prelude, reversed query
+    labels, scanner, and $g$-bit catalogue in time
+    $\poly(p+g+\rho+1)(B2^\ell + 2^g + 1)$) followed by a linear-time pass
+    combining those static streams with $P$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+We assemble $P'$ from one routing prelude, one ordered retrieval
+(Theorem~\ref{thm:batch}), the sequential scan (Lemma~\ref{lem:scan-code}),
+and one existential batch (Corollary~\ref{cor:search}).
+
+\emph{Query labels and routing prelude.} Set $b_{\mathrm{q}} := g + \ell + p$.
+For each triple $(i, k, r) \in \{0,\dots,B-1\} \times \bits^\ell \times
+\{0,\dots,p-1\}$, define its offset
+\[
+  \mathrm{off}(i) :=
+  \begin{cases}
+    g & \text{if } i = 0, \\
+    (i-1)h & \text{if } 1 \le i < B,
+  \end{cases}
+\]
+and its $b_{\mathrm{q}}$-bit query label
+\[
+  \lambda(i, k, r) := \mathsf{un}_g\bigl(\mathrm{off}(i)\bigr)
+    \cdot k \cdot \mathsf{un}_p(r).
+\]
+Check that $\mathrm{off}(i) \le g$ always holds: for $1 \le i < B$ we have
+$(i-1)h \le (B-2)h \le g$, and when $h = 0$ we have $g = 0$ and
+$\mathrm{off}(i) = 0$ for all $i$. Now consider the shared suffix
+\[
+  \sigma := \mathbf{a} \cdot \mathsf{req}_p(z, j, \omega)
+         = a_1 \cdots a_{B-1} \cdot z_{\mathrm{hi}} \cdot z_{\mathrm{lo}}
+           \cdot \mathsf{un}_p(j) \cdot \omega
+  \in \bits^{v_{\mathrm{sh}}},
+\]
+of length $v_{\mathrm{sh}} := g + 2p + \rho$. The $h$-bit slice of $\sigma$
+starting at bit position $\mathrm{off}(i)$ is $z_{\mathrm{hi}} = a_0$ when
+$i = 0$ and $a_i$ when $1 \le i < B$. By Lemmas~\ref{lem:bridge}
+and~\ref{lem:register}, there is a single uniform router program
+$\mathsf{route}_{g,h,\ell,\rho}$ of length and generation time
+$\poly(p+g+\rho+1)$ (independent of $B$ and $L$) that maps
+$\mathsf{init}\bigl(\lambda(i,k,r) \cdot \sigma\bigr)$ to
+$\mathsf{init}\bigl(\mathsf{req}_p(a_i \cdot k, r, \omega)\bigr)$: it
+counts the $1$-bits in $\mathsf{un}_g(\mathrm{off}(i))$ to extract $a_i$
+from $\sigma$, concatenates $a_i$ with $k$ and $\mathsf{un}_p(r)$, discards
+$\mathbf{a}, z, \mathsf{un}_p(j)$, and preserves $\omega$. Consequently,
+for every $(i,k,r)$ and every $\mathbf{a} \in \bits^g$,
+\[
+  \bigl(\mathsf{route}_{g,h,\ell,\rho} \mathbin{\Vert} P\bigr)
+    \bigl(\lambda(i,k,r) \cdot \sigma\bigr)
+  = P\bigl(\mathsf{req}_p(a_i \cdot k, r, \omega)\bigr)
+  = F(a_i \cdot k)_r = T_i[k]_r.
+\]
+
+\emph{Ordered retrieval and scan.} Apply Theorem~\ref{thm:batch} to the
+child program $\mathsf{route}_{g,h,\ell,\rho} \mathbin{\Vert} P$ with
+shared suffix length $v_{\mathrm{sh}} = g + 2p + \rho$, label width
+$b_{\mathrm{q}} = g + \ell + p$, and the $z_{\mathrm{q}} := Bp2^\ell$
+labels $\lambda(i,k,r)$ in lexicographic order of $(i,k,r)$. Append
+$\mathsf{scan}_{B,h,\ell}$ from Lemma~\ref{lem:scan-code}, and call the
+resulting program $Q$. On input $\sigma = \mathbf{a} \cdot
+\mathsf{req}_p(z,j,\omega)$, Theorem~\ref{thm:batch} leaves a frame storing
+$\mathsf{stream}(F, z_{\mathrm{hi}}, a_1,\dots,a_{B-1}) \cdot 0 \cdot
+\sigma$, so Lemma~\ref{lem:scan-code} guarantees
+\[
+  Q\bigl(\mathbf{a} \cdot \mathsf{req}_p(z, j, \omega)\bigr)
+  = \mathsf{ok}^{(B-1)}(\mathbf{a}) \land x^{(B)}(\mathbf{a})_j.
+\]
+By Theorem~\ref{thm:batch} and Lemma~\ref{lem:scan-code},
+\begin{align*}
+  |Q| &\le M\bigl(|\mathsf{route}_{g,h,\ell,\rho}| + L\bigr)
+         + O_C\bigl(b_{\mathrm{q}} + v_{\mathrm{sh}} + 1
+         + (b_{\mathrm{q}}+1) Bp2^\ell\bigr)
+         + |\mathsf{scan}_{B,h,\ell}| \\
+      &\le M L + \poly(p + g + \rho + 1) \cdot B 2^\ell.
+\end{align*}
+
+\emph{Existential elimination.} Apply Corollary~\ref{cor:search} to $Q$
+with label width $g$ and shared suffix length $2p + \rho$, yielding $P'$.
+By Lemma~\ref{lem:power-correct},
+$P'(\mathsf{req}_p(z,j,\omega)) = F^B(z)_j$, proving (1). Let
+$M_{\exists} = O_C(1)$ be the constant multiplying the child length in
+Corollary~\ref{cor:search}, and set $K := \max(2, M_{\exists} M)$
+(depending only on $C$). Then
+\begin{align*}
+  |P'| &\le M_{\exists} |Q| + O_C\bigl(2p + \rho + 1 + (g+1)2^g\bigr) \\
+       &\le K L + \poly(p + g + \rho + 1) \cdot \bigl(B 2^\ell + 2^g + 1\bigr),
+\end{align*}
+proving (2). (Note that the record costs of the two layers \emph{add}:
+$B 2^\ell$ is multiplied only by the constant $M_\exists$, never by $2^g$.)
+
+\emph{Uniformity.} The static streams consist of
+$\mathsf{route}_{g,h,\ell,\rho}$, the $z_{\mathrm{q}} = Bp2^\ell$ query
+labels in reverse lexicographic order (generated directly by binary
+counters descending through $i = B-1,\dots,0$, $k = 2^\ell-1,\dots,0$,
+$r = p-1,\dots,0$), $\mathsf{scan}_{B,h,\ell}$, and the
+catalogue of all $2^g$ words of length $g$. Constructing these static
+streams takes time $\poly(p+g+\rho+1)(B2^\ell + 2^g + 1)$: for $h>0$
+we have $B\le g+1$, and for $h=0$ we emit the empty offset for every
+slot without reading its counter. Combining them
+with $P$ via Theorem~\ref{thm:batch} and Corollary~\ref{cor:search} takes
+time linear in $L$ plus the static stream sizes, proving (3).
+\end{proof}
+
+\begin{remark}[Encoded state spaces]\label{rem:total}
+In our application, $P$ will only be verified on a subset
+$\mathcal{V} \subseteq \bits^p$ of valid encodings of states of a map
+$F_0 : \mathcal{V} \to \mathcal{V}$. Even if $P$ behaves arbitrarily on
+malformed bit strings outside $\mathcal{V}$, the rule
+$\widetilde{F}(z)_j := P(\mathsf{req}_p(z,j,\omega))$ defines a total map
+$\widetilde{F} : \bits^p \to \bits^p$ that agrees with $F_0$ on
+$\mathcal{V}$. Since $F_0(\mathcal{V}) \subseteq \mathcal{V}$, induction
+gives $\widetilde{F}^B(z) = F_0^B(z)$ for every $z \in \mathcal{V}$. Thus
+Lemma~\ref{lem:power} applies directly to encoded state spaces without
+requiring validity checks inside the powering layer.
+\end{remark}
+
+We will also need to read all $p$ bits of a powered state $F(z)$ at once
+from inside a register routine, without paying $p$ separate copies of the
+child program.
+
+\begin{lemma}[Batch readout of a full state]\label{lem:invoke}
+Under the assumptions of Lemma~\ref{lem:power}, let $P$ be a program of
+length $L$ computing $F : \bits^p \to \bits^p$ with parameters
+$\omega \in \bits^\rho$, and let $e \ge 0$. There is a program
+$\mathsf{invoke}_{p,\rho,e}(P)$ such that:
+\begin{enumerate}
+  \item On a frame storing $z \cdot \omega \cdot \eta$ it produces one
+    storing $F(z) \cdot 0 \cdot z \cdot \omega \cdot \eta$, for every
+    $z\in\bits^p$ and $\eta\in\bits^e$.
+  \item Its length is at most $M L + \poly(p + \rho + e + 1)$, and given
+    $p, \rho, e$ in unary and $P$, it is generated in time
+    $O_C(L) + \poly(p + \rho + e + 1)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+First run $\mathsf{close}(p+\rho+e)$ (Lemma~\ref{lem:bridge}) to obtain
+$\mathsf{init}(z \cdot \omega \cdot \eta)$. Let $\mathsf{swap}_{p,\rho}$
+be the uniform router (Lemmas~\ref{lem:bridge} and~\ref{lem:register},
+length $\poly(p+\rho+1)$) that transforms
+$\mathsf{init}(\mathsf{un}_p(j) \cdot z \cdot \omega \cdot \eta)$ into
+$\mathsf{init}(z \cdot \mathsf{un}_p(j) \cdot \omega) =
+\mathsf{init}(\mathsf{req}_p(z,j,\omega))$, discarding $\eta$. Apply
+Theorem~\ref{thm:batch} to $\mathsf{swap}_{p,\rho} \mathbin{\Vert} P$ with
+shared suffix length $p+\rho+e$, label width $p$, and the $p$ labels
+$\mathsf{un}_p(0), \dots, \mathsf{un}_p(p-1)$. By Theorem~\ref{thm:batch},
+the resulting configuration is a frame storing
+$F(z) \cdot 0 \cdot z \cdot \omega \cdot \eta$, with length at most
+$M(|\mathsf{swap}_{p,\rho}| + L) + O_C(p + (p+\rho+e) + 1 + (p+1)p) =
+M L + \poly(p+\rho+e+1)$ and generation time $O_C(L) + \poly(p+\rho+e+1)$.
+\end{proof}
+
+\begin{remark}[Why we shorten the states first]\label{rem:single-power}
+For a layer on full $s$-bit states with $B\ge2$, the larger of the two
+exponents in Lemma~\ref{lem:power} is
+\[
+  \max\{s-h,(B-1)h\}\ \ge\ \max\{s-h,h\}\ \ge\ s/2 .
+\]
+Squaring this length bound in Lemma~\ref{lem:tape} therefore gives
+no saving over $2^s$. This is a limitation of the bound, not a lower
+bound on all possible algorithms.
+\end{remark}
+
+\subsection{Sparse affine landmarks and two-level contraction}\label{subsec:landmarks}
+
+We need landmarks with two properties: every sufficiently long simple
+segment meets one, and each landmark has a short name. On the graph
+of a function the low bits determine the high bits, so we can omit
+the latter from the name. To guarantee hits, we use a small family
+of random affine graphs over $\mathbb{F}_2$ defined by
+Toeplitz matrices. For integers $h, v \ge 1$, a \emph{seed} is a pair
+$(a,c) \in \bits^{h+v-1} \times \bits^h$. It defines the affine map
+$\Phi_{a,c} : \bits^v \to \bits^h$ by
+\[
+  \Phi_{a,c}(u)_i := c_i \oplus \bigoplus_{j=0}^{v-1} a_{i+j} u_j
+  \qquad (0 \le i < h).
+\]
+(Reversing columns makes $(a_{i+j})_{0 \le i < h,\, 0 \le j < v}$ a
+Toeplitz matrix.) We identify the seed $(a,c)$ with its \emph{affine graph}
+$\{(\Phi_{a,c}(u), u) : u \in \bits^v\} \subseteq \bits^h \times \bits^v$,
+which has density $2^{-h}$.
+
+\begin{lemma}[Hitting long segments]\label{lem:hit}
+Let $X$ be a finite set embedded injectively into
+$\bits^h \times \bits^v$ ($h, v \ge 1$), writing each $z \in X$ as
+$(z_{\mathrm{hi}}, z_{\mathrm{lo}})$. Let $\{Y_w\}_{w \in W}$ be a family
+of subsets of $X$ indexed by a finite set $W$, and let $q, R \ge 1$ be
+integers such that $|W| < q^R$. Then there exists a family of $R$ seeds
+$\mathbf{S} = \bigl((a^{(i)}, c^{(i)})\bigr)_{0 \le i < R}$ whose affine
+graphs together intersect every $Y_w$ of size at least $q 2^h$:
+\[
+  \forall w \in W,\quad |Y_w| \ge q 2^h \implies
+  \exists i \in \{0,\dots,R-1\},\ \exists z \in Y_w,\quad
+  z_{\mathrm{hi}} = \Phi_{a^{(i)}, c^{(i)}}(z_{\mathrm{lo}}).
+\]
+Moreover, any point $z \in X$ on the $i$-th graph is uniquely recoverable
+from $(i, z_{\mathrm{lo}})$.
+\end{lemma}
+
+\begin{proof}
+Choose $(a,c) \in \bits^{h+v-1} \times \bits^h$ uniformly at random. First
+verify pairwise independence of $\Phi_{a,c}$ on distinct inputs
+$u, u' \in \bits^v$: let $j^* := \max\{j \in \{0,\dots,v-1\} :
+u_j \ne u'_j\}$ be the rightmost bit where $u$ and $u'$ differ. For each
+$i \in \{0,\dots,h-1\}$,
+\[
+  \bigl(\Phi_{a,c}(u) \oplus \Phi_{a,c}(u')\bigr)_i
+  = a_{i+j^*} \oplus \bigoplus_{j < j^*} a_{i+j}(u_j \oplus u'_j).
+\]
+As $i$ increases from $0$ to $h-1$, the pivot index $i + j^*$ strictly
+increases and is strictly larger than every other index $i + j$ ($j < j^*$)
+appearing in coordinate $i$. Hence, as $a$ varies uniformly over
+$\bits^{h+v-1}$, the difference
+$\Delta := \Phi_{a,c}(u) \oplus \Phi_{a,c}(u')$ is uniform on $\bits^h$.
+Because $\Delta$ does not depend on $c$, and for any fixed $a$ the value
+$\Phi_{a,c}(u)$ is uniform on $\bits^h$ as $c$ varies uniformly, the pair
+$(\Phi_{a,c}(u), \Delta)$ is uniform on $\bits^h \times \bits^h$. Applying
+the bijection $(x, \delta) \mapsto (x, x \oplus \delta)$ shows that
+$(\Phi_{a,c}(u), \Phi_{a,c}(u'))$ is uniform on $\bits^h \times \bits^h$.
+
+Now fix a subset $Y \subseteq X$ with $|Y| \ge q 2^h$. For each $z \in Y$,
+let $I_z \in \{0,1\}$ be the indicator of the event
+$z_{\mathrm{hi}} = \Phi_{a,c}(z_{\mathrm{lo}})$, and set
+$Z := \sum_{z \in Y} I_z$. Every $z \in Y$ satisfies
+$\mathbb{E}[I_z] = 2^{-h}$, so
+$\mu := \mathbb{E}[Z] = |Y| 2^{-h} \ge q$. For any two distinct points
+$z, z' \in Y$:
+\begin{itemize}
+  \item if $z_{\mathrm{lo}} \ne z'_{\mathrm{lo}}$, pairwise independence
+    makes $I_z$ and $I_{z'}$ independent, so
+    $\operatorname{Cov}(I_z, I_{z'}) = 0$;
+  \item if $z_{\mathrm{lo}} = z'_{\mathrm{lo}}$, injectivity of the
+    embedding forces $z_{\mathrm{hi}} \ne z'_{\mathrm{hi}}$, so
+    $I_z I_{z'} = 0$ identically and
+    $\operatorname{Cov}(I_z, I_{z'}) = -2^{-2h} < 0$.
+\end{itemize}
+Therefore
+\[
+  \operatorname{Var}(Z)
+  = \sum_{z \in Y} \operatorname{Var}(I_z)
+    + \sum_{\substack{z, z' \in Y \\ z \ne z'}} \operatorname{Cov}(I_z, I_{z'})
+  \le \sum_{z \in Y} \mathbb{E}[I_z] = \mu.
+\]
+By Chebyshev's inequality,
+\[
+  \Pr[Z = 0] \le \Pr\bigl[|Z - \mu| \ge \mu\bigr]
+  \le \frac{\operatorname{Var}(Z)}{\mu^2}
+  \le \frac{1}{\mu} \le \frac{1}{q}.
+\]
+Drawing $R$ independent uniform seeds
+$\mathbf{S} = \bigl((a^{(i)}, c^{(i)})\bigr)_{0 \le i < R}$, the
+probability that all $R$ graphs miss $Y$ is at most $q^{-R}$. By a union
+bound over all $w \in W$ with $|Y_w| \ge q 2^h$, the probability that
+$\mathbf{S}$ fails to hit some large $Y_w$ is at most
+$|W| \cdot q^{-R} < 1$, so a deterministic family $\mathbf{S}$ with the
+stated property exists. Finally, a marked point
+$z = (\Phi_{a^{(i)}, c^{(i)}}(z_{\mathrm{lo}}), z_{\mathrm{lo}})$ is
+recovered from $(i, z_{\mathrm{lo}})$ by evaluating
+$\Phi_{a^{(i)}, c^{(i)}}(z_{\mathrm{lo}})$ and inverting the injective
+embedding.
+\end{proof}
+
+\begin{definition}[Landmark names and jump map]\label{def:jump}
+Fix a finite set $X$ embedded injectively into $\bits^h \times \bits^v$, a
+map $F : X \to X$, endpoints $x, y \in X$, a step limit $J \ge 1$, and a
+family $\mathbf{S} = \bigl((a^{(i)}, c^{(i)})\bigr)_{0 \le i < R}$ of $R$
+seeds. Define the set of \emph{landmark names}
+\[
+  \mathcal{L}_{R,v} := \{\st, \acc\} \sqcup
+    \bigl(\{0,\dots,R-1\} \times \bits^v\bigr),
+\]
+of cardinality $|\mathcal{L}_{R,v}| = R 2^v + 2$.
+\begin{itemize}
+  \item \emph{Decoding} $\mathrm{dec}_{\mathbf{S}} : \mathcal{L}_{R,v} \to X$
+    sends $\acc \mapsto y$, $\st \mapsto x$, and $(i,u) \mapsto z$ if the
+    embedding of $z \in X$ equals $(\Phi_{a^{(i)},c^{(i)}}(u), u)$ (unique
+    by injectivity), or $(i,u) \mapsto x$ if no such $z \in X$ exists.
+  \item \emph{Marking}
+    $\mathrm{mark}_{\mathbf{S},y} : X \to \mathcal{L}_{R,v} \cup \{\bot\}$
+    returns $\acc$ if $z = y$; otherwise $(i^*, z_{\mathrm{lo}})$ if
+    $z_{\mathrm{hi}} = \Phi_{a^{(i)}, c^{(i)}}(z_{\mathrm{lo}})$ for some
+    $i$, taking $i^*$ to be the least such index; and $\bot$ otherwise.
+  \item \emph{Bounded search}
+    $\mathrm{seek}_{\mathbf{S},F,y,J} : X \to \mathcal{L}_{R,v} \cup \{\bot\}$
+    returns $\mathrm{mark}_{\mathbf{S},y}(F^j(z))$ at the least
+    $j \in \{1,\dots,J\}$ for which this is not $\bot$, or $\bot$ if none
+    exists.
+  \item The \emph{jump map}
+    $G = \mathrm{jump}_{\mathbf{S},F,x,y,J} : \mathcal{L}_{R,v} \to \mathcal{L}_{R,v}$
+    acts on $\lambda \in \mathcal{L}_{R,v}$ by decoding
+    $z := \mathrm{dec}_{\mathbf{S}}(\lambda)$ and setting
+    \[
+      G(\lambda) :=
+      \begin{cases}
+        \acc & \text{if } z = y, \\
+        \lambda' & \text{if } z \ne y \text{ and }
+          \mathrm{seek}_{\mathbf{S},F,y,J}(z) = \lambda' \ne \bot, \\
+        \lambda & \text{otherwise (timeout).}
+      \end{cases}
+    \]
+\end{itemize}
+\end{definition}
+
+Observe that whenever $\mathrm{mark}_{\mathbf{S},y}(z) = \lambda \ne \bot$,
+we have $\mathrm{dec}_{\mathbf{S}}(\lambda) = z$. Observe also that $\acc$
+is absorbing under $G$: $G(\acc) = \acc$ because
+$\mathrm{dec}_{\mathbf{S}}(\acc) = y$.
+
+\begin{lemma}[Single-level orbit contraction]\label{lem:contract}
+In the setting of Definition~\ref{def:jump}, assume $q \ge 1$,
+$|X| < q^R$, and $J \ge q 2^h$. Then $x$ reaches $y$ under $F$ if and only
+if there exists a family $\mathbf{S}$ of $R$ seeds such that $\st$ reaches
+$\acc$ under $G = \mathrm{jump}_{\mathbf{S},F,x,y,J}$. Moreover, soundness
+holds unconditionally: for \emph{every} family $\mathbf{S}$, if $\st$
+reaches $\acc$ under $G$, then $x$ reaches $y$ under $F$.
+\end{lemma}
+
+\begin{proof}
+\emph{Soundness.} For any seeds, each jump decodes to a genuine
+orbit segment:
+\[
+ \mathrm{dec}_{\mathbf{S}}(G(\lambda))
+ =F^j(\mathrm{dec}_{\mathbf{S}}(\lambda))
+ \quad\text{for some }0\le j\le J .
+\]
+Take $j=0$ at the target or on timeout, and the first marked step
+otherwise. Concatenating these segments along a path from $\st$ to
+$\acc$ gives a path from $x$ to $y$.
+
+\emph{Completeness.} For $z\in X$, let $Y_z=\{F(z),\ldots,F^J(z)\}$.
+Since $|X| < q^R$,
+Lemma~\ref{lem:hit} (with $W = X$) supplies a family $\mathbf{S}$ of $R$
+seeds hitting every $Y_z$ with $|Y_z| \ge q 2^h$.
+
+Suppose $x$ reaches $y$. Starting at $\st$, measure progress by the
+least distance $d$ from the decoded state $z$ to $y$. If $d=0$ the
+next jump returns $\acc$. Otherwise the search finds a mark within
+$\min(J,d)$ steps. Indeed, for $d\le J$ the target itself is marked.
+For $d>J$ the first $J$ successors are distinct (a repetition would
+shorten the path to $y$), so $|Y_z|=J\ge q2^h$ and the hitting
+property applies. In either case the first hit at step $j$ decodes
+to $F^j(z)$, at distance at most $d-j<d$. Thus the jumps reach $\acc$.
+\end{proof}
+
+Applying Lemma~\ref{lem:contract} twice reduces reachability to a single
+fixed iterate of the doubly contracted map.
+
+\begin{lemma}[Two-level contraction to a fixed power]\label{lem:two-level}
+Let $f : X \to X$ with $x, y \in X$ be embedded injectively into
+$\bits^{h_1} \times \bits^{v_1}$, and let $\mathcal{L}_{R, v_1}$ be
+embedded injectively into $\bits^{h_2} \times \bits^{v_2}$ (with
+$h_1, v_1, h_2, v_2, q, R \ge 1$). Assume
+\[
+  |X| < q^R,\qquad |\mathcal{L}_{R,v_1}| < q^R,\qquad
+  J_1 \ge q 2^{h_1},\qquad J_2 \ge q 2^{h_2},\qquad
+  T_2 \ge |\mathcal{L}_{R,v_2}|.
+\]
+Write $\st_1, \acc_1 \in \mathcal{L}_{R,v_1}$ and
+$\st_2, \acc_2 \in \mathcal{L}_{R,v_2}$ for the distinguished endpoints at
+each level. Then $x$ reaches $y$ under $f$ if and only if there exist a
+family $\mathbf{S}_1$ of $R$ seeds for $(h_1,v_1)$ and a family
+$\mathbf{S}_2$ of $R$ seeds for $(h_2,v_2)$ such that, putting
+\[
+  G := \mathrm{jump}_{\mathbf{S}_1, f, x, y, J_1}
+  \qquad\text{and}\qquad
+  H := \mathrm{jump}_{\mathbf{S}_2, G, \st_1, \acc_1, J_2},
+\]
+we have $H^{T_2}(\st_2) = \acc_2$.
+\end{lemma}
+
+\begin{proof}
+First apply Lemma~\ref{lem:contract} to $f$: $x$ reaches $y$ under $f$ if
+and only if there exists $\mathbf{S}_1$ such that $\st_1$ reaches $\acc_1$
+under $G$. For any fixed $\mathbf{S}_1$, apply Lemma~\ref{lem:contract}
+again to $G$ on $\mathcal{L}_{R,v_1}$: $\st_1$ reaches $\acc_1$ under $G$
+if and only if there exists $\mathbf{S}_2$ such that $\st_2$ reaches
+$\acc_2$ under $H$.
+
+It remains to verify that $\st_2$ reaches $\acc_2$ under $H$ if and only if
+$H^{T_2}(\st_2) = \acc_2$. The ``if'' direction is immediate. Conversely,
+if $d$ is the least non-negative integer with $H^d(\st_2) = \acc_2$, then
+$\st_2, H(\st_2), \dots, H^{d-1}(\st_2)$ are pairwise distinct (otherwise a
+repetition would shorten the path to $\acc_2$), so
+$d \le |\mathcal{L}_{R,v_2}| \le T_2$. Since $\acc_2$ is absorbing under
+$H$, we obtain
+$H^{T_2}(\st_2) = H^{T_2 - d}(H^d(\st_2)) = H^{T_2 - d}(\acc_2) = \acc_2$.
+\end{proof}
+
+Notice that $\mathbf{S}_2$ is allowed to depend on $\mathbf{S}_1$. Because
+soundness holds for \emph{every} pair $(\mathbf{S}_1, \mathbf{S}_2)$, an
+unrestricted existential search over both families is exact: the algorithm
+never needs to check whether either family actually covers all long
+segments.
+
+At the second level, $J_2$ will be too large to unroll sequentially. We
+therefore reformulate $\mathrm{seek}_{\mathbf{S}_2, G, \acc_1, J_2}$ as the
+$J_2$-th power of a stopped walk so that Lemma~\ref{lem:power} applies.
+Define the transition map
+\[
+  \mathsf{tick}_{\mathbf{S}_2, G} :
+    \mathcal{L}_{R,v_1} \sqcup \mathcal{L}_{R,v_2}
+    \longrightarrow
+    \mathcal{L}_{R,v_1} \sqcup \mathcal{L}_{R,v_2}
+\]
+by writing $\mathsf{live}(z)$ ($z \in \mathcal{L}_{R,v_1}$) and
+$\mathsf{frozen}(\mu)$ ($\mu \in \mathcal{L}_{R,v_2}$) for the two
+summands. Frozen states are fixed points. On live states put
+\[
+  \mathsf{tick}_{\mathbf{S}_2, G}\bigl(\mathsf{live}(z)\bigr)
+    :=
+    \begin{cases}
+      \mathsf{frozen}(\mu) & \text{if }
+        \mathrm{mark}_{\mathbf{S}_2,\acc_1}(G(z)) = \mu \ne \bot, \\
+      \mathsf{live}(G(z)) & \text{otherwise.}
+    \end{cases}
+\]
+
+\begin{lemma}[Bounded search as a fixed power]\label{lem:stopped-walk}
+For every integer $J \ge 0$ and every $z \in \mathcal{L}_{R,v_1}$,
+\[
+  \bigl(\mathsf{tick}_{\mathbf{S}_2, G}\bigr)^J\bigl(\mathsf{live}(z)\bigr)
+  \;=\;
+  \begin{cases}
+    \mathsf{frozen}(\mu) & \text{if }
+      \mathrm{seek}_{\mathbf{S}_2, G, \acc_1, J}(z) = \mu \ne \bot, \\
+    \mathsf{live}(G^J(z)) & \text{if }
+      \mathrm{seek}_{\mathbf{S}_2, G, \acc_1, J}(z) = \bot.
+  \end{cases}
+\]
+\end{lemma}
+
+\begin{proof}
+We proceed by induction on $J$. For $J = 0$, the bounded search examines no
+steps and returns $\bot$, while
+$\mathsf{tick}^0(\mathsf{live}(z)) = \mathsf{live}(z) = \mathsf{live}(G^0(z))$.
+For $J + 1$, apply $\mathsf{tick}_{\mathbf{S}_2, G}$ once to
+$\mathsf{live}(z)$. If
+$\mathrm{mark}_{\mathbf{S}_2, \acc_1}(G(z)) = \mu \ne \bot$, then
+$\mathrm{seek}_{J+1}(z) = \mu$ and
+$\mathsf{tick}^{J+1}(\mathsf{live}(z)) = \mathsf{tick}^J(\mathsf{frozen}(\mu))
+= \mathsf{frozen}(\mu)$. Otherwise,
+$\mathrm{seek}_{J+1}(z) = \mathrm{seek}_J(G(z))$ and
+$\mathsf{tick}^{J+1}(\mathsf{live}(z)) = \mathsf{tick}^J(\mathsf{live}(G(z)))$,
+which equals the desired expression by the induction hypothesis applied to
+$G(z)$.
+\end{proof}
+
+\subsection{Exact parameter choice and feasibility}\label{subsec:params}
+
+Here is the budget we need to meet. Think of $s$ as roughly $Dm$ bits,
+with $m$ growing and $D$ fixed. We can afford a program of length
+$2^{Em}\poly(N)$ provided $2E<D$. The first jump will cost
+$2^{(r+1)m}$ up to polynomial factors. Each of $dm$ powering layers
+must keep both its table and guess costs inside that same budget;
+we reserve $kd$ extra units in $E$ for their cumulative multiplier.
+The coarse names must then be short enough to tabulate outright.
+
+Fix the evaluator $C$ and the resulting powering multiplier $K \ge 2$ of
+Lemma~\ref{lem:power}. Choose an integer $k \ge 1$ such that
+\[
+  K < 2^k,
+\]
+and define the nine positive integer constants (depending only on $k$,
+hence only on $C$):
+\begin{equation}\label{eq:constants}
+  \begin{aligned}
+    B &= 2^{k+1}, & t &= 2(k+1), & d &= 2t + 1, \\
+    u &= 2(2k+1)t, & r &= (B-1)u, & a &= Bu, \\
+    b &= r + 2tk, & D &= r + a, & E &= r + 1 + kd.
+  \end{aligned}
+\end{equation}
+Direct substitution yields the identities
+\begin{equation}\label{eq:identities}
+  a - r = u,\qquad
+  a - b = 2t(k+1),\qquad
+  E = b + k + 1,\qquad
+  \boxed{D = 2E + 2(k+1)}.
+\end{equation}
+Indeed, $a - b = u - 2tk = (4k+2 - 2k)t = 2t(k+1)$;
+$E = r + 1 + k(2t+1) = r + 2tk + k + 1 = b + k + 1$; and
+$D = r + a = 2r + u = 2r + 4tk + 2t$, whereas
+$2E + 2(k+1) = 2r + 4tk + 4(k+1) = 2r + 4tk + 2t$ since $t = 2(k+1)$.
+The boxed identity is the engine of the entire saving: $2E < D$, so a
+program of length $2^{Em}\poly(N)$ still beats $2^{Dm}$ after squaring in
+Lemma~\ref{lem:tape}. Note also that since $k \ge 1$, we have $B \ge 4$,
+$t \ge 4$, $u \ge 24$, and hence $2 \le r < b < a < D$ and $b + 1 < E < D$.
+
+For any state width $s \ge 0$, define the block size and sampling
+parameters
+\[
+  m := \lfloor s/D \rfloor + D + 4,\qquad q := 2^m,\qquad R := 2^D.
+\]
+In particular $m \ge D + 4$ for every $s \ge 0$, avoiding any exceptional
+small-input cases.
+
+\emph{Bit encodings of landmark names.} Since $R = 2^D$, we encode each
+name $\lambda \in \mathcal{L}_{R, v}$ as a bit string
+$\mathrm{enc}_v(\lambda) \in \bits^{D + v + 2}$ by
+\[
+  \mathrm{enc}_v(\acc) := 0^{D+v+2},\qquad
+  \mathrm{enc}_v(\st) := 1\,0^{D+v+1},\qquad
+  \mathrm{enc}_v(i, w) := 1\,1\,\mathrm{bin}_D(i)\,w,
+\]
+where $\mathrm{bin}_D(i) \in \bits^D$ is the $D$-bit binary representation
+of $i \in \{0,\dots,2^D-1\}$. This encoding is injective, its image is
+decidable by inspecting the first two bits and checking for all zeros, and
+a valid name equals $\acc$ if and only if bit $0$ of its encoding is $0$.
+
+Table~\ref{tab:splits} specifies the two sampling splits (which are
+distinct from the powering split used in Subsection~\ref{subsec:assembly}).
+At Level~1 we embed $X = \bits^s$ into $\bits^{rm} \times \bits^{am}$ by
+zero-padding each $s$-bit state to $Dm = (r+a)m$ bits and splitting into
+the first $rm$ bits and last $am$ bits. At Level~2 we embed
+$\mathcal{L}_{R, am}$ into $\bits^{(a-b)m + D + 2} \times \bits^{bm}$ via
+$\mathrm{enc}_{am}$, which has exact width
+$D + am + 2 = \bigl((a-b)m + D + 2\bigr) + bm$. We set the coarse step
+count to $T_2 := q^D = 2^{Dm}$.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+Map being contracted & High bits & Low bits & Step limit \\
+\midrule
+Original $f$ on $\bits^s$ & $h_1 = rm$ & $v_1 = am$ & $J_1 = 2^{(r+1)m}$ \\
+Fine $G$ on $\mathcal{L}_{R,am}$ & $h_2 = (a-b)m + D + 2$ & $v_2 = bm$ & $J_2 = B^{dm}$ \\
+\bottomrule
+\end{tabular}
+\caption{Sampling splits and step limits for the two orbit contractions.}\label{tab:splits}
+\end{table}
+
+\begin{lemma}[Exact parameter feasibility]\label{lem:params}
+For every integer $k \ge 1$ and every $s \ge 0$, the parameters defined
+above satisfy all of the following inequalities:
+\begin{enumerate}
+  \item \emph{State padding:} $s \le Dm$.
+  \item \emph{Level-1 cover:} $|\bits^s| \le 2^{Dm} < q^R$ and
+    $J_1 = q 2^{h_1}$.
+  \item \emph{Level-2 cover:}
+    $|\mathcal{L}_{R,am}| = R 2^{am} + 2 \le 2^{am + D + 2} \le 2^{Dm} < q^R$.
+  \item \emph{Level-2 step limit:} $J_2 = B^{dm} \ge q 2^{h_2}$.
+  \item \emph{Coarse clock:}
+    $|\mathcal{L}_{R,bm}| = R 2^{bm} + 2 \le 2^{bm + D + 2} \le 2^{Dm} = T_2$.
+  \item \emph{Fine powering widths:} For tagged states of width
+    $p_{\mathrm{fine}} := am + D + 3$ split into
+    $h_{\mathrm{pow}} := (a-r)m = um$ high bits and
+    $\ell_{\mathrm{pow}} := rm + D + 3$ low bits at fan-in $B$,
+    \[
+      (B-1) h_{\mathrm{pow}} = rm
+      \qquad\text{and}\qquad
+      \ell_{\mathrm{pow}} \le (r+1)m.
+    \]
+  \item \emph{Coarse powering table width:} For coarse names of width
+    $p_{\mathrm{coarse}} := bm + D + 2$ with $h = 0$ and fan-in $q = 2^m$,
+    \[
+      q \cdot 2^{p_{\mathrm{coarse}}} = 2^{(b+1)m + D + 2} \le 2^{Em}.
+    \]
+  \item \emph{Total seed width:} Both families of $R$ seeds together fit in
+    $G_{\mathrm{seed}} := 4RDm$ bits (a constant $4RD$ blocks of $m$ bits).
+  \item \emph{Quadratic simulation margin:}
+    \[
+      2Em \le s - \lfloor s/D \rfloor + 2E(D+4),
+      \qquad\text{hence}\qquad
+      \bigl(2^{Em}\bigr)^2 \le 2^{2E(D+4)+1} \cdot 2^{(1 - 1/D)s}.
+    \]
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+We verify each item directly from~\eqref{eq:constants},
+\eqref{eq:identities}, and $m = \lfloor s/D \rfloor + D + 4 \ge D + 4$.
+
+\emph{(1)} Since $s < D(\lfloor s/D \rfloor + 1)$ and $D + 4 > 1$, we have
+$s \le D(\lfloor s/D \rfloor + D + 4) = Dm$.
+
+\emph{(2)} We have $q^R = 2^{Rm} = 2^{2^D m}$. Because $D < 2^D$ and
+$m \ge 1$, $Dm < 2^D m$, so $2^s \le 2^{Dm} < q^R$. Also
+$J_1 = 2^{(r+1)m} = 2^m 2^{rm} = q 2^{h_1}$.
+
+\emph{(3) and (5)} For any $v \ge 0$,
+$R 2^v + 2 = 2^{v+D} + 2 \le 4 \cdot 2^{v+D} = 2^{v+D+2}$. Since
+$m \ge D + 4$ and $r \ge 2$, we have $am + D + 2 < (a+1)m \le (a+r)m = Dm$,
+giving (3). Similarly, $b + 1 < D$ implies
+$bm + D + 2 < (b+1)m \le Dm$, giving (5).
+
+\emph{(4)} Using $B = 2^{k+1}$, $d = 2t + 1$, and $a - b = 2t(k+1)$,
+\[
+  \log_2(B^{dm}) - \log_2(q 2^{h_2})
+  = (k+1)(2t+1)m - \bigl(m + 2t(k+1)m + D + 2\bigr)
+  = km - D - 2.
+\]
+Since $k \ge 1$ and $m \ge D + 4$, we have $km - D - 2 \ge m - D - 2 \ge 2 > 0$,
+so $B^{dm} \ge q 2^{h_2}$.
+
+\emph{(6)} By~\eqref{eq:constants}--\eqref{eq:identities},
+$(B-1) h_{\mathrm{pow}} = (B-1)um = rm$, and
+$\ell_{\mathrm{pow}} = rm + D + 3 < (r+1)m$ since $m \ge D + 4$.
+
+\emph{(7)} Since $k \ge 1$ and $m \ge D + 4$,
+$(b+1)m + D + 2 < (b+2)m \le (b+k+1)m = Em$.
+
+\emph{(8)} A seed for width $(h,v)$ uses $(h+v-1) + h = 2h + v - 1$ bits.
+For Level~1, $h_1 + v_1 = Dm$, so $2h_1 + v_1 - 1 < 2Dm$. For Level~2,
+$h_2 + v_2 = am + D + 2 \le Dm$, so $2h_2 + v_2 - 1 < 2(h_2 + v_2) \le 2Dm$.
+Across all $R$ graphs, both families together require fewer than
+$R(2Dm + 2Dm) = 4RDm$ bits.
+
+\emph{(9)} By~\eqref{eq:identities}, $2E + 1 \le D$, so
+$(2E+1)\lfloor s/D \rfloor \le D\lfloor s/D \rfloor \le s$, which
+rearranges to $2E\lfloor s/D \rfloor \le s - \lfloor s/D \rfloor$. Adding
+$2E(D+4)$ to both sides gives
+$2Em \le s - \lfloor s/D \rfloor + 2E(D+4)$. Finally,
+$\lfloor s/D \rfloor \ge s/D - 1$ yields
+$2Em \le (1 - 1/D)s + 2E(D+4) + 1$, and exponentiating base $2$ completes
+the proof.
+\end{proof}
+
+\subsection{Program assembly, length bounds, and uniform generation}\label{subsec:assembly}
+
+Fix an instance $(f, x, y)$ with $f : \bits^s \to \bits^s$ and
+$N = |f| + s + 1$. Note that $m = O(s+1) = O(N)$, $R = 2^D = O_C(1)$, and
+$G_{\mathrm{seed}} = 4RDm = O_C(N)$.
+
+We pack any pair of seed families $(\mathbf{S}_1, \mathbf{S}_2)$ into a
+single seed word $\omega \in \bits^{G_{\mathrm{seed}}}$ by concatenating
+the $R$ seeds of $\mathbf{S}_1$ (occupying $\mathrm{cut} :=
+R(2h_1 + v_1 - 1)$ bits), followed by the $R$ seeds of $\mathbf{S}_2$
+(occupying $R(2h_2 + v_2 - 1)$ bits), followed by zeros to reach length
+$G_{\mathrm{seed}}$ (valid by Lemma~\ref{lem:params}(8)). Conversely, any
+word $\omega \in \bits^{G_{\mathrm{seed}}}$ decodes uniquely to a pair
+$(\mathbf{S}_1(\omega), \mathbf{S}_2(\omega))$ by reading those slices and
+ignoring the trailing padding. Throughout this subsection, write
+$G_\omega := \mathrm{jump}_{\mathbf{S}_1(\omega), f, x, y, J_1}$ and
+$H_\omega := \mathrm{jump}_{\mathbf{S}_2(\omega), G_\omega, \st_1, \acc_1, J_2}$.
+
+Keep $\omega$ as shared input until the last step. We unroll the
+first search to compute $G_\omega$, power the stopped walk to obtain
+$H_\omega$, then power $H_\omega$ itself. Only after testing the
+resulting acceptance bit do we quantify over $\omega$.
+
+\begin{lemma}[Raw fine jump]\label{lem:raw}
+There is an array program $P_{\mathrm{raw}}$ of length
+$2^{(r+1)m}\poly(N)$ such that for every $\omega \in \bits^{G_{\mathrm{seed}}}$,
+every fine name $\lambda \in \mathcal{L}_{R,am}$, every tail
+$\tau \in \bits^*$, and every frame $S$ storing
+$\omega \cdot \mathrm{enc}_{am}(\lambda) \cdot \tau$,
+$\mathsf{run}(P_{\mathrm{raw}}, S)$ is a frame storing
+$\omega \cdot \mathrm{enc}_{am}(G_\omega(\lambda)) \cdot \tau$.
+Moreover, $P_{\mathrm{raw}}$ is generated in deterministic multitape time
+$2^{(r+1)m}\poly(N)$.
+\end{lemma}
+
+\begin{proof}
+Maintain a register prefix of width
+$G_{\mathrm{seed}} + 1 + s + (am + D + 2) = O_C(N)$ having the form
+$\omega \cdot \mathsf{stop} \cdot z \cdot \mathrm{enc}_{am}(\lambda_{\mathrm{ret}})$,
+where $\mathsf{stop} \in \bits$, $z \in \bits^s$, and
+$\lambda_{\mathrm{ret}} \in \mathcal{L}_{R,am}$. By
+Lemma~\ref{lem:register}, compile three polynomial-size register routines
+(each of length and generation time $\poly(N)$, since $R = 2^D$ is
+constant):
+\begin{enumerate}
+  \item $\mathsf{raw\text{-}init}$: consumes
+    $\omega \cdot \mathrm{enc}_{am}(\lambda)$. Decodes
+    $z := \mathrm{dec}_{\mathbf{S}_1(\omega)}(\lambda)$ by evaluating the
+    indicated affine graph in $\mathbf{S}_1(\omega)$ (checking that the
+    last $Dm - s$ padding bits are zero, and falling back to $x$ otherwise),
+    sets $\mathsf{stop} := [z = y]$, and sets
+    $\lambda_{\mathrm{ret}} := \acc_1$ if $z = y$ and $\lambda$ otherwise.
+  \item $\mathsf{raw\text{-}step}$: if $\mathsf{stop} = 1$, leaves the
+    register unchanged. Otherwise evaluates the gate list of $f$ on $z$ to
+    obtain $z' = f(z)$, zero-pads $z'$ to $Dm$ bits, tests $z' = y$ and
+    all $R$ affine graphs of $\mathbf{S}_1(\omega)$ to compute
+    $\mathrm{mark}_{\mathbf{S}_1(\omega), y}(z')$. On a hit $\lambda'$,
+    sets $\mathsf{stop} \leftarrow 1$, $z \leftarrow z'$,
+    $\lambda_{\mathrm{ret}} \leftarrow \lambda'$; on a miss, sets
+    $z \leftarrow z'$ while keeping $\mathsf{stop} = 0$ and
+    $\lambda_{\mathrm{ret}} = \lambda$.
+  \item $\mathsf{raw\text{-}finish}$: drops $\mathsf{stop}$ and $z$,
+    leaving $\omega \cdot \mathrm{enc}_{am}(\lambda_{\mathrm{ret}})$ in
+    front of $\tau$.
+\end{enumerate}
+Define $P_{\mathrm{raw}}$ by concatenating $\mathsf{raw\text{-}init}$,
+$J_1 = 2^{(r+1)m}$ copies of $\mathsf{raw\text{-}step}$, and
+$\mathsf{raw\text{-}finish}$.
+
+If $\mathrm{dec}_{\mathbf{S}_1(\omega)}(\lambda) = y$, then
+$\mathsf{raw\text{-}init}$ latches $\mathsf{stop} = 1$ and
+$\lambda_{\mathrm{ret}} = \acc_1$, and all $J_1$ copies of
+$\mathsf{raw\text{-}step}$ leave the register fixed. Otherwise, induction
+on $j \le J_1$ shows that the loop advances $z$ along $f^j(z_0)$ until the
+first marked step, latching its name and $\mathsf{stop} = 1$; on timeout,
+$\lambda_{\mathrm{ret}}$ remains $\lambda$. In every case
+$\lambda_{\mathrm{ret}} = G_\omega(\lambda)$. Emitting the $J_1$ copies
+with an $(r+1)m$-bit binary counter takes time $2^{(r+1)m}\poly(N)$.
+\end{proof}
+
+Next we construct the stopped-walk evaluator for
+$\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega}$ and power it $dm$ times at
+fan-in $B$ to reach $J_2 = B^{dm}$ steps. Encode each tagged state in
+$\mathcal{L}_{R,am} \sqcup \mathcal{L}_{R,bm}$ as a bit string of length
+$p_{\mathrm{fine}} = am + D + 3$ by
+\[
+  \mathrm{enc}_{\mathrm{tag}}\bigl(\mathsf{live}(\lambda)\bigr)
+    := 0 \cdot \mathrm{enc}_{am}(\lambda),
+  \qquad
+  \mathrm{enc}_{\mathrm{tag}}\bigl(\mathsf{frozen}(\mu)\bigr)
+    := 1 \cdot \mathrm{enc}_{bm}(\mu) \cdot 0^{(a-b)m}
+\]
+(which fits because $b < a$).
+
+\begin{lemma}[Fine powering layers]\label{lem:fine-power}
+There is an array program $P_{\mathrm{fine}}^{(dm)}$ of length at most
+$2^{Em}\poly(N)$ such that for every $\omega \in \bits^{G_{\mathrm{seed}}}$,
+every tagged state $\xi \in \mathcal{L}_{R,am} \sqcup \mathcal{L}_{R,bm}$,
+and every $j \in \{0,\dots,p_{\mathrm{fine}}-1\}$,
+\[
+  P_{\mathrm{fine}}^{(dm)}\bigl(
+    \mathsf{req}_{p_{\mathrm{fine}}}(\mathrm{enc}_{\mathrm{tag}}(\xi), j, \omega)
+  \bigr)
+  \;=\;
+  \mathrm{enc}_{\mathrm{tag}}\Bigl(
+    \bigl(\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega}\bigr)^{J_2}(\xi)
+  \Bigr)_j.
+\]
+Moreover, $P_{\mathrm{fine}}^{(dm)}$ is generated in deterministic
+multitape time $2^{Em}\poly(N)$.
+\end{lemma}
+
+\begin{proof}
+First construct $P_{\mathrm{fine}}^{(0)}$ for a single step of
+$\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega}$: run $\mathsf{open}$
+(Lemma~\ref{lem:bridge}), a short register routine $\mathsf{fine\text{-}before}$
+(Lemma~\ref{lem:register}, length $\poly(N)$) that transforms
+$\mathrm{enc}_{\mathrm{tag}}(\xi) \cdot \mathsf{un}_{p_{\mathrm{fine}}}(j)
+\cdot \omega$ into
+$\omega \cdot \mathrm{enc}_{am}(\lambda_{\mathrm{in}}) \cdot
+\mathrm{enc}_{\mathrm{tag}}(\xi) \cdot \mathsf{un}_{p_{\mathrm{fine}}}(j)$
+(where $\lambda_{\mathrm{in}} := \lambda$ if $\xi = \mathsf{live}(\lambda)$
+and $\lambda_{\mathrm{in}} := \st_1$ if $\xi$ is frozen), then
+$P_{\mathrm{raw}}$ (Lemma~\ref{lem:raw}), and finally a short register
+routine $\mathsf{fine\text{-}after}$ (length $\poly(N)$). The routine
+$\mathsf{fine\text{-}after}$ inspects the saved old tag bit of
+$\mathrm{enc}_{\mathrm{tag}}(\xi)$: if it is $1$ (frozen), it keeps
+$\mathrm{enc}_{\mathrm{tag}}(\xi)$; if it is $0$ (live), it tests the new
+fine name $\mathrm{enc}_{am}(G_\omega(\lambda))$ output by
+$P_{\mathrm{raw}}$ against $\acc_1$ and the $R$ level-2 graphs starting at
+offset $\mathrm{cut}$ in $\omega$, forming
+$\mathrm{enc}_{\mathrm{tag}}(\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega}(\xi))$;
+finally it projects bit $j$ using $\mathsf{un}_{p_{\mathrm{fine}}}(j)$. By
+Lemma~\ref{lem:raw}, $P_{\mathrm{fine}}^{(0)}$ computes one step of
+$\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega}$ on all valid tagged
+states, with length $|P_{\mathrm{fine}}^{(0)}| \le 2^{(r+1)m}\poly(N)$.
+
+Now iterate Lemma~\ref{lem:power} $dm$ times with fan-in $B$, high width
+$h_{\mathrm{pow}} = (a-r)m$, low width $\ell_{\mathrm{pow}} = rm + D + 3$,
+and shared width $\rho = G_{\mathrm{seed}}$:
+\[
+  P_{\mathrm{fine}}^{(i+1)} :=
+  \mathsf{Pow}_{B, h_{\mathrm{pow}}, \ell_{\mathrm{pow}}, G_{\mathrm{seed}}}
+    \bigl(P_{\mathrm{fine}}^{(i)}\bigr)
+  \qquad (0 \le i < dm).
+\]
+By Lemma~\ref{lem:power}(1) and Remark~\ref{rem:total}, induction on $i$
+shows that on every valid tagged state $P_{\mathrm{fine}}^{(dm)}$ computes
+\[
+(\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega})^{B^{dm}} =
+(\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega})^{J_2}.
+\]
+
+\emph{Length recurrence.} By Lemma~\ref{lem:params}(6),
+$g = (B-1)h_{\mathrm{pow}} = rm$ and $\ell_{\mathrm{pow}} \le (r+1)m$, so
+both $B 2^{\ell_{\mathrm{pow}}}$ and $2^g$ are $O_C(2^{(r+1)m})$. Also
+$p_{\mathrm{fine}}, g, G_{\mathrm{seed}} = O_C(N)$. Hence Lemma~\ref{lem:power}(2)
+gives a polynomial $Q_1(N)$ (depending only on $C$, independent of $i$)
+such that, setting $U := 2^{(r+1)m} Q_1(N)$, we have
+$|P_{\mathrm{fine}}^{(0)}| \le U$ and
+\[
+  |P_{\mathrm{fine}}^{(i+1)}| \le K |P_{\mathrm{fine}}^{(i)}| + U
+  \qquad (0 \le i < dm).
+\]
+Since $K < 2^k$ and $2 \le 2^k$ (as $k \ge 1$), adding $U$ to both sides
+yields
+\[
+  |P_{\mathrm{fine}}^{(i+1)}| + U
+  \le K |P_{\mathrm{fine}}^{(i)}| + 2U
+  \le 2^k \bigl(|P_{\mathrm{fine}}^{(i)}| + U\bigr).
+\]
+By induction on $i$, for every $0 \le i \le dm$,
+\[
+  |P_{\mathrm{fine}}^{(i)}| + U
+  \le 2^{ki} \bigl(|P_{\mathrm{fine}}^{(0)}| + U\bigr)
+  \le 2^{ki} \cdot 2U
+  \le 2^{kdm} \cdot 2^{(r+1)m} \cdot 2 Q_1(N)
+  = 2^{Em} \cdot 2 Q_1(N),
+\]
+using $E = r + 1 + kd$ from~\eqref{eq:constants}.
+
+\emph{Generation time.} Constructing $P_{\mathrm{fine}}^{(0)}$ takes time
+$2^{(r+1)m}\poly(N)$. Because all $dm$ layers share the same parameters
+$(B, h_{\mathrm{pow}}, \ell_{\mathrm{pow}}, G_{\mathrm{seed}})$, we build
+the static streams of Lemma~\ref{lem:power}(3) \emph{once} in time
+$2^{(r+1)m}\poly(N)$. Each iteration $i = 0,\dots,dm-1$ then runs one
+linear pass over $P_{\mathrm{fine}}^{(i)}$ and those static streams, taking
+time $O_C(|P_{\mathrm{fine}}^{(i)}| + 2^{(r+1)m}\poly(N)) = 2^{Em}\poly(N)$.
+Summing over $dm = O_C(N)$ iterations gives total generation time
+$2^{Em}\poly(N)$. Notice that no superlinear polynomial is ever applied to
+an intermediate program length.
+\end{proof}
+
+Next we wrap $P_{\mathrm{fine}}^{(dm)}$ to compute a single coarse jump
+$H_\omega$, power it $D$ times at fan-in $q = 2^m$ without guesses, read
+the acceptance tag, and eliminate all $4RD$ seed blocks.
+
+\begin{lemma}[Coarse jump wrapper]\label{lem:coarse-jump}
+There is an array program $P_{\mathrm{coarse}}^{(0)}$ of length at most
+$2^{Em}\poly(N)$ such that for every $\omega \in \bits^{G_{\mathrm{seed}}}$,
+every coarse name $\mu \in \mathcal{L}_{R,bm}$, and every
+$j \in \{0,\dots,p_{\mathrm{coarse}}-1\}$,
+\[
+  P_{\mathrm{coarse}}^{(0)}\bigl(
+    \mathsf{req}_{p_{\mathrm{coarse}}}(\mathrm{enc}_{bm}(\mu), j, \omega)
+  \bigr)
+  \;=\; \mathrm{enc}_{bm}\bigl(H_\omega(\mu)\bigr)_j.
+\]
+Moreover, $P_{\mathrm{coarse}}^{(0)}$ is generated in deterministic
+multitape time $2^{Em}\poly(N)$.
+\end{lemma}
+
+\begin{proof}
+Define $P_{\mathrm{coarse}}^{(0)}$ by concatenating four pieces:
+\begin{enumerate}
+  \item $\mathsf{open}$ (Lemma~\ref{lem:bridge}), producing a frame storing
+    $\mathrm{enc}_{bm}(\mu) \cdot \mathsf{un}_{p_{\mathrm{coarse}}}(j)
+    \cdot \omega$.
+  \item A short register routine $\mathsf{coarse\text{-}before}$
+    (Lemma~\ref{lem:register}, length $\poly(N)$) that decodes
+    $z_0 := \mathrm{dec}_{\mathbf{S}_2(\omega)}(\mu) \in \mathcal{L}_{R,am}$
+    from $\mathrm{enc}_{bm}(\mu)$ and the level-2 seeds at offset
+    $\mathrm{cut}$ in $\omega$ (checking whether the reconstructed
+    $(am+D+2)$-bit string is a valid encoding---all zeros, $10^{am+D+1}$,
+    or starting with $11$---and falling back to $\mathrm{enc}_{am}(\st_1)$
+    otherwise), and outputs
+    \[
+      \mathrm{enc}_{\mathrm{tag}}\bigl(\mathsf{live}(z_0)\bigr)
+        \cdot \omega
+        \cdot \bigl(\mathrm{enc}_{bm}(\mu) \cdot
+              \mathsf{un}_{p_{\mathrm{coarse}}}(j)\bigr).
+    \]
+  \item $\mathsf{invoke}_{p_{\mathrm{fine}}, G_{\mathrm{seed}},
+    2p_{\mathrm{coarse}}}\bigl(P_{\mathrm{fine}}^{(dm)}\bigr)$
+    (Lemma~\ref{lem:invoke}), which evaluates all $p_{\mathrm{fine}}$ bits
+    of $\xi_{\mathrm{out}} :=
+    (\mathsf{tick}_{\mathbf{S}_2(\omega), G_\omega})^{J_2}(\mathsf{live}(z_0))$
+    in one batch call and leaves a frame storing
+    \[
+      \mathrm{enc}_{\mathrm{tag}}(\xi_{\mathrm{out}}) \cdot 0 \cdot
+      \mathrm{enc}_{\mathrm{tag}}\bigl(\mathsf{live}(z_0)\bigr) \cdot
+      \omega \cdot \mathrm{enc}_{bm}(\mu) \cdot
+      \mathsf{un}_{p_{\mathrm{coarse}}}(j).
+    \]
+  \item A short register routine $\mathsf{coarse\text{-}after}$
+    (Lemma~\ref{lem:register}, length $\poly(N)$) that determines the next
+    coarse name $\mathrm{enc}_{bm}(H_\omega(\mu))$ as follows: if bit $0$
+    of $\mathrm{enc}_{am}(z_0)$ is $0$ (meaning $z_0 = \acc_1$), return
+    $\mathrm{enc}_{bm}(\acc_2) = 0^{p_{\mathrm{coarse}}}$; else if bit $0$
+    of $\mathrm{enc}_{\mathrm{tag}}(\xi_{\mathrm{out}})$ is $1$ (meaning
+    $\xi_{\mathrm{out}} = \mathsf{frozen}(\mu')$), return its next
+    $p_{\mathrm{coarse}}$ bits $\mathrm{enc}_{bm}(\mu')$; else (still live,
+    timeout) return the saved $\mathrm{enc}_{bm}(\mu)$. Finally, project
+    bit $j$ using $\mathsf{un}_{p_{\mathrm{coarse}}}(j)$.
+\end{enumerate}
+Correctness follows immediately from Lemma~\ref{lem:stopped-walk},
+Lemma~\ref{lem:fine-power}, Lemma~\ref{lem:invoke}, and
+Definition~\ref{def:jump}. By Lemma~\ref{lem:invoke}(2) and
+Lemma~\ref{lem:fine-power}, both the length and the generation time of
+$P_{\mathrm{coarse}}^{(0)}$ are $O_C(|P_{\mathrm{fine}}^{(dm)}|) + \poly(N)
+= 2^{Em}\poly(N)$.
+\end{proof}
+
+\begin{lemma}[Final closed program and uniform generation]\label{lem:final-program}
+There is a deterministic multitape Turing machine which, on input
+$(f, x, y)$ with $f : \bits^s \to \bits^s$ and $N = |f| + s + 1$, runs in
+time $2^{Em}\poly(N)$ and outputs an array program $P_{\mathrm{final}}$ of
+length at most $2^{Em}\poly(N)$ such that
+\[
+  P_{\mathrm{final}}(\varepsilon) = 1
+  \quad\Longleftrightarrow\quad
+  \exists j \ge 0,\ f^j(x) = y.
+\]
+\end{lemma}
+
+\begin{proof}
+Starting from $P_{\mathrm{coarse}}^{(0)}$ (Lemma~\ref{lem:coarse-jump}),
+perform three constant-depth steps.
+
+\emph{Coarse powering.} Iterate Lemma~\ref{lem:power} $D$ times with fan-in
+$q = 2^m$, high width $h = 0$ (so $g = 0$ guesses), low width
+$\ell = p_{\mathrm{coarse}} = bm + D + 2$, and shared width
+$\rho = G_{\mathrm{seed}}$:
+\[
+  P_{\mathrm{coarse}}^{(i+1)} :=
+  \mathsf{Pow}_{2^m, 0, p_{\mathrm{coarse}}, G_{\mathrm{seed}}}
+    \bigl(P_{\mathrm{coarse}}^{(i)}\bigr)
+  \qquad (0 \le i < D).
+\]
+By Lemma~\ref{lem:power}(1) and Remark~\ref{rem:total},
+$P_{\mathrm{coarse}}^{(D)}$ computes
+$H_\omega^{(2^m)^D} = H_\omega^{q^D} = H_\omega^{T_2}$ on all valid coarse
+names. By Lemma~\ref{lem:params}(7),
+$q 2^{p_{\mathrm{coarse}}} \le 2^{Em}$ and $2^g = 1$. Since $D$ is a
+constant depending only on $C$, both the length and generation time of
+$P_{\mathrm{coarse}}^{(D)}$ remain $2^{Em}\poly(N)$: we build the static
+streams of Lemma~\ref{lem:power}(3) once in time
+$\poly(N) \cdot q 2^{p_{\mathrm{coarse}}} \le 2^{Em}\poly(N)$, then run $D$
+linear passes.
+
+\emph{Acceptance-tag projection.} Construct $P_{\mathrm{seeded}}$ on input
+$\omega \in \bits^{G_{\mathrm{seed}}}$ by running $\mathsf{open}$, a short
+register routine (Lemma~\ref{lem:register}, length $\poly(N)$) prepending
+$\mathrm{enc}_{bm}(\st_2) \cdot \mathsf{un}_{p_{\mathrm{coarse}}}(0) =
+1\,0^{p_{\mathrm{coarse}}-1} \cdot 0^{p_{\mathrm{coarse}}}$ in front of
+$\omega$, then $\mathsf{close}(2p_{\mathrm{coarse}} + G_{\mathrm{seed}})$
+(Lemma~\ref{lem:bridge}), then $P_{\mathrm{coarse}}^{(D)}$, and finally one
+local instruction negating the \texttt{answer} bit at site $0$. Since bit
+$0$ of $\mathrm{enc}_{bm}(\mu)$ is $0$ if and only if $\mu = \acc_2$, we
+have
+\[
+  P_{\mathrm{seeded}}(\omega) = 1
+  \quad\Longleftrightarrow\quad
+  H_\omega^{T_2}(\st_2) = \acc_2.
+\]
+Clearly $|P_{\mathrm{seeded}}| = |P_{\mathrm{coarse}}^{(D)}| + \poly(N) =
+2^{Em}\poly(N)$, and generation adds $\poly(N)$ time.
+
+\emph{Seed elimination.} Recall $G_{\mathrm{seed}} = (4RD) \cdot m$. Define
+$P_0 := P_{\mathrm{seeded}}$, and for $i = 0, \dots, 4RD - 1$ let
+$P_{i+1}$ be obtained by applying Corollary~\ref{cor:search} to $P_i$ with
+label width $m$ and shared suffix width $(4RD - 1 - i)m$. Set
+$P_{\mathrm{final}} := P_{4RD}$. By induction on $i$, $P_{4RD}(\varepsilon) = 1$
+if and only if there exists $\omega \in \bits^{G_{\mathrm{seed}}}$ with
+$P_{\mathrm{seeded}}(\omega) = 1$. By Lemma~\ref{lem:params}(8), this holds
+if and only if there exist seed families $\mathbf{S}_1, \mathbf{S}_2$ such
+that $H^{T_2}(\st_2) = \acc_2$. By Lemma~\ref{lem:params}(1)--(5), all
+hypotheses of Lemma~\ref{lem:two-level} are met, so
+$P_{\mathrm{final}}(\varepsilon) = 1$ if and only if $x$ reaches $y$ under
+$f$.
+
+Finally, each of the $4RD$ applications of Corollary~\ref{cor:search}
+multiplies program length by $M_{\exists} = O_C(1)$ and adds
+$O_C(G_{\mathrm{seed}} + (m+1)2^m) = O_C(2^{Em}\poly(N))$ (as $E > r \ge 2$).
+Because $4RD$ is a fixed constant depending only on $C$, we obtain
+$|P_{\mathrm{final}}| \le 2^{Em}\poly(N)$. Precomputing the $m$-bit
+catalogue once in time $O((m+1)2^m)$ and executing $4RD$ linear passes
+generates $P_{\mathrm{final}}$ in total deterministic multitape time
+$2^{Em}\poly(N)$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:orbit} and Corollary~\ref{cor:space}}\label{subsec:proofs}
+
+\phantomsection\label{proof:orbit}
+\begin{proof}[Proof of Theorem~\ref{thm:orbit}]
+Assume $\RT = \LT$. Fix the real-time evaluator $C$ of
+Theorem~\ref{thm:batch} and Corollary~\ref{cor:search}, let $K \ge 2$ be
+the constant of Lemma~\ref{lem:power}, choose $k \ge 1$ with $K < 2^k$, and
+define the constants of~\eqref{eq:constants}. Set $c := D = r + a > 1$.
+
+Given an instance $(f, x, y)$ with $f : \bits^s \to \bits^s$ and
+$N = |f| + s + 1$:
+\begin{enumerate}
+  \item Run the deterministic multitape generator of
+    Lemma~\ref{lem:final-program} to produce $P_{\mathrm{final}}$. This
+    takes time $2^{Em}\poly(N)$ and produces a program of length
+    $L := |P_{\mathrm{final}}| \le 2^{Em}\poly(N)$ such that
+    $P_{\mathrm{final}}(\varepsilon) = 1$ if and only if $f^j(x) = y$ for
+    some $j \ge 0$.
+  \item Simulate $P_{\mathrm{final}}$ on the empty input $\varepsilon$ via
+    Lemma~\ref{lem:tape}, returning its output bit. This takes
+    deterministic multitape time $O((L+1)^2) = 2^{2Em}\poly(N)$.
+\end{enumerate}
+By Lemma~\ref{lem:params}(9),
+\[
+  2^{2Em} \;\le\; 2^{2E(D+4) + 1} \cdot 2^{(1 - 1/D)s}.
+\]
+Because $2^{2E(D+4)+1}$ is a constant depending only on $C$ and
+$2^{Em} \le 2^{2Em}$, the total running time is bounded as claimed:
+\[
+  2^{(1 - 1/D)s} \cdot (|f| + s + 1)^{O(1)}. \qedhere
+\]
+\end{proof}
+
+\phantomsection\label{proof:space}
+\begin{proof}[Proof of Corollary~\ref{cor:space}]
+Take $c > 1$ to be the integer supplied by Theorem~\ref{thm:orbit} (which
+depends only on the collapse $\RT = \LT$, not on $s$ or the language). Let
+$A \in \mathsf{ConfigurationSpace}(s)$ be witnessed by a deterministic
+polynomial-time generator (Definition~\ref{def:space}) that, on any input
+$w$ of length $n$, outputs a Boolean circuit
+$f_w : \bits^{s_w} \to \bits^{s_w}$ and states $x_w, y_w \in \bits^{s_w}$
+such that $s_w \le s(n)$ and $w \in A$ if and only if $f_w^j(x_w) = y_w$
+for some $j \ge 0$.
+
+On input $w$ of length $n$, first run the generator to construct
+$(f_w, x_w, y_w)$ in time $(n+1)^{O(1)}$. In particular, the encoded size
+satisfies $|f_w| + s_w + 1 \le (n+1)^{O(1)}$. Next invoke the deterministic
+multitape algorithm of Theorem~\ref{thm:orbit} on $(f_w, x_w, y_w)$. Since
+$1 - 1/c > 0$ and $s_w \le s(n)$, this decides $w \in A$ in time
+\[
+  (n+1)^{O(1)} + 2^{(1 - 1/c)s_w} (|f_w| + s_w + 1)^{O(1)}
+  \;\le\; 2^{(1 - 1/c)s(n)} (n + 1)^{O(1)}.
+\]
+The separation statement follows by contraposition, using the inclusion
+$\RT \subseteq \LT$.
+\end{proof}
+
+\begin{remark}[Exact configuration width versus asymptotic space classes]\label{rem:exact-width}
+Corollary~\ref{cor:space} bounds time in terms of the \emph{exact} number
+$s(n)$ of configuration bits, with no machine-dependent constant factor
+hidden inside the exponent. By contrast, a standard space class
+$\mathsf{DSPACE}(s)$ defined with an $O(s(n)+1)$ space bound absorbs
+constant factors. If for \emph{every} $s$ each language in
+$\mathsf{DSPACE}(s)$ were decidable in time
+$2^{\delta s(n)}\poly(n)$ for a single fixed $\delta > 0$ (even
+$\delta = 1$), then scaling $s(n)$ down to $\lfloor s(n)/k \rfloor$ for
+$k > \delta / \varepsilon$ would place every language in
+$\mathsf{DSPACE}(s)$ in deterministic time $2^{\varepsilon s(n)}\poly(n)$
+for \emph{every} $\varepsilon > 0$. Formulating Corollary~\ref{cor:space}
+via polynomial-time generated circuits of exact width $s(n)$ captures the
+precise saving delivered by Theorem~\ref{thm:orbit}.
+\end{remark}

@@ -1,0 +1,27 @@
+{
+  "challenge_module": "CellularAutomata.Challenge",
+  "solution_module": "CellularAutomata.Solution",
+  "theorem_names": [
+    "CellularAutomata.Publication.trace_composition",
+    "CellularAutomata.Publication.prefix_decisions",
+    "CellularAutomata.Publication.logarithmic_marker",
+    "CellularAutomata.Publication.collapse_iff_compression",
+    "CellularAutomata.Publication.unary_collapse_iff_middle",
+    "CellularAutomata.Publication.binary_reversal",
+    "CellularAutomata.Publication.collapse_of_binary",
+    "CellularAutomata.Publication.ibarra_jiang",
+    "CellularAutomata.Publication.projection_preserves_rt",
+    "CellularAutomata.Publication.single_reversal",
+    "CellularAutomata.Publication.qbf_speedup",
+    "CellularAutomata.Publication.qbf_hard_of_weakETH",
+    "CellularAutomata.Publication.ne_of_qbf_hard",
+    "CellularAutomata.Publication.ne_of_weakETH",
+    "CellularAutomata.Publication.orbit_speedup",
+    "CellularAutomata.Publication.configuration_speedup"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ]
+}

@@ -1,0 +1,145 @@
+\begin{theorem}[Quantified formulas]\label{thm:qbf}
+If \(\RT=\LT\), truth of closed prenex CNF with \(v\) binders and
+binary input length \(N\) is decidable in time
+\[
+                     2^{O(\sqrt{v+1})}(N+1)^{O(1)} .
+\]
+There is no restriction on quantifier alternation or clause width.
+\prooflink{proof:qbf}
+\end{theorem}
+
+We use the following precise form of \emph{Weak ETH}: for every
+fixed \(0<p<1\), there is no algorithm for 3-SAT in time
+\(2^{O((v+1)^p)}(N+1)^{O(1)}\), where \(v\) counts distinct
+occurring variables and \(N\) is the bit length of the formula.
+
+\begin{corollary}[Separation under Weak ETH]\label{cor:eth}
+Weak ETH implies \(\RT\subsetneq\LT\).
+\prooflink{proof:eth}
+\end{corollary}
+
+\topic{Proof map}
+We evaluate a program on all assignments to a block of variables in
+one batch. Order the assignments so that each consecutive \emph{pair}
+differs only in the innermost variable. Combining each pair by OR or
+AND leaves the same arrangement for the next variable. Blocks of
+size about \(\sqrt v\) balance the number of assignments per batch
+against the number of times we must compile a batch.
+\input{model}
+\input{simulation}
+\section{Quantified Boolean formulas}\label{sec:qbf}
+
+Write a closed formula as
+\[
+            Q_{v-1}x_{v-1}\ \cdots\ Q_0x_0\ \varphi ,
+\]
+where \(\varphi\) is in conjunctive normal form. The input lists the
+quantifier types from innermost to outermost and encodes literal
+indices in binary, all less than \(v\). It may have unused binders,
+empty clauses or an empty conjunction. In particular \(v\le N\).
+The first argument bit supplied to the matrix program is the value
+of \(x_0\), the innermost variable.
+
+\begin{lemma}[Matrix program]\label{lem:matrix}
+From the input one can write in polynomial time a polynomial-length
+array program that evaluates \(\varphi\) on the supplied assignment,
+with missing bits set to zero.
+\end{lemma}
+\begin{proof}
+Set answer to one and a clause accumulator to zero. For a literal on
+\(x_i\), copy the argument track to scratch and shift this copy left
+\(i+1\) times. At zero OR the resulting bit or its complement into
+the accumulator. At the end of a clause AND the accumulator into
+answer and reset it. Thus an empty clause contributes zero and an
+empty conjunction leaves answer one. The argument is never modified.
+There are \(O(N)\) literals, each costing \(O(v+1)\) instructions.
+\end{proof}
+
+\begin{lemma}[Eliminating a block]\label{lem:block}
+Assume \(\RT=\LT\). Given an array program \(P\) of length \(L\),
+a shared width \(v\), and \(b\) quantifiers \(Q_0,\ldots,Q_{b-1}\)
+in order from innermost to outermost, one can construct a program
+computing, on \(h\in\bits^v\),
+\[
+        Q_{b-1}y_{b-1}\ \cdots\ Q_0y_0\
+                  P(y_0\cdots y_{b-1}h).
+\]
+Its length and construction time are \(O_C(L+v+(b+1)2^b)\).
+\end{lemma}
+
+\begin{proof}
+Use Theorem~\ref{thm:batch} on all \(b\)-bit labels in increasing
+order of \(\sum_{i=0}^{b-1}2^i y_i\). Thus the innermost bit varies
+fastest. At stage \(i\) copy the answer track, shift the copy left
+\(2^i\) sites, and combine it pointwise with the answer track by OR
+for \(\exists\) and AND for \(\forall\).
+
+After \(i\) stages, each position \(j2^i<2^b\) holds the result of
+binding the first \(i\) variables with the remaining bits fixed by
+\(j\). This is the initial table for \(i=0\). At stage \(i\), the
+two entries combined at \(j2^{i+1}\) agree on every higher bit and
+differ on bit \(i\); the chosen operation binds exactly this bit.
+Positions not needed by the invariant may contain arbitrary values.
+At \(i=b\) the origin gives the claimed answer.
+
+For example, \(\forall y_1\,\exists y_0\) uses the following entries:
+\[
+\begin{array}{c|cccc}
+ (y_0,y_1)&00&10&01&11\\ \hline
+ P(y_0y_1h)&a_0&a_1&a_2&a_3\\
+ \text{stride }1&a_0\lor a_1&&a_2\lor a_3&\\
+ \text{stride }2&(a_0\lor a_1)\land(a_2\lor a_3)&&&
+\end{array}
+\]
+The \(b\) stages cost \(\sum_{i<b}(2^i+2)=2^b-1+2b\)
+instructions. A binary counter writes the labels in the reverse
+order required by the batch writer. Unary stride counters can be
+doubled by copying. These costs fit the stated bound, with \(v\)
+supplied in unary.
+\end{proof}
+
+Each block costs a constant factor on the previous program plus
+the cost of listing its assignments. With width \(b\), these two
+sources of exponential growth are \(O(1)^{\lceil v/b\rceil}\)
+and \(2^b\), respectively.
+
+\phantomsection\label{proof:qbf}
+\begin{proof}[Proof of Theorem~\ref{thm:qbf}]
+Put \(b=\lfloor\sqrt{v+1}\rfloor+1\). Pad the quantifier prefix
+to \(b^2\) binders with unused outer variables. Starting with
+Lemma~\ref{lem:matrix}, apply Lemma~\ref{lem:block} to the next
+\(b\) innermost binders at each of \(b\) stages.
+
+More precisely, after \(i\) stages the program evaluates the matrix
+with the first \(ib\) binders applied and the remaining variables
+assigned by its argument in increasing index order. This holds for
+the matrix program. In the induction step the batch labels supply
+the next \(b\) bits and the argument supplies the rest. At every
+stage the template reads exactly \(v\) shared bits, truncating longer
+arguments and taking zeros for missing bits. This is harmless:
+after \(ib\) bindings only the first \(\max(0,v-ib)\) argument bits
+can affect the original matrix. After the last stage the empty
+argument therefore suffices, even if \(v=0\).
+
+Let \(L_i\) be the program lengths and put \(H=v+(b+1)2^b+1\).
+For a constant \(K>1\) independent of the input and stage,
+Lemma~\ref{lem:block} gives
+\[
+    L_{i+1}+H\le K(L_i+H),\qquad
+    \max_{0\le i\le b}L_i\le K^b(L_0+H).
+\]
+The right side is \(2^{O(b)}(N+1)^{O(1)}\). Writing all stages
+costs at most \(O_C(bK^b(L_0+H))\) in addition to polynomial-time
+preprocessing. By Lemma~\ref{lem:tape} the quadratic simulation
+of the last program still has the claimed square-root exponent.
+\end{proof}
+
+\phantomsection\label{proof:eth}
+\begin{proof}[Proof of Corollary~\ref{cor:eth}]
+Given a 3-CNF, rename its distinct occurring variables by their
+ranks \(0,\ldots,v-1\), and add exactly \(v\) existential binders.
+Renaming preserves satisfiability and takes polynomial time even for
+sparse binary identifiers. Reject clauses wider than three before
+the reduction. Under equality, Theorem~\ref{thm:qbf} now contradicts
+Weak ETH at \(p=1/2\). Lemma~\ref{lem:inclusion} gives strict inclusion.
+\end{proof}

@@ -1,0 +1,25 @@
+\documentclass[12pt]{article}
+\usepackage{mathpazo,amsmath,amssymb,xcolor}
+\ifdefined\darkmode
+  \definecolor{ink}{HTML}{E6EDF3}
+  \definecolor{teal}{HTML}{65D9C8}
+\else
+  \definecolor{ink}{HTML}{152D42}
+  \definecolor{teal}{HTML}{006862}
+\fi
+\pdfhorigin=0pt
+\pdfvorigin=0pt
+\newcommand{\bound}[1]{%
+  \setbox0=\hbox{\kern12pt\color{ink}$\displaystyle #1$\kern12pt}%
+  \pdfpagewidth=\wd0
+  \pdfpageheight=\dimexpr\ht0+\dp0+18pt\relax
+  \shipout\vbox{\kern9pt\box0\kern9pt}}
+\begin{document}
+\bound{\text{Weak ETH}\ \Longrightarrow\
+  \text{QBF}\notin\mathsf{DTIME}\!\left(
+  {\color{teal}2^{O(\sqrt{v})}}\cdot\operatorname{poly}(N)\right)
+  \ \Longrightarrow\ {\color{teal}\mathsf{RT}_{2}\ne\mathsf{LT}_{2}}}
+\bound{\mathsf{RT}_{2}=\mathsf{LT}_{2}\quad\Longrightarrow\quad
+  \text{Orbit}\in\mathsf{DTIME}\!\left(
+  {\color{teal}2^{(1-\eta)s}}\cdot\operatorname{poly}(|f|+s)\right)}
+\end{document}

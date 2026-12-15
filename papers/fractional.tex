@@ -1,0 +1,166 @@
+\def\shorttitle{Fractional prefixes}
+\def\papertitle{Computing on almost the whole input in real time}
+\input{style}
+\begin{abstract}
+Choose a band, say 98 to 99 percent. We can select a prefix ending
+inside the band and give a real-time recognizer the result of an
+arbitrary linear-time spatial computation on that prefix, without
+enlarging its language class. The same choice works for every machine.
+The freedom to move the cut is essential to this construction. A
+logarithmic marker separates the resulting advice class from traces
+followed by finite-state scans.
+\end{abstract}
+
+\section{A cut chosen before the computation}
+A radius-one cellular automaton updates each site of a line from three
+adjacent finite states. A length-$n$ input starts at the origin, blank
+outside. A real-time recognizer reads the origin at $n-1$ (zero for
+the empty input). Its \emph{trace} instead reads one letter there at
+each tick $0,\ldots,n-1$. A spatial transformation $F$ reads all
+input sites simultaneously at $c(n-1)$ for a fixed nonnegative integer
+$c$. All alphabets are finite and nonempty.
+
+An annotation is RT-closed if any real-time test of the input paired
+with that annotation has a real-time replacement on the input alone.
+We require this even when extra tracks accompany the input, with the
+annotation computed after a fixed letter map.
+
+\begin{theorem}[Common cut]
+For rational $0\le a<b<1$ there is a function $0\le L(n)\le n$ with
+$an<L(n)<bn$ eventually, such that for every trace $T$, spatial
+transformation $F$ as above and padding letter $\#$, the following
+paired annotation is RT-closed:
+\[
+      T(w)\ \otimes\ \bigl(F(w_1\cdots w_{L(n)})\ \#^{n-L(n)}\bigr).
+\]
+\end{theorem}
+The transformation sees a genuine right border at the cut, not the
+rest of the original word. In particular choosing $F$ to be spatial
+reversal gives the reverse of the selected prefix. No exact rounding
+rule for an arbitrary prescribed fraction is promised.
+
+\section{Choosing a cut that leaves time to compute}
+The cut must meet two requirements unrelated to the particular
+transformation. Its endpoint must be removable advice, and it must
+eventually fall on a block boundary for any fixed power-of-two
+block size. The grid below arranges both. We may then choose the
+block size \emph{after} learning the running time of $F$.
+\begin{lemma}[A reusable grid]
+One can choose the cut with a two-stage endpoint mark (origin trace
+then backward finite-state scan) and with $2^h\mid L(n)$ eventually
+for each fixed $h$.
+\end{lemma}
+\begin{proof}[Construction]
+Choose integers $A,B,K>0$ with $a<A/B<b$ and
+$a<(A/B)K/(K+1)$. Choose a power of two $D$ large enough that
+$B<AD$. On finitely many tracks $K\le m<KD$ put trigger pulses
+at $BmD^e$ and matching earlier marks at $AmD^e$, $e\ge0$, in
+one-based coordinates. To see how to obtain these clocks, use a bouncing pulse:
+send it out at time 2 toward a reflector at $\lfloor t/3\rfloor$.
+At even departure time $v$ it meets the reflector at $t=3v/2$
+(use the reflector's phase to select the exact crossing) and returns
+at $2v$. Together with time 1 this marks powers of two. The edge
+and first two pulses use fixed startup states. The fixed one-tick
+shift between times and positions is removed by endpoint speedup
+applied on every prefix. A counter modulo $D-1$ keeps precisely
+ticks $2^j-1$ divisible by $D-1$, i.e.\ multiples of $\log_2 D$
+in the exponent. Slowing the machine by a fixed factor $s$ and
+reading on the last tick of each group gives positions $sD^e$.
+
+Scan from the right, remember the lane of the first trigger seen, and
+keep its first matching earlier mark. On this lane the next mark is
+after that trigger by $B<AD$; marks to its right were skipped while
+searching. If no trigger occurred use the empty prefix.
+For the winning $m,e$,
+\[
+ BmD^e\le n<B(m+1)D^e,\qquad L(n)=AmD^e.
+\]
+The same upper bound holds across epochs since $KD$ becomes $K$
+in the next epoch. Dividing proves the strict inequalities. The finite
+range of $m$ forces $e$ to grow, giving the divisibility.
+\end{proof}
+
+\section{Fitting the computation into the packet schedule}
+The packet simulation of \emph{Sharing work across cellular computations}
+reserves one tick per block for the consumer. This leaves roughly
+$(q-1)n/q$ ticks for preparation. The following lemma verifies its
+release conditions, assuming the endpoint mark is supplied.
+
+\begin{lemma}[Delivery of the paired annotation]
+For a sufficiently large power of two $q$ and a constant $\kappa$,
+on all sufficiently long inputs each input site $p$ can release
+block $p$ of the paired annotation exactly once (blocks of $q$,
+indexed from zero and extended by exterior symbols). Release is no
+earlier than $\kappa+(q-1)p$ and, for $p\le\lceil n/q\rceil$, no
+later than $\kappa+(q-1)\lceil n/q\rceil$.
+\end{lemma}
+\begin{proof}[Schedule and construction outline]
+Choose $q\ge4$ so that $(q-1+c)b<q-1$. Pack the selected prefix
+exactly in $M=L(n)/q$ blocks, and write $P=\lceil n/q\rceil$.
+Compression and the spatial computation cost at most $(q-1+c)M$
+ticks beyond startup. To see the two terms, bring the $q$ consecutive
+symbols of block $p$ left to site $p$, a displacement at most
+$(q-1)(p+1)$. The marked end delimits the strip. Each packed
+transition unrolls $q$ ordinary rounds in a three-block neighborhood.
+Thus $cM$ updates suffice, retaining intermediate lanes to select
+round $c(L-1)$ rather than a rounded multiple of $q$. The strip must
+simulate the exterior as well: fold a constant number of neighboring
+blank strips onto it, alternating direction at the ends. Local
+preparation and completion signals govern the updates; the consumer
+does not receive $M$.
+
+The cut at which a held packet must be correct is
+\[
+ \kappa+\max\{(q-1)p,(q-1+c)M\}.
+\]
+The first term allows the padded suffix to stream outwards, the
+second pays for the entire strip. Since $(q-1+c)M<(q-1)n/q$,
+the promised upper bound follows for $0\le p\le P$.
+The trace stream can run concurrently. Serialize the triples of
+\emph{Composing two streams at the real-time deadline}, forward
+successive letters left and retain a $q$-tick history. Grouping at
+site $p$ gives the trace on the ray $\kappa+(q-1)p$ after adjusting
+startup. Hold the earlier packet until both have arrived.
+\end{proof}
+\begin{proof}[Conclusion of the common-cut argument]
+The packet simulation in \emph{Sharing work across cellular computations}
+removes the resulting stream, retaining the raw input. The endpoint
+mark is removed by two-stage elimination. The finite exceptional set
+of short words is handled by tabulation. The clock depends on the band
+alone; the packet width, startup and cutoff may depend on $F$.
+\end{proof}
+
+\section{Why a trace and a backward scan do not suffice}
+Call one marked packet producer with this ray and a fixed horizontal
+cut $\kappa+d\lceil L/q\rceil$, $db<q-1$, followed by one backward
+finite-state scan, a \emph{fractional stage}. The scan traverses the
+whole decoded word. A trace alone fits on the ray, so every two-stage
+annotation fits in one fractional stage. To separate them, consider
+how many different markings of a fixed prefix can be caused by
+extending the word. A backward scan can communicate only one of
+finitely many states across the cut.
+
+\begin{theorem}[Logarithmic witness]
+Even on unary inputs, marking one-based position $\lfloor\log_2 n\rfloor$
+(no mark when this is zero or the word is empty) fits in one fractional
+stage but is not two-stage.
+\end{theorem}
+\begin{proof}
+Use the grid for $(0,1/2)$ with $L=m2^e$ and
+$4m2^e\le n<4(m+1)2^e$. No power of two lies strictly inside this
+interval. Thus $\lfloor\log_2 n\rfloor=\lfloor\log_2 L\rfloor+2$,
+which fits in the prefix for $n\ge32$.
+To compute the latter position send $L$ pulses through successive
+divide-by-two gates. Gate $i$ receives $\lfloor L/2^i\rfloor$
+pulses. A saturating counter distinguishes zero, one and many;
+exactly gate $\lfloor\log_2 L\rfloor$ receives one. A fixed shift
+places its mark. Propagation and settling take linear time.
+Small lengths use the finite exception allowance.
+
+For a two-stage annotation, fix an input prefix of length $r$.
+Its trace is fixed across extensions. The output on those $r$ sites
+can vary only with the state of the scan entering from the right.
+But on unary extensions of lengths $2^j\ge r$, $j\le r$, each $j$
+gives a different visible mark. Their number grows without bound.
+\end{proof}
+\end{document}

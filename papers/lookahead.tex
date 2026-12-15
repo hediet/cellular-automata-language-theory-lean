@@ -1,0 +1,21 @@
+\begin{lemma}[One round of look-ahead]\label{lem:save}
+On inputs of length \(n\), a radius-one machine can reproduce another's
+output at zero one round early: at every \(t\ge0\) with \(n\le t+1\)
+it gives the original output at \(t+1\).
+\end{lemma}
+\begin{proof}
+Alongside the true state \(S_i\), store estimates \(L_i,R_i\) of
+\(S_{i-1},S_{i+1}\). Initialize both estimates to the exterior state.
+With \(d\) the original rule, update them by
+\[
+ L'_i=d(L_{i-1},L_i,S_i),\qquad
+ R'_i=d(S_i,S_{i+1},R_{i+1}).
+\]
+At time zero the left estimate is exact for \(i\le0\) and the right
+one for \(i+1\ge n\). The left estimate stays exact for \(i\le0\);
+the right one is exact whenever \(i+t+1\ge n\), since its only
+estimated argument comes from site \(i+1\) one round earlier.
+Thus both are correct at zero by the stated time. Read out
+\(d(L_i,S_i,R_i)\) using the original projection. A quiescent
+exterior stays quiescent, but the proof does not require one.
+\end{proof}

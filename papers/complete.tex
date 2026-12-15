@@ -1,0 +1,172 @@
+\def\shorttitle{One complete language}
+\def\papertitle{A single binary reversal test for cellular linear time}
+\input{style}
+\begin{abstract}
+We describe a fixed real-time binary recognizer whose language,
+read backwards, is complete for cellular linear time. The reduction
+copies every input bit once, in order, in an eight-bit field.
+Only a repeated header depends on the source machine. Its ability
+to handle excess capacity is what allows the reduction to preserve
+the exact real-time deadline.
+\end{abstract}
+
+\section{One question instead of a class equality}
+Use a line of finite-state cells, updated simultaneously from each
+cell and its two neighbors. Inputs occupy sites $0,\ldots,n-1$,
+blank elsewhere. Read the origin at tick $n-1$ in real time ($\RT$)
+and $2n$ in linear time ($\LT$), at zero on the empty word.
+All languages below are binary.
+
+\begin{definition}[Header projection]
+A pattern $P(r)$ is a concatenation of fixed byte strings and powers
+$u^r$ of fixed byte strings. Write $A\preceq B$ if there is such a
+pattern with, for every $w=b_1\cdots b_n$ and \emph{every} $r\ge n$,
+\[
+ w\in A\quad\Longleftrightarrow\quad
+ P(r)\,(0^7 b_1)\cdots(0^7 b_n)\,\mathtt{00000010}\in B .
+\]
+The parentheses are not symbols. The same pattern covers $n=0$.
+\end{definition}
+For instance, the data fields for $101$ are
+$\mathtt{00000001\ 00000000\ 00000001}$ regardless of the language
+or capacity. At $r=n$ the output length is linear. That alone would
+not establish real-time preservation.
+
+\begin{theorem}[A complete left ideal]
+There is a fixed real-time recognizer $U$ with $1{,}869{,}477$ states
+such that $T=L(U)^R$ is in $\LT$, is closed under arbitrary
+prepending, and $A\preceq T$ for every $A\in\LT$.
+Moreover $A\preceq B$ and $B\in\RT$ imply $A\in\RT$. Hence
+\[
+                      T\in\RT\quad\Longleftrightarrow\quad\RT=\LT .
+\]
+\end{theorem}
+There are two independent tasks. For completeness, we compile each
+source machine into the repeated header, so a fixed reader sees the
+data first and the program second when reading backwards. For
+real-time preservation, we must simulate the header without seeing
+it. We choose a capacity convenient for local clocks; this is why
+the projection must work for \emph{every} $r\ge n$. The construction
+below is an outline. The reader acts on all words, not just valid code.
+
+\section{Compiling a language into the header}
+The repeated blocks must account for all dependence on capacity.
+We first obtain this form for an array program, then show how a
+single binary reader can execute all such programs.
+\begin{lemma}[A program with four loops]
+For each $A\in\LT$ there is a family of programs recognizing
+membership of $w$ from the argument $w^R1$ at every capacity $r\ge n$.
+Its instruction list has the form
+$B^{r+1}W^{r+1}H^{r+1}S^r F$ for five fixed blocks.
+\end{lemma}
+\begin{proof}[Compilation outline]
+Reflect the recognizer of $A$, return the answer to the origin, and
+normalize the resulting linear-time recognizer for $A^R$. Suffix
+padding as in \emph{Two reversals, one padding track and the choice
+of alphabet} now gives a real-time computation. Provide $2(r+1)$
+slots. Put zeros after $w^R1$. A backward scan replaces all trailing
+zeros and the rightmost one by padding, leaving $2(r+1)-n\ge n$
+padding letters. Remove the scan by tabulating the consumer for
+each possible incoming scan state. This leaves a fixed real-time
+machine on the slots.
+
+Encode its finite states in fixed-size blocks on an array of eight-bit
+cells. One instruction updates every cell by the same function of
+three adjacent cells. The simulation construction in
+\emph{Weak ETH separates real time from linear time for cellular
+automata} initializes exterior blocks, loads two slots per iteration,
+aligns the packed row, and simulates the machine using fixed Boolean
+operations. Two ordinary updates per loop iteration and a final
+fixed update give $2r+1$ steps, exactly the slot deadline.
+Only the repetition counts depend on $r$.
+\end{proof}
+
+\subsection{Reading instructions in time}
+Use 32 input symbols. Slots 0 and 1 initialize argument bits, slot 2
+marks the origin, and slot 0 also acts as an idle command. The other
+entries supply the fixed instructions needed by the compiler. A command
+travels left one site per tick. When it reaches cell $i$, the cell to
+the right has already executed it; the reader therefore uses that
+cell's \emph{saved} state, not its current one. An idle gap prevents
+the preceding command from still being absent on the left. Induction
+over the commands gives the intended synchronous array computation
+on the skewed time slices. The input, in reading order, is a pin,
+the reversed data, the delimiter, and the spaced instructions.
+Reversing the order puts all code and the delimiter in a pattern:
+reversal, fixed symbol coding and insertion of constant gaps preserve
+the grammar. In particular $u^{r+1}=u^ru$.
+
+It remains to implement this finite alphabet in binary without
+spending a startup round beyond the byte deadline.
+
+\begin{lemma}[Binary deadline]
+The reader can be driven by reversed bytes in exactly $8m-1$ ticks
+on $m>0$ bytes.
+\end{lemma}
+\begin{proof}
+Gather the low five bits of each byte in seven rounds. Run all eight
+alignments in parallel at different sites; only the alignment of
+the origin matters. Between aligned sites transport a three-bit left
+operand and a seven-bit right message (five-bit command and its
+two-bit effect on the saved operand). The fixed instructions inspect
+only those fields. Retain the central eight bits. Eight ticks exchange
+the messages and update the reader once. Thus the deadline is
+$7+8(m-1)$. Counting startup frames, synchronized states and messages
+in transit gives
+\[
+             7\cdot3^5+256\cdot128+7\cdot8\cdot256\cdot128
+             =1{,}869{,}477 .
+\]
+The pin guarantees a nonempty byte string even for empty data.
+\end{proof}
+The reader retains a positive answer at the origin under every
+subsequent transition, including off-format inputs. Appending letters
+does not change an earlier endpoint, by locality. Thus $L(U)$ is a
+right ideal, so $T$ is a left ideal. Reflection and return put it in
+$\LT$. The two constructions above give $A\preceq T$.
+
+\section{Removing the header}
+First work in bytes. The key freedom is to choose the number of
+repetitions so that, after packing, every change of repeated block
+can be located by a finite collection of prefix marks.
+
+\begin{lemma}[Pattern removal]
+Given a real-time test of $P(r)v$, a real-time machine on $v$
+can reproduce its answer for some $r\ge |v|$ on every sufficiently
+long input.
+\end{lemma}
+\begin{proof}[Geometry of the construction]
+Write $|P(r)|=Dr+c$ in bytes, and $n=|v|$. Choose $s=4(D+2)$
+and $k=D!(2s+c)$. Use the scaled clocks of \emph{Computing on
+almost the whole input in real time} to select units $u$ with
+$su\le n<2su$. Use the same trigger for every endpoint $au$,
+$1\le a\le D$. The epoch base is a power of two greater than $s$,
+so every matching mark precedes its trigger and the next mark on
+the same lane follows it. Set $r=ku$; then $r\ge n$.
+
+Pack the header from its right end in blocks of $k$. The block at
+distance $p$ is determined by comparisons of $p$ with the finitely
+many $au$, including equality and the origin. Indeed all literal
+material together is shorter than one block; each nonempty repeated
+word has length at most $D$ and hence divides $k$. Between boundaries
+the phase is fixed; at a boundary the fixed literal offsets determine
+the partial pieces on either side. Prefix masks and their left
+neighbors supply precisely these comparisons.
+
+For $n\ge s$, $2(Dku+c)\le(k-1)(n-1)$ by the choice of $s,k$.
+This is the room condition for the prefix fold of the reversal
+argument, with $k$ in place of eight. The fold uses the header
+letters only as initial lanes; they need not be equal. Fold the
+packed blocks onto the data track and eliminate the finite collection
+of clock masks by two-stage elimination.
+\end{proof}
+\begin{proof}[Conclusion of the completeness theorem]
+Pack the binary test into a byte test by three pair packings.
+Remove the constant footer by right quotient (simulate a fixed
+extension and remove the constant delay). Apply pattern removal,
+relabel data bytes by their low bit, and correct the finitely many
+short inputs. The projection works for the capacity actually selected,
+which need not be $n$. Thus $T\in\RT$ would put all of $\LT$ in
+$\RT$. Conversely, equality puts $T\in\RT$ since $T\in\LT$.
+\end{proof}
+\end{document}

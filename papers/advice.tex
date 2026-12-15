@@ -1,0 +1,156 @@
+\def\shorttitle{Advice elimination}
+\def\papertitle{Which annotations can a real-time machine do without?}
+\input{style}
+\begin{abstract}
+One extra letter per input site can describe a property of the whole
+word. We characterize the annotations obtainable by an origin trace
+and one backward finite-state pass. Two requirements suffice: every
+real-time test using the annotation can dispense with it, and finitely
+many such tests on prefixes disclose enough to reconstruct it.
+We also identify two individual annotations whose elimination would
+collapse time classes.
+\end{abstract}
+
+\section{What is being eliminated?}
+An input word occupies cells $0$ through $n-1$ on a blank line. The
+same finite local rule simultaneously updates each cell from itself
+and its two neighbors. A real-time ($\RT$) test reads the origin at
+$n-1$ (zero if empty); linear time ($\LT$) here reads it at $2n$.
+An \emph{advice} $A$ maps words over $\Sigma$ to equally long words
+over $\Gamma$. Write $w\otimes A(w)$ for the word of pairs.
+Unlike advice depending only on length, $A$ may inspect the letters.
+
+\begin{definition}[Two quantifiers]
+Advice is \emph{weakly RT-closed} if, for each real-time language $L$
+on pairs, $\{w:w\otimes A(w)\in L\}$ is real-time. It is
+\emph{RT-closed} if the same holds for $A\circ\pi^*$ for every letter
+map $\pi:\Delta\to\Sigma$ between finite nonempty alphabets.
+The consumer still sees the original $\Delta$ track.
+\end{definition}
+For example, a consumer might compare a supplied Boolean label with
+the predicted answer at every position. The second definition covers
+this extra track even if the advice ignores it. Neither definition
+requires an effective transformation of consumers.
+
+\section{When can a prefix trace generate the advice?}
+An \emph{origin trace} emits one letter at the origin each round from
+zero to $n-1$. A \emph{backward scan} is a finite-state transducer
+starting at the right end and emitting one letter per step at the
+position being visited. Call a trace followed by such a scan
+\emph{two-stage}. For instance, report whether each prefix belongs to
+a chosen real-time language, then mark just the last successful prefix.
+The scan needs one bit saying whether a success has already occurred.
+
+There are two directions to prove. To \emph{eliminate} such advice,
+remove the scan and then the trace. To \emph{reconstruct} it from
+closure, we must also know which finitely many tests to run at the
+prefix deadlines. We call this extra condition disclosure.
+
+\begin{lemma}[Elimination of two stages]
+Every two-stage advice is RT-closed.
+\end{lemma}
+\begin{proof}
+Include the original symbols in both stages: a track shifting left
+gives the identity trace. Relabeling the input handles any lift.
+For a consumer after the scan, tabulate one consumer state per possible
+scan state entering the right edge of its dependency interval.
+Initially each table is computed from one symbol and the assumed
+incoming state. For the update, write the new interval as $[a,b]$.
+The three old intervals end at $b-2,b-1,b$. From the guess at $b$
+compute their guesses by scanning two, one and zero letters,
+respectively. The letters at these moving endpoints arrive on leftward
+shift tracks. Apply the consumer transition to the three selected
+entries. Outside the word skip the scan and embed exterior.
+Induction proves every table entry under its stated hypothesis.
+At the real-time endpoint the right boundary is the last letter:
+use the fixed terminal guess. Thus the scan is gone. Now compose
+the producer trace with the resulting consumer trace by the composition
+theorem of \emph{Composing two streams at the real-time deadline}.
+Read the last letter; handle the empty word separately.
+\end{proof}
+
+\begin{definition}[Finite RT disclosure]
+A probe $h:\Sigma^*\to D$ takes finitely many values and each fiber
+$h(w)=d$ can be tested in real time on $w\otimes A(w)$. Its diary is
+\[
+         h(w_1),\ h(w_1w_2),\ \ldots,\ h(w_1\cdots w_n).
+\]
+There is finite RT disclosure if a backward scan of one such diary
+recovers $A(w)$. On each prefix the probe sees the advice for
+\emph{that prefix}, not a truncation of the final advice.
+\end{definition}
+
+\begin{theorem}[Disclosure characterization]
+Two-stage advice is exactly weakly RT-closed advice with finite RT
+disclosure. Replacing weak closure by RT-closure gives the same class.
+\end{theorem}
+\begin{proof}
+For a two-stage presentation take as probe the last trace letter
+(a fixed default on the empty word). The probe can ignore the advice.
+The light cone at time $i-1$ sees exactly the same input on the
+prefix of length $i$ as on the whole word. Hence the diary is the
+trace, and the given backward scan decodes it. Apply the lemma.
+
+Conversely eliminate the advice separately from the finitely many
+fiber tests. Run their unadvised machines in parallel. Exactly one
+test is true at each prefix deadline, so the origin emits the diary
+in order. Attach the promised scan.
+\end{proof}
+
+\begin{corollary}[Bounded anticipation]
+If output $i$ is fixed once $k$ further letters are seen, weak closure
+already implies a two-stage presentation.
+\end{corollary}
+\begin{proof}
+Use the last $k+1$ advice letters, padded on the left, as probe.
+Shift those letters toward the origin, retaining the recent history.
+For the final $k$ positions the scan uses the last diary entry. At
+earlier $i$ use the oldest letter of entry $i+k$, retained in finite
+memory. The hypothesis makes it correct for the full word.
+\end{proof}
+
+\section{Pair compression and the unary middle}
+Eliminating an annotation can be as hard as proving $\RT=\LT$.
+The useful annotation here places two adjacent input letters at
+each of the first few sites, so one update can simulate two. On
+unary words almost all its information is in a single boundary.
+
+\begin{theorem}[Adjacent pairs]
+For each fixed alphabet, $\RT=\LT$ if and only if the annotation
+placing $(w_{2i},w_{2i+1})$ at site $i$ is weakly RT-closed. Missing
+letters are exterior symbols.
+\end{theorem}
+\begin{proof}
+Use the equivalent linear clock $2(n-1)$, by linear speedup and
+finite correction. Three pairs cover the six consecutive cells needed
+to update a central pair by two steps. The advised machine therefore
+simulates the full linear computation in $n-1$ rounds. Elimination
+gives the difficult inclusion. Conversely, shift letters left at unit
+speed, retaining the input. A pulse moving right from zero reaches
+site $i$ at time $i$, when that site and its right neighbor show
+$w_{2i},w_{2i+1}$ (including exterior markers). Capture the pair on
+the next transition. For startup, the first update detects the left
+edge and captures pair zero. All pairs are ready by round $n$;
+use the simultaneous start construction of \emph{Weak ETH separates
+real time from linear time for cellular automata} to initialize the
+consumer then, including the last capture. Run it for $n-1$ rounds
+and delay the decision one round to $2n$. Set the empty decision
+separately. Collapse now yields a real-time test.
+\end{proof}
+\begin{corollary}[Unary middle]
+Over one input letter, equality is equivalent to weak elimination of
+one mark at one-based position $\lfloor n/2\rfloor$, absent if zero.
+\end{corollary}
+\begin{proof}
+The mark is the last full pair, detectable by a backward scan.
+Conversely every site through the mark carries a full pair. Only
+its successor can carry a partial pair, precisely at odd length.
+Parity is two-stage (emit alternating bits, then broadcast the last);
+a one-place left-neighbor track is a trace. A backward scan of these
+tracks and the mark reconstructs the pairs, with $n=1$ handled by
+the initial-position flag. Eliminate these auxiliary tracks on the
+enlarged alphabet before invoking weak elimination.
+\end{proof}
+These are semantic tests. Failure of a particular method of compiling
+away the mark is not a negative answer to either test.
+\end{document}

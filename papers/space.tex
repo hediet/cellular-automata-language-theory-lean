@@ -1,0 +1,68 @@
+\def\shorttitle{Configuration width}
+\def\papertitle{Accelerating sequential orbits under a collapse of cellular time classes}
+\input{style}
+\begin{abstract}
+Suppose binary cellular automata recognize the same languages in real
+and linear time. We give a deterministic multitape algorithm for
+reachability under iteration of a circuit on \(s\) bits. It saves a
+fixed fraction of the exponent over exhaustive simulation. The saving
+survives a quadratic simulation on tapes because we name selected
+states twice, each time using fewer bits. We count the cost of producing
+the transition circuit separately from its exact configuration width.
+\end{abstract}
+\section{Why count configuration bits?}
+\input{common}
+\input{width}
+\topic{Proof map}
+First we show how to evaluate a program on many inputs without copying
+its code for each input. An orbit seems to preclude this: every question
+depends on the preceding answer. We guess part of each intermediate
+state, tabulate the remaining possibilities and verify the guesses.
+On full states the quadratic tape simulation would erase the saving.
+We therefore shorten the states twice, replacing long walks by jumps
+between selected configurations.
+\input{model}
+\section{Batch evaluation of array programs}\label{sec:simulation}
+
+The orbit acceleration builds on a single black-box consequence of
+\(\RT=\LT\): an array program can be evaluated on a list of queries
+without paying the full length of the program for each query.
+
+\begin{theorem}[Ordered batch evaluation]\label{thm:batch}
+Assume \(\RT=\LT\). There is a fixed real-time recognizer \(C\) and a
+constant \(M\) such that for every array program \(P\) of length \(L\),
+every \(b,v\ge0\) and every list \(y_1,\ldots,y_z\in\bits^b\), one can
+construct an array program whose answer track, starting at zero, begins
+with
+\[
+             P(y_1h)\ P(y_2h)\ \cdots\ P(y_zh)\ 0\ h
+             \qquad\text{on every input }h\in\bits^v .
+\]
+It preserves the pin. Its length is at most
+\begin{equation}\label{eq:batch}
+             M L+O_C\bigl(b+v+1+(b+1)z\bigr).
+\end{equation}
+Given the child code, unary widths and the records in reverse list
+order, a deterministic multitape machine writes the program in time
+\(O_C(L+b+v+1+(b+1)z)\).
+\end{theorem}
+\begin{proof}
+Proved in the companion paper \emph{Weak ETH separates real time from
+linear time for cellular automata} and formalized in Lean
+(\texttt{CellularAutomata/proofs/conditional/}).
+\end{proof}
+
+\begin{corollary}[Existential batch evaluation]\label{cor:search}
+Under the same hypothesis, a program of length
+\(O_C(L+v+(b+1)2^b)\) computes
+\(\bigvee_{y\in\bits^b}P(yh)\) at zero and preserves the pin.
+It can be written within the same time bound from \(P,b,v\), with
+the widths in unary.
+\end{corollary}
+\begin{proof}
+See the companion paper and the Lean formalization.
+\end{proof}
+
+\input{orbits}
+\input{references}
+\end{document}

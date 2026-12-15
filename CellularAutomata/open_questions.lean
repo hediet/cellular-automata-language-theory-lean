@@ -1,0 +1,107 @@
+import Mathlib.Data.Set.Basic
+import Mathlib.Data.Nat.Basic
+import Mathlib.Data.Nat.Find
+import Mathlib.Data.Fintype.Basic
+import Mathlib.Computability.Language
+import Mathlib.Data.Set.Lattice
+import Mathlib.Data.Nat.Lattice
+import Mathlib.Data.Fintype.Prod
+import CellularAutomata.defs
+import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
+import CellularAutomata.proofs.advice_theory.fractional.log_marker
+import CellularAutomata.proofs.uniform_local.pipelines
+
+namespace CellularAutomata
+
+/-- A named open proposition. `conjectured : Conjecture P` records the
+question, but supplies no term of `P` and introduces no axiom. -/
+inductive Conjecture (statement : Prop) : Type where
+  | conjectured
+
+abbrev Conjecture.statement {P : Prop} (_ : Conjecture P) : Prop := P
+
+namespace Fractional
+open Conjecture (conjectured)
+
+/-- Can one band (chosen per presentation) and one backward scan suffice? -/
+def singleStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
+    Conjecture (singleStageAdvices α Γ = Advice.rtClosedAdvices α Γ) := conjectured
+
+/-- The weaker completeness question allows bands to differ between stages.
+`singleStage_eq_rtClosed_iff` separates this question from iteration collapse. -/
+def finiteStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
+    Conjecture (finiteStageAdvices α Γ = Advice.rtClosedAdvices α Γ) := conjectured
+
+end Fractional
+
+open Conjecture (conjectured)
+variable {α Γ : Type} [Alphabet α] [Alphabet Γ]
+
+/-!
+## Refutations of the two-stage conjectures
+
+The same example works on every finite inhabited input alphabet, including
+`Unit`. It marks the one-based position `⌊log₂ n⌋`. The divider gives the
+spatial LT witness; the canonical fractional cut gives the opaque compiler.
+The obstruction to two stages is unbounded future variation.
+-/
+
+private theorem log_uniform : (Advice.log_marker α).IsUniformlyLocallySimulatable :=
+  (Fractional.logMarker_singleStage α).simulatable
+
+theorem open_question_1_refuted :
+    ¬∀ A : Advice α Bool, Nonempty A.weak_rt_closed → Nonempty A.is_two_stage_advice := by
+  intro claim
+  obtain ⟨presentation⟩ := claim (Advice.log_marker α) ⟨log_uniform.toNatural.weak_rt_closed⟩
+  exact Advice.log_marker_not_two_stage.false presentation
+
+theorem open_question_1a_refuted :
+    ¬∀ A : Advice α Bool, Nonempty A.weak_rt_closed → A.finite_future_variation :=
+  fun claim => Advice.log_marker_not_finite_future_variation
+    (claim (Advice.log_marker α) ⟨log_uniform.toNatural.weak_rt_closed⟩)
+
+theorem conjecture_U_refuted :
+    ¬∀ A : Advice α Bool, Nonempty A.NaturalWeakRtClosed → Nonempty A.is_two_stage_advice := by
+  intro claim
+  obtain ⟨presentation⟩ := claim (Advice.log_marker α) ⟨log_uniform.toNatural⟩
+  exact Advice.log_marker_not_two_stage.false presentation
+
+theorem rt_closed_and_lt_advice_implies_two_stage_refuted :
+    ¬∀ A : Advice α Bool, Nonempty A.rt_closed → Nonempty A.IsLtAdvice →
+      Nonempty A.is_two_stage_advice := by
+  intro claim
+  obtain ⟨presentation⟩ := claim (Advice.log_marker α) ⟨log_uniform.toRtClosed⟩
+    ⟨Fractional.LogCounter.logLinear α⟩
+  exact Advice.log_marker_not_two_stage.false presentation
+
+/-!
+## Remaining questions
+
+Finite variation is equivalent to finite *free* disclosure. The logarithmic
+counterexample does not have finite variation, so it does not address the
+observability question below. A real-time probe need not be the canonical
+counterfactual table used to prove the free-disclosure equivalence.
+-/
+
+def open_question_1b_upgrade_free_probe_to_rt (A : Advice α Γ) :
+    Conjecture (Nonempty A.weak_rt_closed → A.finite_future_variation →
+      Nonempty A.finite_rt_disclosure) := conjectured
+
+/-- Naturality with a prescribed state-space recipe, not just preservation
+of homomorphisms. The latter holds even for choice-based witnesses. -/
+def open_question_1_uniformize (A : Advice α Γ) :
+    Conjecture (Nonempty A.weak_rt_closed → Nonempty A.NaturalWeakRtClosed) := conjectured
+
+/-- The reverse inclusion is proved. Even just this direction for unary
+Boolean advice would refute simultaneous RT = LT on all finite alphabets. -/
+def opaqueUniformization (α Γ : Type) [Alphabet α] [Alphabet Γ] :
+    Conjecture (Advice.rtClosedAdvices α Γ ⊆
+      Advice.uniformlyLocallySimulatableAdvices α Γ) := conjectured
+
+def lt_eq_rt (α : Type) [Alphabet α] :
+    Conjecture (ℒ (CA_rt α) = ℒ (CA_lt α)) := conjectured
+
+def open_question_rt_closed_implies_lt_advice (A : Advice α Γ) :
+    Conjecture (Nonempty A.rt_closed → Nonempty A.IsLtAdvice) := conjectured
+
+end CellularAutomata

@@ -1,0 +1,11 @@
+Place a binary word of length \(n\) on a line of cells. Each cell
+updates synchronously from itself and its two neighbors. At round
+\(n-1\) the leftmost input cell can first receive information from
+the rightmost one. Does waiting until round \(2n\) let it recognize
+more languages?
+
+Write \(\RT\) and \(\LT\) for the binary language classes at these
+two deadlines, with the empty word read at round zero. We study the
+consequences of \(\RT=\LT\). All algorithmic time bounds below are
+for deterministic multitape Turing machines. In particular they
+include the time to construct any auxiliary programs.

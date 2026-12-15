@@ -1,0 +1,406 @@
+\section{Answering a batch of queries with one program}\label{sec:simulation}
+
+Our goal is a transformation of array programs. Given a program \(P\)
+and a list of labels \(y_1,\ldots,y_z\), we want one program that,
+on input \(h\), writes the entire list of answers \(P(y_i h)\).
+The important part of Theorem~\ref{thm:batch} is the coefficient of
+\(|P|\): it will be constant even when \(z\) is exponential.
+
+The key is to make each prefix ending at a query record count as a
+separate input. First we lift binary collapse to every finite alphabet.
+Over any such alphabet, collapse lets a real-time recognizer consult
+a reversed copy of its input. We use this on one fixed interpreter:
+reversal brings the newest record of each prefix to the front, beside
+the program's argument. Finally we compile the resulting sequence of
+answers (the \emph{trace}) into another array program, so the construction
+can be iterated.
+
+\subsection{From binary collapse to every alphabet}
+
+The interpreter needs more than two symbols. We pass from \(A\) to
+\(A^2\) by writing each letter as two consecutive symbols. We will
+save one round twice: first to make room for grouping the symbols,
+then to recover the exact real-time deadline on pairs.
+
+\input{lookahead}
+
+\begin{theorem}[Alphabet collapse]\label{thm:alphabet}
+If \(\RT_2=\LT_2\), then \(\RT_A=\LT_A\) for every finite nonempty
+alphabet \(A\).
+\end{theorem}
+\begin{proof}
+Suppose \(\RT_A=\LT_A\) and take \(L\in\LT_{A^2}\) with recognizer
+\(M\). Write \(e(w)\) for the concatenation of the components of
+\(w\in(A^2)^n\). We first recognize the expansion over \(A\), use
+collapse there, then return to pairs. Assume \(n\ge1\) for the clocks.
+
+\emph{Expand in linear time.}
+By Lemma~\ref{lem:save} we may read \(M\)'s answer at \(2n-1\),
+since \(n\le(2n-1)+1=2n\). At round one on \(e(w)\), each site
+initializes this accelerated machine on the pair formed by its own
+letter and the next, using blank if either is missing. Thus sites
+\(2i\) hold the initial row at sites \(i\), including the exterior.
+Alternate saving the neighboring triple and updating from the center
+and the two states at distance two, available in the adjacent triples.
+Both alignments run independently; no cell needs to know its parity.
+At \(1+2(2n-1)=4n-1\) the origin has the answer. Retain it for one
+round to read at \(4n=2|e(w)|\).
+
+To recognize exactly \(e(L)\), reject odd lengths
+by a parallel parity test (shift input presence left and toggle at
+each arriving letter, including the initial one). Lemma~\ref{lem:blank}
+makes the alternating phases compatible with a quiescent blank.
+For \(n=0\) use \(M\)'s round-zero decision directly, without grouping
+or look-ahead. Hence \(e(L)\in\LT_A=\RT_A\); fix a real-time
+recognizer \(D\) for it.
+
+\emph{Pack in real time.}
+At site \(i\) store sites \(2i,2i+1\) of \(D\). Three consecutive
+pairs contain all six states needed to update the middle pair twice.
+Keep also the first lane's output after the first of the two steps.
+After \(n\) rounds this gives \(D\)'s decision at \(2n-1\).
+Lemma~\ref{lem:save} now applies with \(t=n-1\), since \(n=t+1\).
+Set the empty decision as before. This proves \(\LT_{A^2}\subseteq
+\RT_{A^2}\); Lemma~\ref{lem:inclusion} gives equality.
+
+Starting from binary, repeated squaring gives sizes \(2,4,16,256,\ldots\).
+Embed any desired alphabet letterwise into a sufficiently large one.
+Extend the inverse arbitrarily off the image, decode before the linear
+recognizer's initialization, apply collapse, and encode before the
+real-time recognizer's initialization. Neither recoding costs a round;
+Lemma~\ref{lem:blank} handles a noninjective decoder.
+\end{proof}
+
+\subsection{Reading the input and its reversal together}
+
+For equal-length words let \(w\otimes u\) denote positionwise pairing.
+We need more than closure under reversal: the interpreter reads the
+program forwards and the query backwards in the same computation.
+
+\begin{lemma}[Synchronized reversal]\label{lem:reverse}
+Let \(A\) be finite and nonempty with \(\RT_A=\LT_A\). For every
+real-time recognizer \(B\) over \(A\times A\) there is a real-time
+recognizer \(C\) over \(A\) such that
+\begin{equation}\label{eq:reverse}
+ C(w)=B(w\otimes\rev w)
+\end{equation}
+for every \(w\). Both sides are decision bits, not words.
+\end{lemma}
+
+We will form the reversed row by round \(n-1\), then start \(B\)
+everywhere on the next transition. The cells must agree on that
+transition without knowing \(n\).
+
+\begin{lemma}[Simultaneous start]\label{lem:sync}
+There is a radius-one automaton which, on every nonempty input of
+length \(n\), signals at all input cells for the first time at round
+\(n\). No exterior cell signals.
+\end{lemma}
+
+\begin{proof}
+In one round mark the two ends by testing for a blank neighbor. Keep
+a permanent bit identifying input cells. Reset the time coordinate
+to \(\tau=0\) at this point; we have \(n-1\) more rounds.
+
+We use the one-ended firing-squad theorem~\cite{Mazoyer}: a line of
+\(r\ge2\) cells, initially a general at the left end followed by
+resting cells, can first fire simultaneously at \(2r-2\). Use a wall
+state outside the line. A resting cell with only resting cells or walls
+as neighbors remains at rest. The wall itself is permanent. These are
+the usual boundary conditions; a fixed missing-neighbor convention at
+either end can be implemented by the local rule on seeing a wall.
+
+Run a left and a reflected right simulation for each of two possible
+parities. The intended left simulations are
+\[
+\begin{array}{c|c|c|c}
+ n & \text{cells of left squad} & \text{start time} & \text{firing time}\\ \hline
+ 2j+1 & 0,\ldots,j & 0 & 2j\\
+ 2j   & 0,\ldots,j-1 & 1 & 1+2(j-1).
+\end{array}
+\]
+For the delayed start, leave the left cell at rest initially and use
+its endpoint mark to install the general one round later. The two odd
+squads share the middle cell but use separate tracks.
+
+The difficulty is placing the \emph{inner} wall before the length is
+known. Send scouts inwards from both ends at speed one. In the left
+simulation the right scout installs a wall at its current site,
+starting at \(n-1\). Until the scouts collide, its position is
+\(n-1-\tau\). It leaves the walls behind it in place. If the scouts
+have one cell between them, the middle cell sees both; if they are
+adjacent, each sees the other. In the first case the middle cell
+suppresses the arriving wall; in the second the left scout's cell does
+so. Thus both rules are local. They leave the last wall at \(j+1\)
+in the odd case and \(j\) in the even case, at time \(j-1\).
+
+To verify the simulation, consider the intended left squad. Before
+time \(j-1\) its last cell and the cells beyond it are outside the
+general's cone, so the missing wall cannot affect the computation:
+the last cell sees only resting cells or a wall until the front arrives.
+The first update for which it may need the correct boundary is from
+\(\tau=j-1\) to \(j\), in both rows of the table. The wall is then
+present and permanent. Induction gives exactly the one-ended evolution
+on the left squad. Reflection gives the right evolution.
+
+At time \(j\) the collision identifies the parity and the central cell
+or central pair. Broadcast the choice of simulation outwards, selecting
+the corresponding side at each cell. The farthest endpoint is reached
+at \(j+j\) or \(j+(j-1)\), respectively. Ignore all outputs before
+selection; on the selection round use the newly computed squad state.
+Both selected simulations first fire at \(n-1\). For \(n=1\) the two
+endpoint marks are on the same cell, which fires immediately on marking.
+For \(n=2\) the two marked cells see each other and fire one round
+after marking. Restoring the marking round gives the claimed clock.
+\end{proof}
+
+\begin{proof}[Proof of Lemma~\ref{lem:reverse}]
+Fix \(B\). For \(n>0\) we compute the right side of
+\eqref{eq:reverse} at the exact clock \(2n\). Retain the input and
+initialize two moving tracks \(U_i(0)=V_i(0)=w_i\) for \(0\le i<n\).
+Outside this interval keep fixed empty markers. The rule on the interval is
+\[
+ V_i(t+1)=V_{i+1}(t),\qquad
+ U_i(t+1)=
+ \begin{cases}
+    V_1(t),&i=0,\\
+    U_{i-1}(t),&i>0 .
+ \end{cases}
+\]
+The left endpoint recognizes itself by the exterior marker. The lower
+track satisfies \(V_i(t)=w_{i+t}\) when that index exists. At zero
+the upper track therefore reads \(w_t\) at time \(t<n\), including
+\(t=0\). Propagating to the right gives \(U_i(t)=w_{t-i}\) for
+\(i\le t<n\). In particular \(U_i(n-1)=w_{n-1-i}\).
+
+Run Lemma~\ref{lem:sync} in parallel, ignoring any repeat signals.
+On its firing transition at
+round \(n\) each input cell uses its \emph{previous} upper value and
+its retained letter to initialize the corresponding state of \(B\).
+To make the remaining clock exact, use a version of \(B\) with an
+initial one-round delay: input states carry a waiting tag, then turn
+into ordinary states. On that transition exterior blanks adjacent to
+a waiting cell also stay blank; elsewhere three blanks remain blank.
+Before the simultaneous initialization this entire simulation track
+is blank. Afterwards its local rule acts everywhere, including on
+the exterior. Thus at round \(2n\) the simulated time is \(n-1\).
+Use \(B\)'s empty decision at round zero. This language is in
+\(\LT_A\), so the assumed equality supplies \(C\).
+\end{proof}
+
+\subsection{A fixed interpreter and its prefix answers}
+
+We put the program and the shared bits in a fixed front, leaving
+requests for the bits of one label. A token can specify a cell and an instruction,
+request a bit, or send a bit or a separator. For a program
+\(P=(P_1,\ldots,P_L)\), a label width \(b\), and a shared word
+\(h\in\bits^v\), form the following word, with any suffix of send tokens:
+\begin{equation}\label{eq:front}
+ \underbrace{\mathtt{pin}\ \mathtt{?}^{\,b}\ h\
+       I^{L+1}\ P_1 I\ P_2 I\ \cdots\ P_L I}_{\text{front of length }F=b+v+3L+2}
+ \quad\text{suffix}.
+\end{equation}
+Here \(I\) is the identity instruction. The pin initializes only
+the origin bit. The \(h\)-tokens specify argument bits. Only requests
+consult the second track: they initialize an argument bit from the
+paired send token, reading zero if it is not a sent bit. Program
+tokens specify instructions. Unspecified cell bits are zero and
+unspecified instructions are \(I\).
+
+\begin{lemma}[Universal interpreter]\label{lem:interpreter}
+One real-time recognizer \(B\) on token pairs has the following
+property. If the first track has form \eqref{eq:front} and the second
+track makes the requests decode to \(y\in\bits^b\), the output of
+\(B\) is \(P(yh)\), for all \(P,b,v,h\) and all suffixes.
+\end{lemma}
+
+\begin{proof}
+Decode the initial row \(S(x,0)\) and instructions as just described.
+Move instructions one site left per round. At the transition to time
+\(t\ge1\), site \(x\) takes the instruction from its right neighbor.
+Its original index is \(k=x+t\). With \(D_k\) denoting that instruction,
+the update is
+\[
+ S(x,t)=D_k\bigl(S(x-1,t-1),S(x,t-1),S(x+1,t-2)\bigr).
+\]
+Each cell remembers its preceding value, initialized to zero, so the
+last argument is available from the right neighbor. The idle rule
+copies the center. This construction defines a finite local rule on
+arbitrary token strings, not just on encodings of programs. Use
+Lemma~\ref{lem:blank} to retain an injective input map.
+
+Let \(k_j=b+v+L+2+2(j-1)\) be the index of \(P_j\).
+For \(1\le j\le L\) and \(|x|\le L-j\), we claim that at time
+\(k_j-x\) the row at \(x\) is exactly the virtual result after \(j\)
+instructions. The three operands above have space-plus-time indices
+\[
+             k_j-2,\qquad k_j-1,\qquad k_j-1 .
+\]
+All needed updates have \(k_j-x\ge3\), so none uses a fictitious
+past value. For \(j=1\) only idle instructions precede this update
+at the relevant sites. For \(j>1\), \(k_j-2=k_{j-1}\), and
+\(k_j-1\) is idle. All three sites lie within distance \(L-(j-1)\)
+of zero. The induction hypothesis, with one idle update where needed,
+gives the claim. At zero, the final idle and all suffix tokens
+preserve the answer to the deadline. For \(L=0\) the whole run is idle.
+\end{proof}
+
+\begin{lemma}[Prefix evaluation]\label{lem:prefix}
+Assume \(\RT=\LT\). There is one real-time recognizer \(C\) on
+single tokens such that on \eqref{eq:front}, followed by
+\(\rev(y_1)\#\cdots\rev(y_z)\#\) in send tokens, its output bit at
+zero at time
+\[
+                  F-1+i(b+1)
+\]
+equals \(P(y_i h)\) for every \(1\le i\le z\). At every time from
+\(F-1\) through the last such time the output is \(P(yh)\) for
+some \(b\)-bit word \(y\).
+\end{lemma}
+
+\begin{proof}
+Theorem~\ref{thm:alphabet} gives collapse over the token alphabet.
+Apply Lemma~\ref{lem:reverse} there to the fixed \(B\) of
+Lemma~\ref{lem:interpreter}.
+Fix the resulting \(C\) once and for all. Its state at zero at time
+\(t\) is unchanged if the input is cut after position \(t\): information
+travels at most one cell per round. On this prefix the real-time
+deadline is precisely \(t\), so \eqref{eq:reverse} applies with the
+reversal of the \emph{prefix}, not the reversal of the full word.
+
+At the indicated time, the reversed prefix starts with \(\#\,y_i\).
+The pin ignores the separator and the \(b\) requests read \(y_i\).
+At any other cut after the front, there are still \(b\) request
+positions, each decoding a bit by the default convention. Apply
+Lemma~\ref{lem:interpreter} in both cases.
+\end{proof}
+
+\subsection{Compiling the trace into another program}
+
+The preceding lemma gives answers at different times of a cellular
+automaton. The next lemma makes them accessible to an array program
+without enlarging the eight-bit alphabet.
+
+\begin{lemma}[Packed simulation]\label{lem:packed}
+Fix a recognizer \(C\) with \(q\) states. A word of \(T\ge1\) tokens
+is given as a template of fixed tokens and holes, the latter filled
+from successive argument bits. There is an array program of length
+\((3q+2)T\) that loads the initial simulation. Each subsequent round
+through time \(T-1\) costs a constant \(\sigma\) instructions. At any
+such time, including time zero, a further constant \(\tau\) instructions
+can prepend the simulated output at zero to the nonnegative part of the
+answer track without advancing the simulation. The pin is preserved;
+loading and advancing do not touch the answer track.
+\end{lemma}
+
+\begin{proof}
+Number the states \(0,\ldots,q-1\). Simulated site \(p\) occupies
+the \(q\) physical sites starting at \(pq\). Its anchor track is set
+only at offset zero, and its data track only at the offset of its state.
+
+\emph{Load.} Serialize in order the \(T\) blank blocks for
+\(-T,\ldots,-1\) and the \(T\) input blocks for \(0,\ldots,T-1\).
+Spend one preparation instruction per block: for a hole shift the
+argument track left once, exposing the next bit at zero; otherwise
+do nothing. For each of the \(q\) offsets, shift anchor and data left,
+injecting the new pair at site \(-1\) from its pinned right neighbor.
+The injected pair is a fixed function of the exposed bit, or a
+constant for a fixed token. After \(2T(q+1)\) instructions the blocks
+occupy \([-2qT,-1]\) in order. Shift them right \(qT\) times to align
+the simulated origin. In particular no hole requires a fresh scan
+of the argument.
+
+\emph{Advance.} For each transition \(d(a,b,c)=j\) evaluate, at
+every physical site simultaneously, the conjunction of four tests:
+an anchor at relative offset \(-j\), and data bits at offsets
+\[
+                  a-q-j,\qquad b-j,\qquad c+q-j.
+\]
+Within a block the anchor test selects exactly offset \(j\). At that
+offset the other tests read the indicated states in the three blocks.
+To test an offset, copy the relevant track to scratch and shift the
+copy. Use the term track to accumulate the conjunction and the fresh
+track to accumulate the disjunction over transitions, resetting them
+before their respective loops. Only then replace data by fresh.
+The operations leave the anchor, pin and answer unchanged. The number
+of instructions is fixed by \(C\). Inductively the encoding is correct
+after \(t\) rounds on blocks \(-T+t\le p<T-t\): each update needs
+just the three previously correct blocks.
+
+\emph{Capture.} Use the same scratch operations to OR the data bits
+at the accepting offsets of block zero. At the pin put this bit into
+the answer track; at every other site copy the left neighbor's answer.
+This prepends the new bit as claimed. The simulated state is untouched,
+and block zero is still valid at time \(T-1\). The tracks used are
+exactly pin, argument, anchor, data, scratch, term, fresh and answer.
+\end{proof}
+
+\begin{theorem}[Ordered batch evaluation]\label{thm:batch}
+Assume \(\RT=\LT\). There is a constant \(M\) such that for every
+array program \(P\) of length \(L\), every \(b,v\ge0\) and every list
+\(y_1,\ldots,y_z\in\bits^b\), one can construct an array program
+whose answer track, starting at zero, begins with
+\[
+             P(y_1h)\ P(y_2h)\ \cdots\ P(y_zh)\ 0\ h
+             \qquad\text{on every input }h\in\bits^v .
+\]
+It preserves the pin. Its length is at most
+\begin{equation}\label{eq:batch}
+             M L+O_C\bigl(b+v+1+(b+1)z\bigr).
+\end{equation}
+Given the child code, unary widths and the records in reverse list
+order, a deterministic multitape machine writes the program in time
+\(O_C(L+b+v+1+(b+1)z)\).
+\end{theorem}
+
+\begin{proof}
+Use the single \(C\) of Lemma~\ref{lem:prefix}. First copy the
+argument track to the answer track, which now begins with \(0h\).
+Load the template \eqref{eq:front} with \(v\) holes for \(h\), followed
+by the records in the order \(y_z,\ldots,y_1\), each sent in reverse
+bit order with a final separator. Its length is \(T=F+(b+1)z\).
+Advance \(F-1\) rounds. For each record advance another \(b+1\)
+rounds and capture. By Lemma~\ref{lem:prefix} these are exactly the
+desired bits; prepending them reverses the list a second time.
+
+Lemma~\ref{lem:packed} gives the exact length
+\[
+      1+(3q+2)T+\sigma(T-1)+\tau z .
+\]
+Only the front contains \(P\), contributing \(3L\) tokens. This proves
+\eqref{eq:batch} with \(M=3(3q+2+\sigma)\).
+
+For the writing bound, scan \(P\) once to count its length in unary
+and once to expand each instruction into its two tokens. The padding,
+hole markers and records are written by sequential scans; reversing
+one label on a work tape costs \(O(b+1)\). During these scans make
+unary tallies of the front and total lengths. The loading, shifting,
+advancing and capture code then consists of fixed substitutions and
+repetitions counted by these tallies or the record delimiters. Only
+a constant number of scans of the full template is required. Neither
+the contents of \(h\) nor any output of \(P\) is used by the writer.
+\end{proof}
+
+\begin{corollary}[Existential batch evaluation]\label{cor:search}
+Under the same hypothesis, a program of length
+\(O_C(L+v+(b+1)2^b)\) computes
+\(\bigvee_{y\in\bits^b}P(yh)\) at zero and preserves the pin.
+It can be written within the same time bound from \(P,b,v\), with
+the widths in unary.
+\end{corollary}
+
+\begin{proof}
+Load all \(2^b\) records. Instead of capturing a list, start with
+answer zero and OR the acceptance bit into it at each simulated time
+from \(F-1\) to \(T-1\). The separator times cover every label, and
+by Lemma~\ref{lem:prefix} the other times cannot introduce a false
+positive. Each observation costs a constant. A \(b\)-bit counter
+emits the records in \(O((b+1)2^b)\) time, including the single
+empty label for \(b=0\). The writing argument of
+Theorem~\ref{thm:batch} applies unchanged.
+\end{proof}
+
+The quantifier order matters: the hypothesis supplied \(C\) for a
+single language over a fixed finite alphabet. The writer can hardwire
+its finite table. We never require an algorithm that turns an arbitrary
+linear-time recognizer into a real-time one.

@@ -1,0 +1,168 @@
+\def\shorttitle{Uniform simulation}
+\def\papertitle{Sharing work across cellular computations}
+\input{style}
+\begin{abstract}
+A machine that uses an extra input track may be replaceable by an
+ordinary machine. Must there be one local recipe that works for every
+machine, treating its states as opaque? We give such recipes for two
+families of finite pipelines. We then prove that no such recipe can
+mark the exact middle, even on unary inputs. The obstruction counts
+shared computations across many words, not work on a single word.
+\end{abstract}
+
+\section{Which machine is chosen first?}
+A consumer is a synchronous radius-one cellular automaton on the
+integer line. Input starts at zero, with exterior symbols elsewhere.
+The observable output is at site zero at tick $n-1$ on nonempty
+words of length $n$. A wrapper simulating a length-preserving map $A$
+must give on $w$ the output of the supplied consumer on $A(w)$.
+
+\begin{definition}[Opaque wrapper]
+Choose finite control and finitely many registers before seeing the
+consumer. Each register stores one of its states. A radius-one rule
+may copy registers, embed a letter, apply the consumer transition
+to three states and project a state to an output. It may branch on
+control data or projected outputs, but cannot inspect or enumerate
+states. Fixed finite nesting of such wrappers is allowed.
+\end{definition}
+For advice we require a wrapper for each finite input lift $\pi$ and
+output alphabet, implementing $w\mapsto w\otimes A(\pi^*w)$.
+Ordinary semantic RT-closure chooses a replacement \emph{after}
+seeing the consumer. A wrapper implies closure, with the empty case
+set separately. We first rule out a wrapper for the middle mark by
+counting distinct local computations. This leaves semantic closure
+open. We then construct wrappers for transformations that deliver
+their output in suitably timed blocks.
+
+\section{One bit forces many different computations}
+Form an expression for the endpoint: at each input site put a leaf
+named by its letter or the exterior; at every update form a ternary
+node with the previous neighboring expressions as children. For a
+finite batch $S$ let $V(S)$ count distinct subexpressions of all
+nonempty endpoints. Identical subexpressions cost one even if they
+occur in different words. No state alphabet is involved.
+
+Why should a wrapper need to construct all these expressions just
+to report one bit? We can choose a consumer whose bit changes if
+even one specified subexpression is lost.
+
+\begin{lemma}[Linear expansion]
+For a fixed wrapper correct for every Boolean consumer there is a
+constant $K$ with $V(A(S))\le K V(S)$ for every finite batch $S$
+in its domain.
+\end{lemma}
+\begin{proof}
+Build a consumer whose states are exactly the subexpressions counted
+on the left, plus failure. Each operation returns the indicated
+expression if in the table and failure otherwise. Failure propagates.
+The readout tests success. All transformed endpoints succeed.
+For each table entry $u$ make a variant that fails also when it would
+construct $u$. Some transformed endpoint now fails, because it
+contains $u$. Correctness forces the wrapper to distinguish each
+variant on at least one word.
+
+Evaluate the wrapper against the intact table, sharing by raw input
+subexpression. Equal raw terms have the same control and registers,
+by induction. At any call on fixed arguments at most one variant
+can change its result. Charge that variant to the call. An uncharged
+variant executes identically: by induction all earlier values agree,
+so even a branch on a projected value takes the same branch. This
+also applies to nested wrappers by inlining their fixed expressions.
+Each raw term pays for at most one bounded local computation and one
+readout. Thus there are at most $K V(S)$ charged variants.
+\end{proof}
+
+\begin{theorem}[No uniform middle]
+No wrapper, even with just Boolean output, can simulate marking
+one-based position $\lfloor n/2\rfloor$ on unary words.
+\end{theorem}
+\begin{proof}
+Take the prefixes of a single word of length $6k$. All raw endpoints
+are in the cone of the longest word, since extensions do not affect
+earlier endpoints. The cost is at most $(6k)^2$.
+For the advised batch make three choices:
+\[
+  2k\le p\le3k,\qquad 3k\le r\le4k,\qquad
+  s=\lfloor r/2\rfloor+i,\quad 0\le i<k .
+\]
+Use the word of length $2p$ with mark $p$. At height $s$ take the
+node centered at zero-based site $r-1-s$. Its leaves run from
+$r-1-2s\le0$ through $r-1$. It belongs to the endpoint cone:
+$s\le r-1$ and $r\le2p$. It displays all $r$ letters preceded only
+by exterior symbols. The expression determines its height and its
+ordered interval of leaves (recursively overlap the child intervals).
+Hence it determines $r,p$ and then $i$. At least $k^3$ distinct
+expressions are needed, contradicting linear expansion.
+\end{proof}
+Retaining the raw unary letter does not change the count. For example,
+on lengths $8,10,12$ the first six marked letters are respectively
+$000100,000010,000001$. The proof counts not only the visible
+prefixes but also all the heights at which they can be read.
+
+\section{A uniform compiler for timed blocks}
+The positive result uses no table indexed by consumer states.
+Instead we advance each site as its neighbors become ready. The
+release schedule must ensure both that the answer arrives in time
+and that it has not already been overwritten at readout.
+
+Suppose a local producer emits blocks of $q\ge2$ consecutive
+transformed letters, padded on the right. Write
+\[
+ P=\lceil n/q\rceil,\qquad D=\kappa+(q-1)P,\qquad
+ r=(n-1)\bmod q .
+\]
+At occupied raw site $p$ a unique event releases block $p$ no
+earlier than $\kappa+(q-1)p$ and, for $p\le P$, by $D$. Block $P$
+and subsequent blocks are exterior. Raw exterior sites initialize
+immediately. The event is a local signal, not access to the function
+giving these bounds.
+
+\begin{theorem}[Packet simulation]
+Any length-preserving transformation with such a producer admits
+an opaque wrapper meeting the real-time deadline.
+\end{theorem}
+\begin{proof}
+One packed transition unrolls $q$ consumer steps on three adjacent
+blocks. Save $q+1$ successive states in each of $q$ lanes. A waiting
+site has height zero, a site at generation $g$ height $g+1$.
+Initialize on release; advance when both neighbors have reached the
+current height. Heights of neighbors differ by at most one by induction.
+Hence a generation tag modulo three and two blocks (current and
+previous) suffice. This uses $2q(q+1)$ opaque registers.
+
+We claim that for $n\ge4$ the origin holds exactly generation $P$
+at $t=n-1+\kappa+q=D+P+r$. All sites in $[-P,P]$ have height at
+least one by $D$. Shrinking
+this interval by one at each end per update gives height at least
+$P+1$ at the origin by $D+P$. Conversely site $P+1$ is still a
+raw input site and cannot initialize before $D+q-1$. At
+$t-(P+1)=D+r-1$ it is waiting. Height can increase by at most one
+per edge on the path back to the origin. This gives the matching
+upper bound $P+1$.
+
+Select history entry $r$ in lane zero using the local clock modulo $q$:
+it represents $q(P-1)+r=n-1$. For $n=11,q=3,\kappa=3$ the readout
+at tick 16 uses entry one of generation four and returns tick 10.
+Remove the constant delay as in \emph{Composing two streams at the
+real-time deadline}. Its look-ahead rule only copies states and calls
+consumer operations. For bounded exceptional lengths retain the input in finite
+control and evaluate the required fixed expression directly.
+\end{proof}
+
+\begin{theorem}[Finite pipelines]
+Finite compositions and parallel pairings of the fractional stages
+and, separately, of the locally clocked packet stages with two-stage
+preparation and postprocessing admit uniform wrappers.
+\end{theorem}
+\begin{proof}[Proof outline]
+The packet theorem handles the block computation, including on a promised
+preparation image. For a backward scan store one register for each
+possible incoming scan state, as in \emph{Which annotations can a
+real-time machine do without?} The indices depend on the scan alone.
+Origin traces have diagonal packet producers. These constructions
+also carry the raw letters as finite data. For composition nest the
+wrappers; for pairing retain the first output as an extra input track
+while computing the second. Induction on the finite expression gives
+the claim. This argument does not identify the two pipeline syntaxes.
+\end{proof}
+\end{document}
