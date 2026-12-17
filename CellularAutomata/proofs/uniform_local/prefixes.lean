@@ -13,7 +13,7 @@ namespace CellularAutomata.UniformLocal
 
 variable {α β : Type}
 
-private def Term.height : Term α → ℕ
+def Term.height : Term α → ℕ
   | .leaf _ => 0
   | .node _ _ right => right.height + 1
 
@@ -22,11 +22,11 @@ private def Term.last : Term α → α
   | .node _ _ right => right.last
 
 /-- Read the leaves from left to right, skipping overlaps and border symbols. -/
-private def Term.payload : Term (Option α) → Word α
+def Term.payload : Term (Option α) → Word α
   | .leaf a => a.toList
   | .node l c r => l.payload ++ c.last.toList ++ r.last.toList
 
-private theorem tip_height (t : ℕ) (w : Word α) : (tip t w).height = t := by
+theorem tip_height (t : ℕ) (w : Word α) : (tip t w).height = t := by
   induction t with
   | zero => rfl
   | succ t ih => exact congrArg Nat.succ ih
@@ -44,7 +44,7 @@ private theorem snoc (w : Word α) : w.dropLast ++ w.getLast?.toList = w := by
   · rw [List.getLast?_eq_getLast_of_ne_nil h, Option.toList_some]
     exact List.dropLast_append_getLast h
 
-private theorem tip_payload (t : ℕ) (w : Word α) (hw : w.length ≤ 2*t+1) :
+theorem tip_payload (t : ℕ) (w : Word α) (hw : w.length ≤ 2*t+1) :
     (tip t w).payload = w := by
   induction t generalizing w with
   | zero =>

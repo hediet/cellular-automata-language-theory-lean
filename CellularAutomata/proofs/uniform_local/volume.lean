@@ -146,6 +146,50 @@ theorem batch {C : CellAutomaton (Option α) β} {D : ι → CellAutomaton (Opti
   exact (good _ (sub (Term.mem_nodes _))).2 _
     (h.related _ i fun u hu => (good u (sub hu)).1)
 
+/-- Charge only the columns in `part`. A column contains all the heights
+ending at one prefix. A cut has two incoming columns, since a child can
+remove zero, one or two letters from that prefix. -/
+theorem sweep {C : CellAutomaton (Option α) β} {D : ι → CellAutomaton (Option α) β}
+    (h : Sensitivity C D k) (part : Finset (Word α)) (n : ℕ)
+    (edge : Word α → Prop)
+    (cover : ∀ w ∈ part, ∀ v : Word α, v <+: w → w.length ≤ v.length+2 →
+      v ∈ part ∨ edge v) :
+    ExceptAtMost (part.card*n*(k+k)) fun i =>
+      (∀ v, edge v → ∀ s < n, h.rel i ((tip s v).eval C) ((tip s v).eval (D i))) →
+      ∀ w ∈ part, ∀ t < n,
+        h.rel i ((tip t w).eval C) ((tip t w).eval (D i)) ∧
+        C.project ((tip t w).eval C) = (D i).project ((tip t w).eval (D i)) := by
+  let items := part ×ˢ Finset.range n
+  let terms := items.image (fun z => tip z.2 z.1)
+  have tests := ExceptAtMost.collect terms h.test
+  rw [Finset.sum_const,smul_eq_mul] at tests
+  have size : terms.card ≤ part.card*n :=
+    Finset.card_image_le.trans (by simp [items])
+  apply (tests.weaken (Nat.mul_le_mul_right _ size)).mono
+  intro i good boundary
+  suffices rel : ∀ t < n, ∀ w ∈ part, h.rel i ((tip t w).eval C) ((tip t w).eval (D i)) by
+    intro w hw t ht
+    have hit : tip t w ∈ terms := Finset.mem_image.mpr
+      ⟨(w,t),Finset.mem_product.mpr ⟨hw,Finset.mem_range.mpr ht⟩,rfl⟩
+    exact ⟨rel t ht w hw,(good _ hit).2 _ (rel t ht w hw)⟩
+  intro t
+  induction t with
+  | zero =>
+    intro ht w hw
+    exact (good (tip 0 w) (Finset.mem_image.mpr
+      ⟨(w,0),Finset.mem_product.mpr ⟨hw,Finset.mem_range.mpr ht⟩,rfl⟩)).1
+  | succ t ih =>
+    intro ht w hw
+    have prev (v : Word α) (sub : v <+: w) (len : w.length ≤ v.length+2) :
+        h.rel i ((tip t v).eval C) ((tip t v).eval (D i)) :=
+      (cover w hw v sub len).elim (ih (by omega) v) (fun e => boundary v e t (by omega))
+    have hit : tip (t+1) w ∈ terms := Finset.mem_image.mpr
+      ⟨(w,t+1),Finset.mem_product.mpr ⟨hw,Finset.mem_range.mpr ht⟩,rfl⟩
+    have drop := List.dropLast_prefix w
+    exact (good _ hit).1 _ _ _
+      (prev _ ((List.dropLast_prefix _).trans drop) (by simp;omega))
+      (prev _ drop (by simp;omega)) (ih (by omega) w hw)
+
 end Sensitivity
 
 /-! ## A finite adversarial target -/
@@ -154,11 +198,11 @@ namespace Probe
 
 /-- Intern only subtrees in this finite experiment. A forbidden node, or a
 missing child, sends the computation to the absorbing failure state. -/
-private def intern (pool : Finset (Term α)) (ban : Option (Term α)) (t : Term α) :
+def intern (pool : Finset (Term α)) (ban : Option (Term α)) (t : Term α) :
     Option ↥pool :=
   if ht : t ∈ pool then if ban = some t then none else some ⟨t, ht⟩ else none
 
-private def ca (pool : Finset (Term α)) (ban : Option (Term α)) :
+def ca (pool : Finset (Term α)) (ban : Option (Term α)) :
     CellAutomaton α Bool where
   Q := Option ↥pool
   embed a := intern pool ban (.leaf a)
@@ -210,7 +254,7 @@ private theorem eval (pool : Finset (Term α)) (ban : Option (Term α)) (t : Ter
     by_cases hl : clean ban l <;> by_cases hc : clean ban c <;> by_cases hr : clean ban r <;>
       simp [ca, ok, hl, hc, hr, intern, mem, ite_not]
 
-private theorem detects (pool : Finset (Term (Option α))) (w : Word α) (hne : w ≠ [])
+theorem detects (pool : Finset (Term (Option α))) (w : Word α) (hne : w ≠ [])
     (sub : (root w).nodes ⊆ pool) (i : Term (Option α)) (hi : i ∈ (root w).nodes) :
     (ca pool none).trace w (w.length-1) ≠ (ca pool (some i)).trace w (w.length-1) := by
   have good : clean none (root w) := by simp [clean]
