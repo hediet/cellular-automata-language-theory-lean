@@ -51,29 +51,48 @@ def each (A : Advice α Γ) : Advice (α × Bool) Γ where
   f w := (split w).flatMap A.f
   len w := by rw [flat_len,encode_split,normalize_len]
 
+private theorem splitFrom_encode (x : α) (u : Word α) (us : List (Word α)) :
+    splitFrom x (u.map (fun y => (y,false)) ++ encode us) = (x::u,split (encode us)) := by
+  induction u generalizing x with
+  | nil =>
+    induction us with
+    | nil => rfl
+    | cons v vs ih =>
+      cases v with
+      | nil => exact ih
+      | cons y v => rw [encode_cons,mark_cons,List.cons_append]; rfl
+  | cons y u ih => simp [splitFrom,ih]
+
+/-- Empty pieces require no flag and contribute no output. -/
+theorem each_encode (A : Advice α Γ) (us : List (Word α)) :
+    each A (encode us) = us.flatMap A.f := by
+  change (split (encode us)).flatMap A.f = _
+  induction us with
+  | nil => rfl
+  | cons u us ih =>
+    cases u with
+    | nil =>
+      have nil : A [] = [] := List.eq_nil_of_length_eq_zero (A.len [])
+      rw [List.flatMap_cons,nil,List.nil_append]
+      exact ih
+    | cons x u =>
+      rw [encode_cons,mark_cons,List.cons_append,split,splitFrom_encode]
+      simp only [List.flatMap_cons,ih]
+
+theorem each_fields (A : Advice α Γ) (u : Word α) (us : List (Word α)) :
+    each A (u.map (fun x => (x,false)) ++ encode us) = A u ++ us.flatMap A.f := by
+  rw [← each_encode]
+  cases u with
+  | nil =>
+    have nil : A [] = [] := List.eq_nil_of_length_eq_zero (A.len [])
+    rw [nil]; rfl
+  | cons x u =>
+    simp only [each,List.map_cons,List.cons_append,split,splitFrom_encode,List.flatMap_cons]
+
 theorem each_two (A : Advice α Γ) (a b : α) (r : ℕ) (v : Word α) :
     each A (List.replicate r (a,false) ++ (b,true)::v.map (fun x => (x,false))) =
       A (List.replicate r a) ++ A (b::v) := by
-  have tail (x : α) (u : Word α) :
-      splitFrom x (u.map (fun y => (y,false))) = (x::u,[]) := by
-    induction u generalizing x with
-    | nil => rfl
-    | cons y ys ih => simp [splitFrom,ih]
-  have head (n : ℕ) :
-      splitFrom a (List.replicate n (a,false) ++ (b,true)::v.map (fun x => (x,false))) =
-        (List.replicate (n+1) a,[b::v]) := by
-    induction n with
-    | zero => simp [splitFrom,tail]
-    | succ n ih =>
-      rw [List.replicate_succ, List.cons_append,splitFrom,ih]
-      simp [List.replicate_succ]
-  cases r with
-  | zero =>
-    have nil : A [] = [] := List.eq_nil_of_length_eq_zero (A.len [])
-    simp [each,split,tail,nil]
-  | succ r =>
-    rw [List.replicate_succ]
-    simp [each,split,head]
+  simpa [encode] using each_fields A (List.replicate r a) [b::v]
 
 variable [Alphabet α] [Alphabet β] [Alphabet Γ]
 
