@@ -11,6 +11,7 @@ import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_di
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
 import CellularAutomata.proofs.advice_theory.fractional.strict
 import CellularAutomata.proofs.advice_theory.fuel.diagonal
+import CellularAutomata.proofs.advice_theory.fuel.lengths
 import CellularAutomata.proofs.uniform_local.pipelines
 
 namespace CellularAutomata
@@ -34,8 +35,44 @@ def singleStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
 def finiteStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
     Conjecture (finiteStageAdvices α Γ = Advice.rtClosedAdvices α Γ) := conjectured
 
-/-- Neither maximality statement holds in general. Collapse of finite
-iteration to one stage is a separate question. -/
+private theorem single_of_subsingleton {α Γ : Type} [Alphabet α] [Alphabet Γ]
+    (h : Subsingleton Γ) : Advice.rtClosedAdvices α Γ ⊆ singleStageAdvices α Γ := by
+  intro A _
+  let M := FiniteStateTransducer.M_map (fun _ : α => (default : Γ))
+  have eq : A = M.advice := by
+    apply advice_eq_iff
+    funext w
+    apply List.ext_getElem (by simp)
+    intro i _ _
+    exact h.elim _ _
+  rw [eq]
+  exact ⟨_,scan_singleStageAt ⟨1,2,4,by decide,by decide⟩ M⟩
+
+/-- Even on a unary input alphabet the only positive case is the
+degenerate output alphabet. The counterexample depends on length alone. -/
+theorem finiteStageMaximality_iff (α Γ : Type) [Alphabet α] [Alphabet Γ] :
+    (finiteStageMaximality α Γ).statement ↔ Subsingleton Γ := by
+  change finiteStageAdvices α Γ = Advice.rtClosedAdvices α Γ ↔ _
+  constructor
+  · intro eq
+    refine ⟨fun a b => ?_⟩
+    by_contra ne
+    obtain ⟨A,stage,_,out⟩ := Fuel.length_strict α (Γ := Γ)
+      (Fintype.one_lt_card_iff.mpr ⟨a,b,ne⟩)
+    apply out
+    rw [eq]
+    exact ⟨stage.uniform.toRtClosed⟩
+  · exact fun h => Set.Subset.antisymm finiteStage_subset_rtClosed
+      ((single_of_subsingleton h).trans singleStage_subset_finiteStage)
+
+/-- Collapse of finite iteration to one stage remains a separate question. -/
+theorem singleStageMaximality_iff (α Γ : Type) [Alphabet α] [Alphabet Γ] :
+    (singleStageMaximality α Γ).statement ↔ Subsingleton Γ := by
+  change singleStageAdvices α Γ = Advice.rtClosedAdvices α Γ ↔ _
+  exact ⟨fun eq => (finiteStageMaximality_iff α Γ).mp (singleStage_eq_rtClosed_iff.mp eq).2,
+    fun h => Set.Subset.antisymm (singleStage_subset_finiteStage.trans finiteStage_subset_rtClosed)
+      (single_of_subsingleton h)⟩
+
 theorem finiteStageMaximality_refuted : ¬(finiteStageMaximality Bool Bool).statement :=
   finiteStage_ssubset_rtClosed.ne
 

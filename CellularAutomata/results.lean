@@ -40,7 +40,10 @@ import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
 import CellularAutomata.proofs.advice_theory.fields.delimiter
 import CellularAutomata.proofs.advice_theory.fuel.diagonal
+import CellularAutomata.proofs.advice_theory.fuel.separation
+import CellularAutomata.proofs.advice_theory.fuel.streams
 import CellularAutomata.proofs.advice_theory.intervals.colors
+import CellularAutomata.proofs.advice_theory.intervals.sharp
 import CellularAutomata.proofs.causal_simulation
 import CellularAutomata.proofs.uniform_local
 import CellularAutomata.frontier
@@ -663,6 +666,19 @@ theorem result_colored_intervals {k : ℕ} {σ : Type} [Alphabet σ]
     Nonempty (Intervals.layers A).retainInput.rt_closed :=
   Intervals.colored jobs prepare plan
 
+/-- For schedules independent of the data, a *single* binary RT job
+tests the entire spatial LT class. It reverses each job, forcing the
+last bit to one. The geometric necessity is for uniform simulation. -/
+theorem result_interval_schedule (S : Intervals.Schedule α) :
+    let test := S.run Intervals.Schedule.markedReverse false
+    (test.IsUniformlyLocallySimulatable ↔ S.tags.IsUniformlyLocallySimulatable ∧ S.Slack) ∧
+    ((∀ {σ Θ : Type} [Alphabet σ] [Alphabet Θ] (F : Advice σ Θ), F.IsLtAdvice →
+      ∀ blank, (S.run F blank).IsUniformlyLocallySimulatable) ↔
+        test.IsUniformlyLocallySimulatable) ∧
+    (S.Slack → ((∀ {σ Θ : Type} [Alphabet σ] [Alphabet Θ] (F : Advice σ Θ), F.IsLtAdvice →
+      ∀ blank, Nonempty (S.run F blank).rt_closed) ↔ Nonempty test.rt_closed)) :=
+  ⟨S.marked_iff,S.all_iff_marked,S.closed_iff_marked⟩
+
 /-- One locally timed packet layer escapes every finite fractional pipeline.
 This is a non-inclusion, not a collapse of either stage syntax. -/
 theorem result_fieldwise_strict (band : Fractional.Band)
@@ -692,6 +708,19 @@ theorem result_fractional_strict :
     (∀ A ∈ Fractional.finiteStageAdvices α Γ, Fractional.Late A) ∧
     Fractional.finiteStageAdvices Bool Bool ⊂ Advice.rtClosedAdvices Bool Bool :=
   ⟨fun _ ⟨_,stages⟩ => stages.late, Fractional.finiteStage_ssubset_rtClosed⟩
+
+/-- The prefix bound actually holds across unequal lengths. One local
+packet layer can violate it using only the length, even on unary input. -/
+theorem result_fractional_length_strict (hΓ : 2 ≤ Fintype.card Γ) :
+    (∀ A ∈ Fractional.finiteStageAdvices α Γ, Fractional.Near A) ∧
+    (∃ A : Advice α Γ, A.IsThreeStage ∧ Fuel.LengthOnly A ∧
+      A ∉ Fractional.finiteStageAdvices α Γ) ∧
+    Fractional.finiteStageAdvices α Γ ⊂ Advice.uniformlyLocallySimulatableAdvices α Γ ∧
+    Fractional.finiteStageAdvices α Γ ⊂ Advice.rtClosedAdvices α Γ := by
+  obtain ⟨A,stage,len,out⟩ := Fuel.length_strict α hΓ
+  exact ⟨fun _ ⟨_,hs⟩ => hs.near,⟨A,stage,len,out⟩,
+    ⟨Fractional.finiteStage_subset_uniform,fun sub => out (sub stage.uniform)⟩,
+    ⟨Fractional.finiteStage_subset_rtClosed,fun sub => out (sub ⟨stage.uniform.toRtClosed⟩)⟩⟩
 
 /-- For the requested rational ratios the *same* band and marker work for
 all alphabets and all padded spatial LT prefix transformations. -/
@@ -1162,6 +1191,66 @@ theorem result_universal_marker_no_computable_probe {A : Advice Bool Bool}
     (h : Fuel.OneShot Fuel.universal A) (d : A.finite_free_disclosure) [Primcodable d.Δ] :
     ¬Computable d.probe.value :=
   h.no_computable_disclosure d
+
+/-- Allow repeated writes and read each column in the limit, uniformly
+over all sufficiently long suffixes. Even weak closure cannot exceed
+limit computability in this protocol. -/
+theorem result_revisable_power (g : ℕ → ℕ → Bool) :
+    Fuel.LimitComputable g ↔
+      ∃ B : Advice Bool Bool, Nonempty B.weak_rt_closed ∧ ∃ e, Fuel.Presents B e g :=
+  Fuel.limit_iff_weak g
+
+/-- One binary tape, restarted on arbitrary fields or on a binary batch
+without flags. Moving just one suffix `1` at fixed length can select all
+`2^k` possible values of a late `k`-bit window in the shared prefix. -/
+theorem result_binary_tape (band : Fractional.Band) :
+    ∃ A ∈ Fractional.prefixLTAdvices band Bool Bool, Fuel.IsUniversalTape A ∧
+      (Fields.each A).IsThreeStage ∧ Fields.each A ∉ Fractional.finiteStageAdvices (Bool × Bool) Bool ∧
+      let B := Fuel.Batch.run A
+      B.IsThreeStage ∧ Nonempty B.retainInput.rt_closed ∧
+      (∀ g, Fuel.LimitComputable g ↔ ∃ e, Fuel.Presents B e g) ∧
+      Fuel.FullLate B ∧ B ∉ Fractional.finiteStageAdvices Bool Bool := by
+  obtain ⟨A,mem,univ,fields,notFields,stage,tape,full,out⟩ := Fuel.binary_tape band
+  exact ⟨A,mem,univ,fields,notFields,stage,⟨stage.uniform.retainInput.toRtClosed⟩,
+    tape.limit_iff stage.uniform.toNatural.weak_rt_closed,full,out⟩
+
+/-- Strong closure gives primitive recursive evaluation, not necessarily
+a spatial LT transducer. One universal tape simulates the entire word
+with sufficient padding and a unary encoding of the input. -/
+theorem result_effective_advice [Primcodable α] (A : Advice α Bool) (cl : A.rt_closed)
+    {B : Advice Bool Bool} (h : Fuel.IsUniversalTape B) :
+    Primrec A.f ∧ ∃ e, ∀ u, ∃ N, ∀ w : Word Bool,
+      w.idxOf true = Nat.pair e (Encodable.encode u) → N ≤ w.length →
+      ((B w).drop (Nat.pair e (Encodable.encode u)+1)).take u.length = A u :=
+  ⟨A.primrec_of_rt_closed cl,h.simulates_closed A cl⟩
+
+/-- No input header at all. All fixed coordinates settle to a prescribed
+stream exactly for limit-computable streams, while a moving window still
+shows every finite pattern for arbitrarily late blocks of lengths. -/
+theorem result_length_stream {d : ℕ → ℕ} (hd : Computable d) (u : ℕ → Bool) :
+    Fuel.LimitComputable (fun _ => u) ↔
+      ∃ A : Advice α Bool, A.IsThreeStage ∧ Fuel.LengthOnly A ∧ Fuel.FullLengths A d ∧
+        ∀ i, Fuel.FixedBit A i (u i) :=
+  Fuel.stream_iff α hd u
+
+/-- Alternatively, pack the program, row and column into a fixed position.
+One length-only advice then suffices for every limit-computable matrix.
+Other positions need not converge. -/
+theorem result_length_table {d : ℕ → ℕ} (hd : Computable d) :
+    ∃ A : Advice α Bool, A.IsThreeStage ∧ Fuel.LengthOnly A ∧ Fuel.FullLengths A d ∧
+      A ∉ Fractional.finiteStageAdvices α Bool ∧ Nonempty A.rt_closed ∧
+      ∀ g, Fuel.LimitComputable g ↔
+        ∃ e, ∀ x i, Fuel.FixedBit A (Nat.pair (Nat.pair e x) i) (g x i) := by
+  obtain ⟨A,stage,len,full,table⟩ := Fuel.universal_table α hd
+  exact ⟨A,stage,len,full,full.not_fractional,⟨stage.uniform.toRtClosed⟩,table⟩
+
+/-- All fixed bits can settle even though no computable rule can
+choose one correct sample length per bit. -/
+theorem result_unary_no_samples {d : ℕ → ℕ} (hd : Computable d) :
+    ∃ A : Advice Unit Bool, A.IsThreeStage ∧ Fuel.FullLengths A d ∧
+      (∀ i, Fuel.FixedBit A i (Fuel.returnsZero i)) ∧
+      ∀ W : ℕ → Word Unit, Computable W → ¬∀ i, (A (W i))[i]? = some (Fuel.returnsZero i) :=
+  Fuel.no_sample_stream hd
 
 /-- **Isolation.** Finite RT disclosure is exactly finite free disclosure plus the
 requirement that *one* probe be observable by an advised real-time CA.

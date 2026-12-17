@@ -42,7 +42,9 @@ semantic closure suffices for uniform simulation.
 any finite batch. Bounded distortion is equivalent to linear expansion of
 prefix trees. `StableExpansion` tests this after all input-retaining lifts;
 it is necessary but not sufficient. `stable_marker_iff` gives an exact
-interval test for single length markers. Even on unary inputs, exact middle
+interval test for single length markers. `StableExpansion.local_fan`
+bounds how far back a varying suffix can force many distinct prefixes,
+independently of the common stem's length. Even on unary inputs, exact middle
 and asymptotically accurate interior rational markers cannot be simulated.
 This is not semantic nonclosure: `hardness` identifies the missing step.
 -/

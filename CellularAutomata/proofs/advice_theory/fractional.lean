@@ -17,8 +17,10 @@ for an externally specified eliminable selector, without requiring exact packing
 Two-stage advice is strictly below even one layer on nontrivial alphabets.
 The logarithmic marker separates the classes even on unary inputs with
 Boolean output. It is also spatially computable in linear time.
-On binary alphabets even finite fractional pipelines are strictly below
-strong RT closure: they satisfy `Late`, whereas the guarded echo does not.
+Finite fractional pipelines satisfy `Near`, bounding late-prefix variation
+even across unequal lengths. The binary guarded echo already violates the
+equal-length special case `Late`. The length-only separation, including
+unary inputs, is in `fuel/lengths.lean`.
 -/
 
 namespace CellularAutomata.Fractional

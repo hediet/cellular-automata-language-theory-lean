@@ -9,7 +9,7 @@ variable {α β Γ : Type}
 
 /-- At fixed prefix, a finite code determines the output prefix whenever
 `k ≥ (1 - 1/D)n`. By default compare words of equal length; the canonical
-fractional pipelines even admit one code across different lengths. -/
+fractional pipelines even share one code across different lengths. -/
 def Late (A : Advice α Γ) (lengths : ℕ → ℕ → Prop := Eq) : Prop :=
   ∃ D : ℕ, 0 < D ∧ ∃ (S : Type) (_ : Fintype S) (code : ℕ → Word α → S),
     ∀ k u v, lengths u.length v.length → k ≤ u.length → D*(u.length-k) ≤ u.length →

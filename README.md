@@ -1,7 +1,7 @@
 # Time and advice in one-dimensional cellular automata
 
 [![Build and axiom audit](https://github.com/hediet/cellular-automata-language-theory-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/hediet/cellular-automata-language-theory-lean/actions/workflows/ci.yml)
-**70 KLOC across 312 Lean files** · [Papers](papers/) · [Formal statements](CellularAutomata/Challenge.lean) · [Proof guide](CellularAutomata/README.md)
+**73 KLOC across 336 Lean files** · [Papers](papers/) · [Formal statements](CellularAutomata/Challenge.lean) · [Proof guide](CellularAutomata/README.md)
 
 A line of identical cells updates in parallel. Each cell sees only itself and its two neighbors. After *n* − 1 rounds, the leftmost cell can first hear from the rightmost letter of an *n*-letter input.
 
@@ -51,7 +51,7 @@ Write *L*ᴿ for the language obtained by reversing every word in *L*, and RTᴿ
 | Result | Theorem |
 | :--- | :--- |
 | [Reversal](papers/reversal.pdf) | **RT = LT ⇔ RT = RTᴿ**<br>[Ibarra and Jiang (1988)](https://doi.org/10.1016/0304-3975(88)90040-0) characterized equality by closure under reversal. Our proof uses advice elimination and shows why testing binary languages suffices. |
-| [One-way characterization](CellularAutomata/results.lean#L338) | **RT = (one-way LT)ᴿ**<br>The [Choffrut–Culik equivalence (1984)](https://doi.org/10.1007/BF00264617) in our orientation: both machines report at the left end, and a one-way cell reads only itself and its right neighbor. |
+| [One-way characterization](CellularAutomata/results.lean#L344) | **RT = (one-way LT)ᴿ**<br>The [Choffrut–Culik equivalence (1984)](https://doi.org/10.1007/BF00264617) in our orientation: both machines report at the left end, and a one-way cell reads only itself and its right neighbor. |
 
 ### A single reversal test
 
@@ -78,7 +78,9 @@ In other words, instead of reversing every real-time language, it suffices to re
 | [Fieldwise prefixes](CellularAutomata/proofs/advice_theory/fields/prefix.lean) | **One fractional cut works independently on arbitrarily many fields.** Only starts are needed, not lengths or cuts. Each isolated linear-time transformation is padded within its field. One locally clocked packet layer suffices. |
 | [Overlapping jobs](CellularAutomata/proofs/advice_theory/intervals/colors.lean) | **Fixed finite colors permit overlapping linear-time jobs.** Within each color jobs are disjoint, tags must be RT-closed, and job length is bounded by a constant times the remaining global tail plus a constant. |
 | [Uniform simulation](papers/uniform.pdf) | **Finite stages ⊆ uniformly simulatable ⊆ RT-closed**<br>Both finite-stage constructions admit a local simulation chosen before seeing the machine that uses the advice, without inspecting its states. |
-| [Fieldwise separation](CellularAutomata/proofs/advice_theory/fields/separation.lean) | **Finite fractional stages ⊊ uniformly simulatable** for nontrivial input and output alphabets. Splitting at the first change and reversing each selected prefix escapes every finite fractional pipeline. |
+| [Interval test](CellularAutomata/proofs/advice_theory/intervals/sharp.lean) | **One binary reversal test characterizes uniform simulation of all LT jobs** on a disjoint schedule independent of their data. It requires simulatable boundary flags and the tail bound above. |
+| [Length-only separation](CellularAutomata/proofs/advice_theory/fuel/lengths.lean) | **Finite fractional stages ⊊ uniformly simulatable**, even on unary input, whenever there are at least two output letters. One locally clocked packet layer can show every binary pattern in a late window just by varying the length. |
+| [Programmable advice](CellularAutomata/proofs/advice_theory/fuel/streams.lean) | **Exactly the limit-computable streams** can appear as the eventual values at fixed cells. The moving window can still show every pattern. Convergence does not give a computable time to read the answer. |
 | [Compiler lower bound](papers/uniform.pdf) | **The middle mark is not uniformly simulatable, even on unary inputs.**<br>This rules out a single compiler for all machines. It leaves open whether each machine separately can dispense with the mark. |
 
 **Related work.** [Grandjean, Richard and Terrier (Proposition 13)](https://arxiv.org/abs/1208.2764) study composition when all cells output simultaneously, rather than one cell emitting a trace. [Grandjean and Poupet (Theorem 6)](https://arxiv.org/abs/1610.00331) eliminate a mark when the recognizer works for every position in a fractional interval. The fractional-prefix theorem above chooses one cut in that interval and allows an entire linear-time computation on the prefix.
