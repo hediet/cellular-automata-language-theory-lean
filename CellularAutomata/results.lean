@@ -38,6 +38,8 @@ import CellularAutomata.proofs.advice_theory.bounded_anticipation
 import CellularAutomata.proofs.advice_theory.three_stage
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
+import CellularAutomata.proofs.advice_theory.fields.delimiter
+import CellularAutomata.proofs.advice_theory.intervals.colors
 import CellularAutomata.proofs.causal_simulation
 import CellularAutomata.proofs.uniform_local
 import CellularAutomata.frontier
@@ -623,7 +625,59 @@ theorem result_fractional_trace_prefix {a b : ℚ} (ha : 0 ≤ a) (hab : a < b) 
   intro σ Δ Θ _ _ _ T F hF blank
   exact ⟨(Fractional.tracePrefix band T hF blank).rt_closed⟩
 
-/-- The first inclusion is strict for nontrivial input and output alphabets. -/
+/-- One cut per band, restarted at arbitrary field starts. The raw tagged
+input can be retained, and the starts themselves can be computed by any
+strongly eliminable preparation. -/
+theorem result_fieldwise_fractional {a b : ℚ} (ha : 0 ≤ a) (hab : a < b) (hb : b < 1) :
+    ∃ l : MarkedPrefix.BoundedSelector,
+      (∃ N, ∀ n ≥ N, a*n < (l n : ℚ) ∧ (l n : ℚ) < b*n) ∧
+      ∀ (σ Θ : Type) [Alphabet σ] [Alphabet Θ]
+        (F : Advice σ Θ), F.IsLtAdvice → ∀ blank,
+          let A := Fields.each (MarkedPrefix.prefixTransform l F blank)
+          A.IsThreeStage ∧ A.IsUniformlyLocallySimulatable ∧ Nonempty A.rt_closed ∧
+          Nonempty A.retainInput.rt_closed ∧
+          ∀ (δ : Type) [Alphabet δ] (P : Advice δ (σ × Bool)), P.rt_closed →
+            Nonempty (P.compose A).rt_closed := by
+  obtain ⟨band,ratios⟩ := Fractional.Band.of_ratios ha hab hb
+  obtain ⟨N,hN⟩ := band.selector.inBand
+  refine ⟨band.selector.lengths, ⟨N,fun n hn => (ratios n _).mp (hN n hn)⟩, ?_⟩
+  intro σ Θ _ _ F hF blank
+  have h := Fields.band_threeStage band hF blank
+  exact ⟨h,h.uniform,⟨h.uniform.toRtClosed⟩,⟨h.uniform.retainInput.toRtClosed⟩,
+    fun _ _ P hp => ⟨Advice.rt_closed_compose_rt_closed P _ hp h.uniform.toRtClosed⟩⟩
+
+/-- The first delimiter at j selects the entire piece through j if 2j < n.
+Missing and late delimiters independently give blank fields. -/
+theorem result_delimited_lt {F : Advice α Γ} (hF : F.IsLtAdvice) (blank : Γ) :
+    (Fields.each (Fields.Delimiter.whole F blank)).IsThreeStage :=
+  Fields.Delimiter.whole_threeStage hF blank
+
+/-- Each color permits arbitrarily many disjoint jobs with global tail slack.
+Different colors may overlap, with their outputs and the original input retained. -/
+theorem result_colored_intervals {k : ℕ} {σ : Type} [Alphabet σ]
+    {A : Fin k → Advice σ Γ} {prep : Fin k → Advice σ (Intervals.Letter α)}
+    {F : Fin k → Advice α Γ} {blank : Fin k → Γ} {D K : Fin k → ℕ}
+    (jobs : ∀ j, (F j).IsLtAdvice) (prepare : ∀ j, (prep j).rt_closed)
+    (plan : ∀ j w, Intervals.Plan (D j) (K j) (F j) (blank j) (prep j w) (A j w)) :
+    Nonempty (Intervals.layers A).retainInput.rt_closed :=
+  Intervals.colored jobs prepare plan
+
+/-- One locally timed packet layer escapes every finite fractional pipeline.
+This is a non-inclusion, not a collapse of either stage syntax. -/
+theorem result_fieldwise_strict (band : Fractional.Band)
+    (hα : 2 ≤ Fintype.card α) (hΓ : 2 ≤ Fintype.card Γ) :
+    (∃ (a : α) (code : α → Γ) (blank : Γ),
+      (Fields.reversal band a code blank).IsThreeStage ∧
+      Fields.reversal band a code blank ∉ Fractional.finiteStageAdvices α Γ) ∧
+    (¬ Advice.threeStageAdvices α Γ ⊆ Fractional.finiteStageAdvices α Γ) ∧
+    Fractional.finiteStageAdvices α Γ ⊂ Advice.uniformlyLocallySimulatableAdvices α Γ ∧
+    Fractional.finiteStageAdvices α Γ ⊂ Advice.rtClosedAdvices α Γ := by
+  obtain ⟨a,code,blank,h,out⟩ := Fields.strict band hα hΓ
+  exact ⟨⟨a,code,blank,h,out⟩,fun sub => out (sub h),
+    ⟨Fractional.finiteStage_subset_uniform,fun sub => out (sub h.uniform)⟩,
+    ⟨Fractional.finiteStage_subset_rtClosed,fun sub => out (sub ⟨h.uniform.toRtClosed⟩)⟩⟩
+
+/-- The first and last inclusions are strict for nontrivial alphabets. -/
 theorem result_fractional_advice_hierarchy (hα : 2 ≤ Fintype.card α) (hΓ : 2 ≤ Fintype.card Γ) :
     Advice.twoStageAdvices α Γ ⊂ Fractional.singleStageAdvices α Γ ∧
     Fractional.singleStageAdvices α Γ ⊆ Fractional.finiteStageAdvices α Γ ∧

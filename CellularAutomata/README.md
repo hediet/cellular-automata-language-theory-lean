@@ -31,21 +31,19 @@ The internal [automaton model](defs.lean) allows a changing exterior and noninje
 
 ## Advice
 
-The arrows below are proved inclusions. The first horizontal inclusion is strict for Boolean outputs and any finite nonempty input alphabet. On binary alphabets the composite inclusion from fractional finite stages to RT-closed is also strict. The two finite-stage syntaxes are **not** identified.
+The arrows below are proved inclusions. The first strict inclusion holds for Boolean outputs and any finite nonempty input alphabet. The second holds when both alphabets have at least two letters. Even one locally clocked packet layer can escape all finite fractional stages; this does not assert an inclusion in the opposite direction.
 
 ```text
-two-stage  ⊊  single fractional stage  →  fractional finite stages
-                                                    │
-locally clocked finite stages ────────────────────┐  │
-                                                 ▼  ▼
-                                            uniform local
-                                                 │
-                                                 ▼
-                                              RT-closed  →  weakly RT-closed
+two-stage  ⊊  single fractional stage  →  fractional finite stages  ⊊  uniform local
+locally clocked finite stages ──────────────────────────────────────────────┘
+uniform local  →  RT-closed  →  weakly RT-closed
 ```
 
 * [Trace composition](proofs/advice_theory/compose_trace_rt/) uses triples and staggered clocks. [Finite RT disclosure](proofs/advice_theory/finite_rt_disclosure.lean) recovers two-stage advice from observable information on prefixes. [Finite future variation](proofs/advice_theory/finite_future_variation_iff_free_disclosure.lean) instead allows an unrestricted observation.
 * [Fractional stages](proofs/advice_theory/fractional/classes.lean) use a common cut inside a rational band. [The log marker](proofs/advice_theory/fractional/log_marker.lean) proves strictness. [Local packet readout](proofs/advice_theory/local_horizon/) gives a separate construction with domain-relative timing contracts.
+* [Fieldwise LT](proofs/advice_theory/fields/prefix.lean) fixes one cut per rational band before choosing any alphabet, machine or runtime. A start bit begins a new field; position zero is implicit. [Folded traces](proofs/advice_theory/fields/trace.lean) restart at each start, with incoming signals from the right taking priority. A [reset scan](proofs/advice_theory/fields/restart.lean) finishes the two-stage preparation. Each field gets its own isolated LT prefix output followed by blanks. A [content-dependent variant](proofs/advice_theory/fields/delimiter.lean) processes the whole piece through the first delimiter at $j$ if $2j<s$ for field length $s$, and emits only blanks otherwise.
+* [Interval simulation](proofs/advice_theory/intervals/closure.lean) needs no common length rule. For a job of length $m$ starting at $l$, require $m\le D(n-l-m)+K$ with fixed constants. The [engine](proofs/advice_theory/intervals/engine.lean) masks unrelated lanes and runs asynchronous packed strips, even for adjacent jobs sharing a packet. The [simulation](proofs/advice_theory/intervals/simulation.lean) preserves the isolated changing exterior. Each packet fires once all its lanes are ready. Strongly RT-closed preparations discharge the tags, including under alphabet lifts. [Finite colors](proofs/advice_theory/intervals/colors.lean) allow overlap across colors while retaining every output and the input.
+* [Fieldwise reversal](proofs/advice_theory/fields/separation.lean) splits at the first letter different from a fixed letter. On binary input $0^r v$ with $v$ starting in 1, the first field stays zero and the second starts with the reversed selected prefix of $v$. Varying the end of that prefix produces unboundedly many distinct advice prefixes; increasing $r$ places the observation arbitrarily late. This distinguishes a single packet layer from every finite fractional pipeline, without deciding whether fractional iteration collapses.
 * [Late-prefix variation](proofs/advice_theory/fractional/late.lean) bounds the number of output prefixes for fixed length and a fixed sufficiently long input prefix. The [binary echo](proofs/advice_theory/fractional/strict.lean) breaks this bound. Its last two even marks at $2a,2b$ select packets $a\le p<b$. A slow signal from packet $b$ returns via $a$ to certify $n=3+2b+4(b-a)$; otherwise the consumer uses the blank branch. A faster signal samples the left shift at time $2+b+2(b-p)$, reading letter $2+3b-p$. With $b=a+2h$, the prefix through $2b$ reveals $h$ free odd bits beyond it. Increasing $a$ makes the prefix fraction arbitrarily close to one.
 * [Uniform programs](proofs/uniform_local/program.lean) have finite control independent of the target. The [pipeline compiler](proofs/uniform_local/pipelines.lean) proves the two inclusions. The [volume bound](proofs/uniform_local/volume.lean) is necessary even for a Boolean endpoint, and [middle markers](proofs/uniform_local/markers.lean) violate it. [Prefix counting](proofs/uniform_local/prefixes.lean) gives a geometric formulation. [Diagonal broadcast](proofs/uniform_local/diagonal.lean) shows why geometry alone cannot imply effective elimination.
 
