@@ -94,6 +94,61 @@ theorem each_two (A : Advice α Γ) (a b : α) (r : ℕ) (v : Word α) :
       A (List.replicate r a) ++ A (b::v) := by
   simpa [encode] using each_fields A (List.replicate r a) [b::v]
 
+/-- A complete, explicitly marked field, possibly ending at the word boundary. -/
+structure Piece (w : Word (α × Bool)) (l : ℕ) (v : Word α) : Prop where
+  fits : l+v.length ≤ w.length
+  cell : ∀ j (hj : j < v.length), w[l+j]'(by omega) = (v[j],decide (j=0))
+  stop : ∀ h : l+v.length < w.length, (w[l+v.length]'h).2 = true
+
+theorem each_at (A : Advice α Γ) (w : Word (α × Bool)) (i : ℕ) (hi : i < w.length)
+    (first : (w[0]'(by omega)).2 = true) :
+    ∃ l v, l ≤ i ∧ i < l+v.length ∧ Piece w l v ∧ (each A w)[i]? = (A v)[i-l]? := by
+  have norm : w = encode (split w) := by
+    rw [encode_split]
+    cases w with
+    | nil => rfl
+    | cons x xs => cases x; simp [normalize] at first ⊢;exact first
+  clear first
+  rw [norm,each_encode]
+  rw [norm] at hi
+  clear norm
+  generalize split w = ss at hi ⊢
+  induction ss generalizing i with
+  | nil => simp [encode] at hi
+  | cons u us ih =>
+    rw [encode_cons,List.length_append,mark_len] at hi
+    rw [encode_cons,List.flatMap_cons]
+    by_cases inside : i < u.length
+    · refine ⟨0,u,Nat.zero_le _,by omega,⟨by simp,?_,?_⟩,?_⟩
+      · intro j hj
+        simp [List.getElem_append_left,mark,hj]
+      · intro h
+        simp only [Nat.zero_add,List.length_append,mark_len] at h
+        simp only [Nat.zero_add,List.getElem_append_right (by simp : (mark u).length ≤ u.length),
+          mark_len,Nat.sub_self]
+        suffices ∀ t : List (Word α), ∀ ht : 0 < (encode t).length,
+            ((encode t)[0]'ht).2 = true from this us (by omega)
+        intro t
+        induction t with
+        | nil => simp [encode]
+        | cons v vs ih => cases v with
+          | nil => exact ih
+          | cons x xs => simp
+      · rw [List.getElem?_append_left (by simpa using inside : i < (A u).length),Nat.sub_zero]
+    obtain ⟨l,v,lo,up,piece,out⟩ := ih (i-u.length) (by omega)
+    refine ⟨u.length+l,v,by omega,by omega,⟨?_,?_,?_⟩,?_⟩
+    · have := piece.fits
+      rw [List.length_append,mark_len]; omega
+    · intro j hj
+      rw [List.getElem_append_right (by simp;omega)]
+      simp only [mark_len,Nat.add_assoc,Nat.add_sub_cancel_left,piece.cell j hj]
+    · intro h
+      rw [List.length_append,mark_len] at h
+      rw [List.getElem_append_right (by simp;omega)]
+      simp only [mark_len,Nat.add_assoc,Nat.add_sub_cancel_left,piece.stop (by omega)]
+    · rw [List.getElem?_append_right (by simp; omega : (A u).length ≤ i),
+        advice_len,out,Nat.sub_sub]
+
 variable [Alphabet α] [Alphabet β] [Alphabet Γ]
 
 private def normalizeCA (α : Type) [Alphabet α] : CArtTransducer (α × Bool) (α × Bool) where
