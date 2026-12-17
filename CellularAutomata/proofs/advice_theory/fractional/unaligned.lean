@@ -19,13 +19,16 @@ private def suffixOr : FiniteStateTransducer Bool Bool where
 def mask (l : BoundedSelector) (α : Type) : Advice α Bool :=
   (endpoint l α).compose suffixOr.advice
 
-def maskTwoStage {l : BoundedSelector} [Alphabet α]
-    (h : (endpoint l α).IsTwoStageAdvice) : (mask l α).IsTwoStageAdvice where
-  witness := ⟨h.witness.β,h.witness.C,suffixOr ⊚ h.witness.M⟩
+def maskTwoStage (l : Word α → BoundedSelector) [Alphabet α]
+    (h : TwoStageAdvice α Bool) (spec : ∀ w, h.advice w = endpoint (l w) α w) :
+    (⟨fun w => mask (l w) α w,by simp⟩ : Advice α Bool).IsTwoStageAdvice where
+  witness := ⟨h.β,h.C,suffixOr ⊚ h.M⟩
   spec := by
-    refine Eq.trans ?_ (congrArg (fun A => A.compose suffixOr.advice) h.spec)
     apply advice_eq_iff
-    simp [TwoStageAdvice.advice,Advice.compose,FiniteStateTransducer.advice,Function.comp_def]
+    funext w
+    change (suffixOr ⊚ h.M).scanr (h.C.trace_rt w) = _
+    rw [FiniteStateTransducer.compose_spec2,Function.comp_apply]
+    exact congrArg suffixOr.scanr (spec w)
 
 theorem mask_entry (l : BoundedSelector) (w : Word α) (i : ℕ) (hi : i < w.length) :
     (mask l α w)[i]'(by simpa using hi) = decide (i < l w.length) := by

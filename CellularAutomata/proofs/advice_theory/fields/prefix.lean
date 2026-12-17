@@ -69,9 +69,11 @@ variable [Alphabet α] [Alphabet Γ] {l : BoundedSelector}
 private def select : (α × Option α) × Bool × Bool → Letter α
   | ((x,prev),on,last) => if on then some (x,prev.isNone,last) else none
 
-def tagsTwoStage (h : (endpoint l α).IsTwoStageAdvice) : (tags l α).IsTwoStageAdvice := by
+def tagsTwoStage (cut : Word α → BoundedSelector) (h : TwoStageAdvice α Bool)
+    (spec : ∀ w, h.advice w = endpoint (cut w) α w) :
+    (⟨fun w => tags (cut w) α w,by simp⟩ : Advice α (Letter α)).IsTwoStageAdvice := by
   let first := (with_left_neighbor_is_cart_advice α).is_two_stage
-  let both := zip_two_stage (maskTwoStage h).witness h.witness
+  let both := zip_two_stage (maskTwoStage cut h spec).witness h
   let all := zip_two_stage first.witness both
   refine ⟨⟨all.β,all.C,all.M.map_output select⟩,?_⟩
   apply advice_eq_iff
@@ -79,29 +81,42 @@ def tagsTwoStage (h : (endpoint l α).IsTwoStageAdvice) : (tags l α).IsTwoStage
   change (all.M.map_output select).scanr (all.C.trace_rt w) = _
   rw [FiniteStateTransducer.map_output_spec,Function.comp_apply]
   change (all.advice w).map select = _
-  rw [zip_spec,first.spec,zip_spec,(maskTwoStage h).spec,h.spec]
+  rw [zip_spec,first.spec,zip_spec,(maskTwoStage cut h spec).spec,spec w]
+  change ((Advice.with_left_neighbor α w ⨂ (mask (cut w) α w ⨂ endpoint (cut w) α w))).map
+    select = tags (cut w) α w
   apply List.ext_getElem (by simp)
   intro i _ hi
   have hin : i < w.length := by simpa using hi
-  simp only [List.getElem_map,List.getElem_zip,mask_entry l w i hin,endpoint_get l w i hin]
+  simp only [List.getElem_map,List.getElem_zip,mask_entry (cut w) w i hin,endpoint_get (cut w) w i hin]
   cases i <;> simp [tags,Advice.with_left_neighbor,select,hin]
 
-/-- The selector may be any two-stage endpoint with constant-factor tail
-slack, including zero cuts and arbitrary behavior on finitely many lengths. -/
-theorem prefix_uniform (h : (endpoint l α).IsTwoStageAdvice)
-    (slack : ∀ n, l n ≤ D*(n-l n)+K) (hF : F.IsLtAdvice) (blank : Γ) :
-    (each (prefixTransform l F blank)).IsUniformlyLocallySimulatable := by
-  have prep : (each (tags l α)).IsUniformlyLocallySimulatable := by
-    rw [← (tagsTwoStage h).spec]
+def dynamic (cut : Word α → BoundedSelector) (F : Advice α Γ) (blank : Γ) : Advice α Γ :=
+  ⟨fun w => prefixTransform (cut w) F blank w, fun _ => prefixTransform_length ..⟩
+
+/-- The endpoint can depend on the entire field, not just its length. -/
+theorem dynamic_uniform (cut : Word α → BoundedSelector) (h : TwoStageAdvice α Bool)
+    (spec : ∀ w, h.advice w = endpoint (cut w) α w)
+    (slack : ∀ w, cut w w.length ≤ D*(w.length-cut w w.length)+K)
+    (hF : F.IsLtAdvice) (blank : Γ) :
+    (each (dynamic cut F blank)).IsUniformlyLocallySimulatable := by
+  let P : Advice α (Letter α) := ⟨fun w => tags (cut w) α w,by simp⟩
+  have prep : (each P).IsUniformlyLocallySimulatable := by
+    have eq : (tagsTwoStage cut h spec).witness.advice = P := (tagsTwoStage cut h spec).spec
+    rw [← eq]
     exact each_twoStage _
   apply Intervals.uniform (D := D) (K := K) (blank := blank) hF prep
   intro w
-  change Plan D K F blank ((split w).flatMap (tags l α).f)
-    ((split w).flatMap (prefixTransform l F blank).f)
+  change Plan D K F blank ((split w).flatMap P.f) ((split w).flatMap (dynamic cut F blank).f)
   induction split w with
   | nil => intro i hi; simp at hi
   | cons u us ih =>
-    exact (tags_plan l u (slack _)).append ih (by simp only [advice_len])
+    exact (tags_plan (cut u) u (slack _)).append ih (by simp only [advice_len])
+
+theorem prefix_uniform (h : (endpoint l α).IsTwoStageAdvice)
+    (slack : ∀ n, l n ≤ D*(n-l n)+K) (hF : F.IsLtAdvice) (blank : Γ) :
+    (each (prefixTransform l F blank)).IsUniformlyLocallySimulatable :=
+  dynamic_uniform (D := D) (K := K) (fun _ => l) h.witness
+    (fun w => congrArg (fun A : Advice α Bool => A w) h.spec) (fun w => slack w.length) hF blank
 
 theorem band_uniform (band : Band) (hF : F.IsLtAdvice) (blank : Γ) :
     (each (prefixTransform band.grid.selector F blank)).IsUniformlyLocallySimulatable := by
