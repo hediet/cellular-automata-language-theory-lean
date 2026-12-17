@@ -46,6 +46,18 @@ theorem returnsZero_limit : LimitComputable (fun _ => returnsZero) := by
       fun e => h (Code.evaln_sound e)
     simp [test,miss,returnsZero,h]
 
+theorem no_samples {α : Type} [Alphabet α] [Primcodable α] {A : Advice α Bool}
+    (cl : A.rt_closed) {p : ℕ → ℕ} (hp : Computable p) :
+    ∀ W : ℕ → Word α, Computable W →
+      ¬∀ i, (A (W i))[p i]? = some (returnsZero i) := by
+  intro W hw correct
+  apply returnsZero_not_computable
+  apply ((Primrec.list_getD false).to_comp.comp ((A.primrec_of_rt_closed cl).to_comp.comp hw)
+    hp).of_eq
+  intro i
+  rw [List.getD_eq_getElem?_getD,correct]
+  rfl
+
 theorem IsUniversalTape.no_computable_samples {A : Advice Bool Bool} (univ : IsUniversalTape A)
     (cl : A.rt_closed) :
     ∃ r, (∀ i, Settles A r i (returnsZero i)) ∧
@@ -53,13 +65,6 @@ theorem IsUniversalTape.no_computable_samples {A : Advice Bool Bool} (univ : IsU
         ¬∀ i, (A (W i))[r+1+i]? = some (returnsZero i) := by
   obtain ⟨e,he⟩ := univ.presents returnsZero_limit
   let r := Nat.pair e 0
-  refine ⟨r,he 0,?_⟩
-  intro W hw correct
-  apply returnsZero_not_computable
-  apply ((Primrec.list_getD false).to_comp.comp ((A.primrec_of_rt_closed cl).to_comp.comp hw)
-    (Primrec.nat_add.comp (.const (r+1)) .id).to_comp).of_eq
-  intro i
-  rw [List.getD_eq_getElem?_getD,id_eq,correct]
-  rfl
+  exact ⟨r,he 0,no_samples cl (Primrec.nat_add.comp (.const (r+1)) .id).to_comp⟩
 
 end CellularAutomata.Fuel

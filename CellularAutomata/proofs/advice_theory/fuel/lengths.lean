@@ -13,7 +13,10 @@ far to the right, without changing those amounts.
 
 namespace CellularAutomata.Fuel
 
-open Fractional
+open Fractional MarkedPrefix
+
+def LengthOnly {α Γ : Type} (A : Advice α Γ) : Prop :=
+  ∀ u v : Word α, u.length = v.length → A u = A v
 
 variable {α Γ : Type} [Alphabet α] [Alphabet Γ]
 
@@ -58,12 +61,21 @@ theorem FullLengths.not_near (h : FullLengths A d) : ¬ Near A := by
   rw [Fintype.card_fun,Fintype.card_bool,Fintype.card_fin] at size
   exact (Nat.lt_two_pow_self (n := k)).not_ge size
 
-theorem length_tape (α : Type) [Alphabet α] (hd : Computable d) :
-    ∃ A : Advice α Bool, A.IsThreeStage ∧
-      (∀ u v : Word α, u.length = v.length → A u = A v) ∧
-      FullLengths A d ∧ A ∉ finiteStageAdvices α Bool := by
-  obtain ⟨B,univ,_,each,uniform⟩ := universal_tape ⟨1,2,4,by decide,by decide⟩
-  obtain ⟨r,_,reach⟩ := univ.recurrence uniform.toRtClosed (d := fun _ s => d s) (hd.comp .snd)
+theorem FullLengths.not_fractional (h : FullLengths A d) : A ∉ finiteStageAdvices α Bool :=
+  fun ⟨_,hs⟩ => h.not_near hs.near
+
+/-- The late patterns do not interfere with a prescribed computation
+at every *fixed* coordinate, starting with coordinate zero. -/
+theorem length_tape_with (α : Type) [Alphabet α] (hd : Computable d)
+    {f : ℕ × ℕ → Bool} (hf : Computable f) :
+    ∃ A : Advice α Bool, A.IsThreeStage ∧ LengthOnly A ∧ FullLengths A d ∧
+      ∀ i b, (∃ N, ∀ t ≥ N, f (i,t) = b) → FixedBit A i b := by
+  let band : Band := ⟨1,2,4,by decide,by decide⟩
+  obtain ⟨F,⟨rt⟩,univ,settles⟩ := Tape.realize_with hf
+  let B := prefixTransform band.selector.lengths F false
+  have each := Fields.band_threeStage band rt.toLtAdvice false
+  have cl := (prefixLT band rt.toLtAdvice false).rt_closed
+  obtain ⟨r,_,reach⟩ := (univ.restrict band).recurrence cl (d := fun _ s => d s) (hd.comp .snd)
   have full : FullLengths (Dyadic.replay B r α) d := by
     intro v N
     obtain ⟨s,hs,fill⟩ := reach v (N+r)
@@ -71,13 +83,17 @@ theorem length_tape (α : Type) [Alphabet α] (hd : Computable d) :
     rw [Dyadic.spec B hw ht (by omega : r+1 ≤ 2^e)]
     exact fill _ (by simpa) (by simpa)
   exact ⟨_,Dyadic.threeStage each r α,fun _ _ => Dyadic.length_only B r,full,
-    fun ⟨_,hs⟩ => full.not_near hs.near⟩
+    fun i b h => Dyadic.fixed ((settles i b h).restrict band) r⟩
+
+theorem length_tape (α : Type) [Alphabet α] (hd : Computable d) :
+    ∃ A : Advice α Bool, A.IsThreeStage ∧ LengthOnly A ∧ FullLengths A d ∧
+      A ∉ finiteStageAdvices α Bool := by
+  obtain ⟨A,stage,len,full,_⟩ := length_tape_with α hd (Computable.const false)
+  exact ⟨A,stage,len,full,full.not_fractional⟩
 
 /-- No lower bound on the size of the input alphabet is needed. -/
 theorem length_strict (α : Type) [Alphabet α] (hΓ : 2 ≤ Fintype.card Γ) :
-    ∃ A : Advice α Γ, A.IsThreeStage ∧
-      (∀ u v : Word α, u.length = v.length → A u = A v) ∧
-      A ∉ finiteStageAdvices α Γ := by
+    ∃ A : Advice α Γ, A.IsThreeStage ∧ LengthOnly A ∧ A ∉ finiteStageAdvices α Γ := by
   obtain ⟨f⟩ := Function.Embedding.nonempty_of_card_le
     (show Fintype.card Bool ≤ Fintype.card Γ by simpa)
   obtain ⟨B,stage,len,full,_⟩ := length_tape α (Computable.const 0)
