@@ -623,14 +623,20 @@ theorem result_fractional_trace_prefix {a b : ℚ} (ha : 0 ≤ a) (hab : a < b) 
   intro σ Δ Θ _ _ _ T F hF blank
   exact ⟨(Fractional.tracePrefix band T hF blank).rt_closed⟩
 
-/-- The first inclusion is strict for nontrivial input and output alphabets.
-No equality or strictness is assumed at the remaining inclusions. -/
+/-- The first inclusion is strict for nontrivial input and output alphabets. -/
 theorem result_fractional_advice_hierarchy (hα : 2 ≤ Fintype.card α) (hΓ : 2 ≤ Fintype.card Γ) :
     Advice.twoStageAdvices α Γ ⊂ Fractional.singleStageAdvices α Γ ∧
     Fractional.singleStageAdvices α Γ ⊆ Fractional.finiteStageAdvices α Γ ∧
     Fractional.finiteStageAdvices α Γ ⊆ Advice.rtClosedAdvices α Γ :=
   ⟨Fractional.twoStage_ssubset_singleStage hα hΓ,
     Fractional.singleStage_subset_finiteStage, Fractional.finiteStage_subset_rtClosed⟩
+
+/-- A single binary advice violates the late-prefix bound for all finite
+fractional pipelines, even allowing different bands on parallel branches. -/
+theorem result_fractional_strict :
+    (∀ A ∈ Fractional.finiteStageAdvices α Γ, Fractional.Late A) ∧
+    Fractional.finiteStageAdvices Bool Bool ⊂ Advice.rtClosedAdvices Bool Bool :=
+  ⟨fun _ ⟨_,stages⟩ => stages.late, Fractional.finiteStage_ssubset_rtClosed⟩
 
 /-- For the requested rational ratios the *same* band and marker work for
 all alphabets and all padded spatial LT prefix transformations. -/

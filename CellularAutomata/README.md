@@ -31,7 +31,7 @@ The internal [automaton model](defs.lean) allows a changing exterior and noninje
 
 ## Advice
 
-The arrows below are proved inclusions. Only the first horizontal inclusion is asserted strict here, for Boolean outputs and any finite nonempty input alphabet. The two finite-stage syntaxes are **not** identified.
+The arrows below are proved inclusions. The first horizontal inclusion is strict for Boolean outputs and any finite nonempty input alphabet. On binary alphabets the composite inclusion from fractional finite stages to RT-closed is also strict. The two finite-stage syntaxes are **not** identified.
 
 ```text
 two-stage  ⊊  single fractional stage  →  fractional finite stages
@@ -46,6 +46,7 @@ locally clocked finite stages ────────────────�
 
 * [Trace composition](proofs/advice_theory/compose_trace_rt/) uses triples and staggered clocks. [Finite RT disclosure](proofs/advice_theory/finite_rt_disclosure.lean) recovers two-stage advice from observable information on prefixes. [Finite future variation](proofs/advice_theory/finite_future_variation_iff_free_disclosure.lean) instead allows an unrestricted observation.
 * [Fractional stages](proofs/advice_theory/fractional/classes.lean) use a common cut inside a rational band. [The log marker](proofs/advice_theory/fractional/log_marker.lean) proves strictness. [Local packet readout](proofs/advice_theory/local_horizon/) gives a separate construction with domain-relative timing contracts.
+* [Late-prefix variation](proofs/advice_theory/fractional/late.lean) bounds the number of output prefixes for fixed length and a fixed sufficiently long input prefix. The [binary echo](proofs/advice_theory/fractional/strict.lean) breaks this bound. Its last two even marks at $2a,2b$ select packets $a\le p<b$. A slow signal from packet $b$ returns via $a$ to certify $n=3+2b+4(b-a)$; otherwise the consumer uses the blank branch. A faster signal samples the left shift at time $2+b+2(b-p)$, reading letter $2+3b-p$. With $b=a+2h$, the prefix through $2b$ reveals $h$ free odd bits beyond it. Increasing $a$ makes the prefix fraction arbitrarily close to one.
 * [Uniform programs](proofs/uniform_local/program.lean) have finite control independent of the target. The [pipeline compiler](proofs/uniform_local/pipelines.lean) proves the two inclusions. The [volume bound](proofs/uniform_local/volume.lean) is necessary even for a Boolean endpoint, and [middle markers](proofs/uniform_local/markers.lean) violate it. [Prefix counting](proofs/uniform_local/prefixes.lean) gives a geometric formulation. [Diagonal broadcast](proofs/uniform_local/diagonal.lean) shows why geometry alone cannot imply effective elimination.
 
 ## Binary language and conditional algorithms

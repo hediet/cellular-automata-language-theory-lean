@@ -9,6 +9,7 @@ import Mathlib.Data.Fintype.Prod
 import CellularAutomata.defs
 import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
+import CellularAutomata.proofs.advice_theory.fractional.strict
 import CellularAutomata.proofs.uniform_local.pipelines
 
 namespace CellularAutomata
@@ -31,6 +32,14 @@ def singleStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
 `singleStage_eq_rtClosed_iff` separates this question from iteration collapse. -/
 def finiteStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
     Conjecture (finiteStageAdvices α Γ = Advice.rtClosedAdvices α Γ) := conjectured
+
+/-- Neither maximality statement holds in general. Collapse of finite
+iteration to one stage is a separate question. -/
+theorem finiteStageMaximality_refuted : ¬(finiteStageMaximality Bool Bool).statement :=
+  finiteStage_ssubset_rtClosed.ne
+
+theorem singleStageMaximality_refuted : ¬(singleStageMaximality Bool Bool).statement :=
+  singleStage_ssubset_rtClosed.ne
 
 end Fractional
 
