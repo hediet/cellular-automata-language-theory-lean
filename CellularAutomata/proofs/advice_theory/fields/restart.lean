@@ -141,18 +141,14 @@ private theorem reset_spec (M : FiniteStateTransducer β Γ) (us : List (Word β
 
 /-- Arbitrarily many restarts, including consecutive starts, need no
 externally supplied lengths or field identifiers. -/
-theorem each_twoStage (T : TwoStageAdvice α Γ) :
-    (each T.advice).IsUniformlyLocallySimulatable := by
-  let R := restart T.C
-  let M := reset T.M
-  have eq : each T.advice = ((normalizeCA α).advice.compose R.advice).compose M.advice := by
-    apply advice_eq_iff
-    funext w
-    change (split w).flatMap T.advice.f =
-      (reset T.M).scanr ((restart T.C).trace_rt ((normalizeCA α).trace_rt w))
-    rw [normalize_spec,← encode_split,trace_fields,(reset_spec _ _).2,List.flatMap_map]
-    rfl
-  rw [eq]
-  exact ((normalizeCA α).simulatable.comp R.simulatable).comp (scan_simulatable M)
+def each_twoStage (T : TwoStageAdvice α Γ) : (each T.advice).IsTwoStageAdvice := by
+  refine ⟨⟨T.β × Bool,(restart T.C).compose_trace_rt (normalizeCA α),reset T.M⟩,?_⟩
+  apply advice_eq_iff
+  funext w
+  change (reset T.M).scanr (((restart T.C).compose_trace_rt (normalizeCA α)).trace_rt w) =
+    (split w).flatMap T.advice.f
+  rw [compose_trace_rt_spec,Function.comp_apply,normalize_spec,← encode_split,
+    trace_fields,(reset_spec _ _).2,List.flatMap_map]
+  rfl
 
 end CellularAutomata.Fields

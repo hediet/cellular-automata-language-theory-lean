@@ -113,9 +113,9 @@ theorem whole_spec (F : Advice α Γ) (blank : Γ) (w : Word (α × Bool)) :
 
 /-- No promise: every field independently runs the full delimited LT job
 or emits blanks, even if other fields have missing or late delimiters. -/
-theorem whole_uniform {F : Advice α Γ} (hF : F.IsLtAdvice) (blank : Γ) :
-    (each (whole F blank)).IsUniformlyLocallySimulatable := by
-  apply dynamic_uniform (D := 1) (K := 1) _ (observed α) _ _ (hF.lift Prod.fst)
+theorem whole_threeStage {F : Advice α Γ} (hF : F.IsLtAdvice) (blank : Γ) :
+    (each (whole F blank)).IsThreeStage := by
+  apply dynamic_threeStage (D := 1) (K := 1) _ (observed α) _ _ (hF.lift Prod.fst)
   · intro w
     change ends.M.scanr ((ends.C.map_embed (Option.map Prod.snd)).trace_rt w) = _
     rw [map_embed_trace_rt]

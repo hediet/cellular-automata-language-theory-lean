@@ -94,17 +94,17 @@ def dynamic (cut : Word α → BoundedSelector) (F : Advice α Γ) (blank : Γ) 
   ⟨fun w => prefixTransform (cut w) F blank w, fun _ => prefixTransform_length ..⟩
 
 /-- The endpoint can depend on the entire field, not just its length. -/
-theorem dynamic_uniform (cut : Word α → BoundedSelector) (h : TwoStageAdvice α Bool)
+theorem dynamic_threeStage (cut : Word α → BoundedSelector) (h : TwoStageAdvice α Bool)
     (spec : ∀ w, h.advice w = endpoint (cut w) α w)
     (slack : ∀ w, cut w w.length ≤ D*(w.length-cut w w.length)+K)
     (hF : F.IsLtAdvice) (blank : Γ) :
-    (each (dynamic cut F blank)).IsUniformlyLocallySimulatable := by
+    (each (dynamic cut F blank)).IsThreeStage := by
   let P : Advice α (Letter α) := ⟨fun w => tags (cut w) α w,by simp⟩
-  have prep : (each P).IsUniformlyLocallySimulatable := by
+  have prep : (each P).IsTwoStageAdvice := by
     have eq : (tagsTwoStage cut h spec).witness.advice = P := (tagsTwoStage cut h spec).spec
     rw [← eq]
     exact each_twoStage _
-  apply Intervals.uniform (D := D) (K := K) (blank := blank) hF prep
+  apply Intervals.threeStage (D := D) (K := K) (blank := blank) hF prep
   intro w
   change Plan D K F blank ((split w).flatMap P.f) ((split w).flatMap (dynamic cut F blank).f)
   induction split w with
@@ -112,15 +112,15 @@ theorem dynamic_uniform (cut : Word α → BoundedSelector) (h : TwoStageAdvice 
   | cons u us ih =>
     exact (tags_plan (cut u) u (slack _)).append ih (by simp only [advice_len])
 
-theorem prefix_uniform (h : (endpoint l α).IsTwoStageAdvice)
+theorem prefix_threeStage (h : (endpoint l α).IsTwoStageAdvice)
     (slack : ∀ n, l n ≤ D*(n-l n)+K) (hF : F.IsLtAdvice) (blank : Γ) :
-    (each (prefixTransform l F blank)).IsUniformlyLocallySimulatable :=
-  dynamic_uniform (D := D) (K := K) (fun _ => l) h.witness
+    (each (prefixTransform l F blank)).IsThreeStage :=
+  dynamic_threeStage (D := D) (K := K) (fun _ => l) h.witness
     (fun w => congrArg (fun A : Advice α Bool => A w) h.spec) (fun w => slack w.length) hF blank
 
-theorem band_uniform (band : Band) (hF : F.IsLtAdvice) (blank : Γ) :
-    (each (prefixTransform band.grid.selector F blank)).IsUniformlyLocallySimulatable := by
-  apply prefix_uniform (D := band.upper) (K := band.grid.start)
+theorem band_threeStage (band : Band) (hF : F.IsLtAdvice) (blank : Γ) :
+    (each (prefixTransform band.grid.selector F blank)).IsThreeStage := by
+  apply prefix_threeStage (D := band.upper) (K := band.grid.start)
     (band.grid.markerTwoStage α) _ hF
   intro n
   have hl := band.grid.selector.bound n
@@ -133,4 +133,24 @@ theorem band_uniform (band : Band) (hF : F.IsLtAdvice) (blank : Γ) :
   · omega
 
 end Fields
+
+theorem Advice.IsThreeStage.uniform {A : Advice α Γ} [Alphabet α] [Alphabet Γ]
+    (h : A.IsThreeStage) : A.IsUniformlyLocallySimulatable :=
+  ((Advice.isThreeStage_iff_hasPacketStages_one A).mp h).simulatable
+
+theorem Advice.IsThreeStage.precompose {σ : Type} [Alphabet σ] [Alphabet α] [Alphabet Γ]
+    {A : Advice α Γ} (h : A.IsThreeStage) (T : TwoStageAdvice σ α) :
+    (T.advice.compose A).IsThreeStage := by
+  obtain ⟨P,rfl⟩ := h
+  let before := compose_two_stage P.before T
+  let c := P.contract.restrict (· ∈ Set.range before.advice) (by
+    rintro _ ⟨w,rfl⟩
+    exact ⟨T.advice w,by rw [show before.advice.f = _ from compose_two_stage_spec T P.before];rfl⟩)
+  refine ⟨⟨_,_,before,P.machine,c,P.after⟩,?_⟩
+  apply advice_eq_iff
+  funext w
+  change P.after.advice (P.contract.readout (before.advice w)) = _
+  rw [show before.advice.f = _ from compose_two_stage_spec T P.before]
+  rfl
+
 end CellularAutomata

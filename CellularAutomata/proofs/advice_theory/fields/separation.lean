@@ -61,11 +61,13 @@ noncomputable def reversal (band : Band) (a : α) (code : α → Γ) (blank : Γ
   (firstChange a).advice.compose
     (each (prefixTransform band.selector.lengths ((Advice.rev α).map code) blank))
 
-theorem reversal_uniform (band : Band) (a : α) (code : α → Γ) (blank : Γ) :
-    (reversal band a code blank).IsUniformlyLocallySimulatable :=
-  (firstChange a).simulatable.comp
-    (band_uniform band (show ((Advice.rev α).map code).IsRtAdvice from
-      Advice.rev_is_rt_advice.map code).toLtAdvice blank)
+theorem reversal_threeStage (band : Band) (a : α) (code : α → Γ) (blank : Γ) :
+    (reversal band a code blank).IsThreeStage := by
+  have h := band_threeStage band (show ((Advice.rev α).map code).IsRtAdvice from
+    Advice.rev_is_rt_advice.map code).toLtAdvice blank
+  unfold reversal
+  rw [← ca_to_two_stage_advice_eq]
+  exact h.precompose _
 
 /-- Already two fields defeat every finite fractional pipeline. The
 initial constant field moves a fixed-length reversal arbitrarily late. -/
@@ -115,12 +117,12 @@ theorem reversal_not_late (band : Band) {a b : α} (code : α → Γ)
 
 theorem strict (band : Band) (hα : 2 ≤ Fintype.card α) (hΓ : 2 ≤ Fintype.card Γ) :
     ∃ (a : α) (code : α → Γ) (blank : Γ),
-      (reversal band a code blank).IsUniformlyLocallySimulatable ∧
+      (reversal band a code blank).IsThreeStage ∧
       reversal band a code blank ∉ finiteStageAdvices α Γ := by
   obtain ⟨a,b,hab⟩ := Fintype.one_lt_card_iff.mp (show 1 < Fintype.card α from hα)
   obtain ⟨x,y,hxy⟩ := Fintype.one_lt_card_iff.mp (show 1 < Fintype.card Γ from hΓ)
   let code := fun z => if z = a then x else y
-  refine ⟨a,code,x,reversal_uniform band a code x,?_⟩
+  refine ⟨a,code,x,reversal_threeStage band a code x,?_⟩
   rintro ⟨_,stages⟩
   exact reversal_not_late band code (a := a) (b := b) (by simp [code,hab.symm,hxy]) x stages.late
 

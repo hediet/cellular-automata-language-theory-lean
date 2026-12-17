@@ -140,4 +140,20 @@ theorem uniform (hF : F.IsLtAdvice) (hp : prep.IsUniformlyLocallySimulatable)
   rw [eq]
   exact hp.compOn c.simulatable (fun w => ⟨A w,by simp,plan w⟩)
 
+/-- Two-stage tags need just one locally clocked packet layer. -/
+theorem threeStage (hF : F.IsLtAdvice) (hp : prep.IsTwoStageAdvice)
+    (plan : ∀ w, Plan D K F blank (prep w) (A w)) : A.IsThreeStage := by
+  obtain ⟨before,rfl⟩ := hp
+  obtain ⟨m,c,spec⟩ := packet hF blank D K
+  let restricted := c.restrict (· ∈ Set.range before.advice) (by
+    rintro _ ⟨w,rfl⟩
+    exact ⟨A w,by simp,plan w⟩)
+  let after := ca_to_two_stage (ca_trace_id_word Γ)
+  refine ⟨⟨_,_,before,m,restricted,after⟩,?_⟩
+  apply advice_eq_iff
+  funext w
+  change (ca_to_two_stage (ca_trace_id_word Γ)).advice (c.readout (before.advice w)) = _
+  rw [ca_to_two_stage_spec,ca_trace_id_scan_temporal]
+  exact spec _ _ (by simp) (plan w)
+
 end CellularAutomata.Intervals
