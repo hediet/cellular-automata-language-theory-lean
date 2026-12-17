@@ -6,7 +6,8 @@ import CellularAutomata.proofs.uniform_local.queries.hit
 Use two independent labels, on the first and last `2*m` letters.
 Away from one end, a cell at time `m` sees only a raw window and a
 shift of the *other* label. Choose the label alphabet before the table,
-then `m` after its slot count is known. One pair works for all raw words.
+then `m` after its slot count is known. One pair works for all raw words,
+even if a bounded number of colors at the inside edges are lost.
 -/
 
 namespace CellularAutomata.UniformLocal.UnitRate
@@ -116,9 +117,10 @@ private def block (left : Bool) (t : Term (Option (Target α Γ))) : Ink α m :=
 
 variable (T : Table (Option (Input α)) (Option (Target α Γ)))
 
-private def Bad (z : Ink α m × Ink α m) :=
+private def Bad (loss : ℕ) (z : Ink α m × Ink α m) :=
   ∃ (left : Bool) (w : Word α) (p : ℤ) (i : T.Slot), remote left w m p ∧
-    block left ((T.run (paint z.1 z.2 w) m p).2 i).close = if left then z.1 else z.2
+    ∀ j : Fin (2*m), j.val + 2*loss < 2*m →
+      block left ((T.run (paint z.1 z.2 w) m p).2 i).close j = (if left then z.1 else z.2) j
 
 private theorem growth (m : ℕ) (pos : 0 < m) : 2*(6*m+1) ≤ 16^m := by
   induction m with
@@ -132,11 +134,13 @@ private theorem growth (m : ℕ) (pos : 0 < m) : 2*(6*m+1) ≤ 16^m := by
 
 variable [Alphabet α]
 
-private theorem size (m : ℕ) (large : Fintype.card T.Slot * Fintype.card (Option α) < m) :
-    Fintype.card (Bool × Ink α m × Fin (6*m+1) × (Fin (2*m+1) → Option α) × T.Slot) <
+private theorem size (m loss : ℕ)
+    (large : Fintype.card (T.Slot × Ink α loss) * Fintype.card (Option α) < m) :
+    Fintype.card (Bool × Ink α m × Fin (6*m+1) × (Fin (2*m+1) → Option α) × T.Slot × Ink α loss) <
       Fintype.card (Ink α m × Ink α m) := by
   let n := Fintype.card (Option α)
-  let r := Fintype.card T.Slot
+  let r := Fintype.card T.Slot * (n*16)^(2*loss)
+  simp only [Ink,Color,Fintype.card_prod,Fintype.card_fun,Fintype.card_fin] at large
   have hn : 0 < n := Fintype.card_pos
   have factor : r*n < 16^m :=
     lt_of_lt_of_le large ((Nat.lt_two_pow_self (n := m)).le.trans (Nat.pow_le_pow_left (by decide) _))
@@ -153,19 +157,22 @@ private theorem size (m : ℕ) (large : Fintype.card T.Slot * Fintype.card (Opti
       (Nat.mul_lt_mul_of_pos_left small (by positivity)) pos
     _ = k*k := by rw [← Nat.mul_pow]
 
-private theorem choose_ink (m : ℕ)
-    (large : Fintype.card T.Slot * Fintype.card (Option α) < m) :
-    ∃ z : Ink α m × Ink α m, ¬Bad T z := by
+private theorem choose_ink (m loss : ℕ)
+    (large : Fintype.card (T.Slot × Ink α loss) * Fintype.card (Option α) < m) :
+    ∃ z : Ink α m × Ink α m, ¬Bad T loss z := by
   classical
   by_contra! bad
   unfold Bad at bad
   choose left w p i far predicts using bad
   let other := fun z => if left z then z.2 else z.1
-  let code := fun z => (left z,other z,offset (left z) (w z) m (p z),window (w z) m (p z),i z)
+  let missing := fun z (j : Fin (2*loss)) =>
+    tone (if left z then z.1 else z.2) ↑(2*m-2*loss+j.val)
+  let code := fun z => (left z,other z,offset (left z) (w z) m (p z),
+    window (w z) m (p z),i z,missing z)
   have inj : Function.Injective code := by
     intro x y eq
     simp only [code,Prod.mk.injEq] at eq
-    obtain ⟨side,ink,shifted,raw,slot⟩ := eq
+    obtain ⟨side,ink,shifted,raw,slot,rest⟩ := eq
     have run : T.run (paint x.1 x.2 (w x)) m (p x) = T.run (paint y.1 y.2 (w y)) m (p y) := by
       apply local_run
       intro j lo hi
@@ -175,14 +182,23 @@ private theorem choose_ink (m : ℕ)
       unfold other at ink
       rw [side] at ink
       cases h : left y <;> simp only [h,Bool.false_eq_true,ite_false,ite_true] at ink ⊢ <;> rw [ink]
-    have hx := predicts x
-    rw [run,slot,side,predicts y] at hx
+    have hx : (if left x then x.1 else x.2) = (if left y then y.1 else y.2) := by
+      funext j
+      by_cases early : j.val + 2*loss < 2*m
+      · rw [← predicts x j early,← predicts y j early,run,slot,side]
+      let a : Fin (2*loss) := ⟨j.val-(2*m-2*loss),by omega⟩
+      have late := congrFun rest a
+      simp only [missing,show 2*m-2*loss+a.val = j.val by unfold a;dsimp;omega,
+        tone,dite_eq_left (by omega : 0 ≤ (j.val:ℤ) ∧ (j.val:ℤ) < ↑(2*m : ℕ)),
+        Int.toNat_natCast] at late
+      exact late
+    rw [side] at hx
     unfold other at ink
     rw [side] at ink
     cases h : left y <;> simp only [h,Bool.false_eq_true,ite_false,ite_true] at ink hx
-    · exact Prod.ext ink hx.symm
-    · exact Prod.ext hx.symm ink
-  exact (size T m large).not_ge (Fintype.card_le_of_injective code inj)
+    · exact Prod.ext ink hx
+    · exact Prod.ext hx ink
+  exact (size T m loss large).not_ge (Fintype.card_le_of_injective code inj)
 
 private theorem trim {β : Type} (w : Word β) (t d : ℕ) (fits : d+2*t+1 ≤ w.length) :
     tip t (w.drop d) = tip t w := by
@@ -201,44 +217,45 @@ private theorem payload {β : Type} (w : Word β) (t : ℕ) :
   · rw [tip_payload _ _ fits,Nat.sub_eq_zero_of_le fits,List.drop_zero]
   rw [← trim w t (w.length-(2*t+1)) (by omega),tip_payload _ _ (by rw [List.length_drop];omega)]
 
-structure Anchors (a b : Ink α m) : Prop where
-  left : ∀ {w : Word α} {u : Word (Target α Γ)} {p : ℤ} {i : T.Slot},
-    u.map Prod.fst <+: paint a b w → 2*m ≤ u.length → u.length ≤ 2*m+1 →
-    ((T.run (paint a b w) m p).2 i).close = tip m u → p < 3*(m:ℤ)
-  right : ∀ {w : Word α} {y : Word (Target α Γ)} {p : ℤ} {i : T.Slot},
-    y.map Prod.fst = paint a b w → 2*m ≤ y.length →
-    ((T.run (paint a b w) m p).2 i).close = tip m y → (w.length:ℤ) ≤ p+3*m
+structure Anchors (a b : Ink α m) (loss : ℕ := 0) : Prop where
+  left : ∀ {w : Word α} {u : Word (Target α Γ)} {p : ℤ} {i : T.Slot} {h : ℕ},
+    u.map Prod.fst <+: paint a b w → 2*m ≤ u.length + 2*loss → u.length ≤ 2*h+1 →
+    ((T.run (paint a b w) m p).2 i).close = tip h u → p < 3*(m:ℤ)
+  right : ∀ {w : Word α} {y : Word (Target α Γ)} {p : ℤ} {i : T.Slot} {h : ℕ},
+    y.map Prod.fst = paint a b w → 2*m ≤ y.length + 2*loss → m ≤ h+loss →
+    ((T.run (paint a b w) m p).2 i).close = tip h y → (w.length:ℤ) ≤ p+3*m
 
-theorem anchors : ∃ (m : ℕ) (a b : Ink α m), 0 < m ∧ Anchors T a b := by
-  let m := Fintype.card T.Slot * Fintype.card (Option α) + 1
-  obtain ⟨⟨a,b⟩,good⟩ := choose_ink T m (by unfold m;omega)
-  refine ⟨m,a,b,Nat.succ_pos _,?_,?_⟩
-  · intro w u p i pre lo hi exactTerm
+theorem anchors_above (loss N : ℕ) :
+    ∃ (m : ℕ) (a b : Ink α m), N < m ∧ Anchors T a b loss := by
+  let m := N + Fintype.card (T.Slot × Ink α loss) * Fintype.card (Option α) + 1
+  obtain ⟨⟨a,b⟩,good⟩ := choose_ink T m loss (by unfold m;omega)
+  refine ⟨m,a,b,by unfold m;omega,?_,?_⟩
+  · intro w u p i h pre lo hi exactTerm
     by_contra! far
     apply good
     refine ⟨true,w,p,i,far,?_⟩
-    change block true ((T.run (paint a b w) m p).2 i).close = a
+    intro j early
+    change block true ((T.run (paint a b w) m p).2 i).close j = a j
     rw [exactTerm]
-    funext j
     have hj : j.val < u.length := by omega
-    have h := List.prefix_iff_eq_take.mp pre
+    have eq := List.prefix_iff_eq_take.mp pre
     have len := pre.length_le
     rw [List.length_map,length_paint] at len
-    have read := congrArg (fun v => v[j.val]?) h
+    have read := congrArg (fun v => v[j.val]?) eq
     simp only [List.getElem?_map,List.length_map,List.getElem?_take,ite_eq_left hj,
       List.getElem?_eq_getElem hj,List.getElem?_eq_getElem (show j.val < (paint a b w).length by
         rw [length_paint];omega),Option.map_some,Option.some.injEq] at read
-    simp only [block,ite_true,tip_payload m u hi,List.getElem?_eq_getElem hj,Option.elim_some,
+    simp only [block,ite_true,tip_payload h u hi,List.getElem?_eq_getElem hj,Option.elim_some,
       read,paint,List.getElem_ofFn,tone,dite_eq_left (by omega : 0 ≤ (j.val:ℤ) ∧
         (j.val:ℤ) < ↑(2*m : ℕ)),Int.toNat_natCast]
-  · intro w y p i first lo exactTerm
+  · intro w y p i h first lo high exactTerm
     by_contra! far
     apply good
     refine ⟨false,w,p,i,far,?_⟩
-    change block false ((T.run (paint a b w) m p).2 i).close = b
+    intro j early
+    change block false ((T.run (paint a b w) m p).2 i).close j = b j
     rw [exactTerm]
-    funext j
-    let d := y.length-(2*m+1)
+    let d := y.length-(2*h+1)
     have hj : j.val < (y.drop d).reverse.length := by
       rw [List.length_reverse,List.length_drop]
       unfold d; omega
@@ -256,5 +273,8 @@ theorem anchors : ∃ (m : ℕ) (a b : Ink α m), 0 < m ∧ Anchors T a b := by
     simp only [paint,List.getElem_ofFn,
       show (w.length:ℤ)-1-↑(y.length-1-j.val) = (j.val:ℤ) by omega,tone,
       dite_eq_left (by omega : 0 ≤ (j.val:ℤ) ∧ (j.val:ℤ) < ↑(2*m : ℕ)),Int.toNat_natCast]
+
+theorem anchors : ∃ (m : ℕ) (a b : Ink α m), 0 < m ∧ Anchors T a b :=
+  anchors_above T 0 0
 
 end CellularAutomata.UniformLocal.UnitRate

@@ -195,7 +195,7 @@ theorem middle {A : Advice (Input α) (Target α Γ)} (h : U.UnitEdges)
   rw [length_paint] at hit
   obtain ⟨p,j,half,_⟩ := right_path h hit (w.length/2) (by omega) (by omega)
   obtain ⟨q,k,edge,le⟩ := right_path h half m pos (by omega)
-  have := fixed.right first (by rw [advice_len,length_paint];omega) (i := k) edge
+  have := fixed.right first (by rw [advice_len,length_paint];omega) le_rfl (i := k) edge
   exact ⟨p,j,half,by omega⟩
 
 end Strip
