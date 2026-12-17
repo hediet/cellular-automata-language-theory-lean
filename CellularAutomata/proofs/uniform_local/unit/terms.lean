@@ -36,14 +36,14 @@ def Hit (T : Table (Option α) (Option β)) (w : Word α)
 
 theorem bounds (d : Fin 3) : -1 ≤ move d ∧ move d ≤ 1 := by unfold move;omega
 
-private def row (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ) (p : ℤ) :=
+def row (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ) (p : ℤ) :=
   near (T.run w t (p-1)) (T.run w t p) (T.run w t (p+1))
 
-private theorem at_dir (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ) (p : ℤ)
+theorem at_dir (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ) (p : ℤ)
     (d : Fin 3) : row T w t p d = T.run w t (p+move d) := by
   fin_cases d <;> simp [row,near,move,sub_eq_add_neg]
 
-private theorem run_step (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ)
+theorem run_step (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ)
     (p : ℤ) (i : T.Slot) : (T.run w (t+1) p).2 i =
       ((T.step fun d => (row T w t p d).1).2 i).fill
         (fun j => (row T w t p j.1).2 j.2) := rfl
