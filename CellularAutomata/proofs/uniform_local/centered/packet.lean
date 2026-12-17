@@ -93,9 +93,9 @@ theorem centered : (table number source κ N A).Centered := by
   · exact literal _
   · trivial
 
-private theorem hom (C : CellAutomaton (Option Γ) β) :
-    Nonempty (((table number source κ N A).compile C).Hom (sim κ N number source A C)) := by
-  refine ⟨⟨id,?_,?_,?_⟩⟩
+private noncomputable def hom (C : CellAutomaton (Option Γ) β) :
+    ((table number source κ N A).compile C).Hom (sim κ N number source A C) := by
+  refine ⟨id,?_,?_,?_⟩
   · intro l m r
     refine Prod.ext rfl ?_
     funext i
@@ -115,9 +115,37 @@ theorem table_endpoint [Alphabet Γ] [Alphabet β] {domain : Word α → Prop}
     PreservesRtEndpointOn A domain
       (((table number (Fusion.Initialization.C P) κ 4 A).speed (κ+q)).compile (β := β)) := by
   intro C w valid ne
-  rw [Table.speed_trace _ _ _ _ _ (by omega),← (hom number _ κ 4 A C).some.trace_eq]
+  rw [Table.speed_trace _ _ _ _ _ (by omega),← (hom number _ κ 4 A C).trace_eq]
   by_cases small : w.length < 4
   · exact short 4 number A C w _ ne small
   · exact long 4 number A C w P valid (by omega) (by omega)
+
+/-- A lane selected at compile time. Neither the release times nor the
+length of the simulated word are parameters of the table. -/
+theorem lane_table [Alphabet Γ] (i : Fin q) :
+    ∃ T : Table (Option α) (Option Γ), ∀ (β : Type) [Alphabet β]
+      (C : CArtTransducer Γ β) (w : Word α) (y : Word Γ) (R : ℤ → ℕ) (t k : ℕ),
+      (∀ u ≤ t, ∀ z, source.comp w u z = if u = R z then
+        some (SpeedupKx.compress q (word_to_config y) z) else none) →
+      AsyncFullLine.height R t 0 = (k+1)+1 →
+      (T.compile C).trace w t = C.trace y (q*k+i.val) := by
+  let number := Fintype.equivFin (Slot q)
+  let unused : Advice α Γ := ⟨List.map fun _ => default,by simp⟩
+  let B := table number source 0 0 unused
+  let T := { B with read := fun _ => .leaf (.inr (number (true,0,i.castSucc))) }
+  refine ⟨T,?_⟩
+  intro β _ C w y R t k events height
+  let x := SpeedupKx.compress q (word_to_config y)
+  have stored := (run_until (κ := 0) 0 number unused C w source R x t 0 (by
+      intro u hu z
+      rw [events u hu z,AsyncFullLine.packet]
+      split <;> rfl)).trans (AsyncFullLine.run_at_generation (machine q C) R
+        ((machine q C).embed_config x) t (k+1) 0 height)
+  let h := hom number source 0 0 unused C
+  rw [← h.onConfig_embed (word_to_config w),← h.onConfig_nextt] at stored
+  unfold decode load at stored
+  obtain ⟨_,_,eq⟩ := Option.map_eq_some_iff.mp stored
+  have lane := congrArg (fun a => C.project (a.2.1 0 i.castSucc)) eq
+  exact lane.trans (sample C _ k i)
 
 end CellularAutomata.UniformLocal.Packet

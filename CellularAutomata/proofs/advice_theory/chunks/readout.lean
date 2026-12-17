@@ -47,8 +47,9 @@ private theorem held_at (s : Stops v y) (ne : v ≠ []) (p t : ℕ) :
     · rfl
   simp only [held,comp_of_map_project,ca_zip_comp,hold_at _ _ _ _ _ raw t,Stops.time]
   by_cases hp : q*p < v.length
-  · have left := (s.inside p hp).1
-    simp only [hp,ite_true,max_le_iff,s.collected p hp]
+  · have inside := hp.trans_eq s.len.symm
+    have left := (s.inside p inside).1
+    simp only [hp,ite_true,max_le_iff,s.collected p inside]
     split
     · simp only [Option.bind_some,decide_eq_true_eq,not_le.mpr hp,ite_false]
       split_ifs <;> first | rfl | omega

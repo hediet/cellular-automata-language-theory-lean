@@ -19,16 +19,24 @@ def pulse (C : CArtTransducer α (Option β)) : CArtTransducer α (Option β) wh
   δ l c r := (C.δ l.1 c.1 r.1,(C.project c.1).isSome)
   project x := if x.2 then none else C.project x.1
 
-theorem pulse_at (C : CArtTransducer α (Option β)) (v : Word α) (p : ℕ) (b : β)
+private theorem base (C : CArtTransducer α (Option β)) (v : Word α) (t : ℕ) (j : ℤ) :
+    ((pulse C).nextt v t j).1 = C.nextt v t j := by
+  induction t generalizing j with
+  | zero => rfl
+  | succ t ih =>
+    rw [nextt_succ,next_apply,nextt_succ,next_apply]
+    change C.δ _ _ _ = _
+    rw [ih,ih,ih]
+
+theorem pulse_none (C : CArtTransducer α (Option β)) (v : Word α) (p : ℤ) (t : ℕ)
+    (h : C.comp v t p = none) : (pulse C).comp v t p = none := by
+  change (if ((pulse C).nextt v t p).2 then none
+    else C.project ((pulse C).nextt v t p).1) = _
+  rw [base,← comp_apply,h,ite_self]
+
+theorem pulse_at (C : CArtTransducer α (Option β)) (v : Word α) (p : ℤ) (b : β)
     (u : ℕ) (held : ∀ t, C.comp v t p = if u ≤ t then some b else none) (t : ℕ) :
     (pulse C).comp v t p = if t = u then some b else none := by
-  have base (t : ℕ) (j : ℤ) : ((pulse C).nextt v t j).1 = C.nextt v t j := by
-    induction t generalizing j with
-    | zero => rfl
-    | succ t ih =>
-      rw [nextt_succ,next_apply,nextt_succ,next_apply]
-      change C.δ _ _ _ = _
-      rw [ih,ih,ih]
   change (if ((pulse C).nextt v t p).2 then none
     else C.project ((pulse C).nextt v t p).1) = _
   rw [base]
@@ -89,7 +97,7 @@ end Collect
 
 variable [Alphabet Γ] {v : Word (Option (Packet q Γ))} {y : Word Γ}
 
-private theorem capture (s : Stops v y) (p : ℕ) (hp : q*p < v.length)
+private theorem capture (s : Train v y) (p : ℕ) (hp : q*p < y.length)
     (enabled : ∀ t, gate v t p = true ↔ ∀ r, p = r+1 → s.pos r + 2 ≤ p+t) (t : ℕ) :
     (collect _).comp v t p =
       if s.pos p < p+t then some (block q y (q*p)) else none := by
@@ -111,7 +119,7 @@ private theorem capture (s : Stops v y) (p : ℕ) (hp : q*p < v.length)
         rfl
       · rfl
 
-theorem Stops.collected (s : Stops v y) (p : ℕ) (hp : q*p < v.length) :
+theorem Train.collected (s : Train v y) (p : ℕ) (hp : q*p < y.length) :
     ∀ t, (collect _).comp v t p =
       if s.pos p < p+t then some (block q y (q*p)) else none := by
   induction p with
@@ -131,5 +139,29 @@ theorem Stops.collected (s : Stops v y) (p : ℕ) (hp : q*p < v.length) :
     change ((collect (Packet q Γ)).comp v t p).isSome = true ↔ _
     rw [ih prev t]
     split <;> simp <;> omega
+
+private theorem silent (p : ℕ)
+    (closed : ∀ t, p+1+t < v.length → (collect (Packet q Γ)).comp v t p = none) (t : ℕ) :
+    (collect (Packet q Γ)).comp v t (↑(p+1:ℕ)) = none := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    rw [advance,ih]
+    by_cases seen : p+1+t < v.length
+    · rw [gate,show (↑(p+1:ℕ):ℤ)-1 = p by omega]
+      simp only [(tracks v t _).1,word_to_config_natcast_eq (show p < v.length by omega),
+        Option.isSome_some,Bool.not_true,Bool.false_or]
+      change none.or (if ((collect (Packet q Γ)).comp v t p).isSome then _ else _) = _
+      rw [closed t seen]
+      rfl
+    · simp [List.getElem?_eq_none (not_lt.mp seen)]
+
+theorem Train.after_last (s : Train v y) {b : ℕ} (last : s.pos b + 1 = v.length)
+    (hit : q*b < y.length) (p : ℕ) (past : b < p) (t : ℕ) :
+    (collect (Packet q Γ)).comp v t p = none := by
+  induction p, past using Nat.le_induction generalizing t with
+  | base =>
+    exact silent b (fun u hu => by rw [s.collected b hit,ite_eq_right (by omega)]) t
+  | succ p _ ih => exact silent p (fun u _ => ih u) t
 
 end CellularAutomata.Chunks

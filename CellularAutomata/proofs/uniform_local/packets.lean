@@ -73,23 +73,24 @@ private theorem event (hw : valid w) (hne : w ≠ []) (t : ℕ) (p : ℤ) :
   rw [Initialization.comp_spec producer w hw hne, AsyncFullLine.packet]
   split <;> rfl
 
-private theorem run (hw : valid w) (hne : w ≠ []) (t : ℕ) (p : ℤ) :
-    let source := Initialization.C producer
+theorem run_until (source : CArtTransducer α (Option (Fin q → Option Γ)))
+    (R : ℤ → ℕ) (x : Config (Fin q → Option Γ)) (t : ℕ) (p : ℤ)
+    (emits : ∀ u ≤ t, ∀ z, (source.comp w u z).map (machine q C).embed =
+      AsyncFullLine.packet R ((machine q C).embed_config x) u z) :
     decode κ N number source A C ((sim κ N number source A C).nextt w t p) =
-      AsyncFullLine.run (machine q C).δ (Initialization.release producer w)
-        ((machine q C).embed_config (SpeedupKx.compress q (word_to_config (B w)))) t p := by
-  intro source
+      AsyncFullLine.run (machine q C).δ R ((machine q C).embed_config x) t p := by
   induction t generalizing p with
   | zero =>
-    change decode κ N number source A C
-      ((sim κ N number source A C).embed (word_to_config w p)) = _
-    rw [decode_embed, AsyncFullLine.run, ← event C w producer hw hne, Option.map_map]
+    change decode κ N number source A C ((sim κ N number source A C).embed
+      (word_to_config w p)) = _
+    rw [decode_embed, AsyncFullLine.run, ← emits _ le_rfl, Option.map_map]
     rfl
   | succ t ih =>
-    rw [nextt_succ, next_apply, decode_step, ih, ih, ih,
+    have prior := fun z => ih z (fun u hu => emits u (by omega))
+    rw [nextt_succ, next_apply, decode_step, prior, prior, prior,
       (control N number A C w source t (p-1)).1, (control N number A C w source t p).1,
       (control N number A C w source t (p+1)).1,
-      AsyncFullLine.run, ← event C w producer hw hne, comp_apply, nextt_succ source,
+      AsyncFullLine.run, ← emits _ le_rfl, comp_apply, nextt_succ source,
       next_apply source]
 
 theorem long (hw : valid w) (large : 4 ≤ w.length) (hn : N ≤ w.length) :
@@ -101,7 +102,8 @@ theorem long (hw : valid w) (large : 4 ≤ w.length) (hn : N ≤ w.length) :
   have hne := List.ne_nil_of_length_pos (by omega : 0 < w.length)
   have height := generation producer w hw large
   rw [packetCount_of_pos q w.length (by omega)] at height
-  have stored := (run N number A C w producer hw hne _ _).trans
+  have stored := (run_until (κ := κ) N number A C w (Initialization.C producer)
+    _ input _ 0 (fun u _ => event C w producer hw hne u)).trans
     (AsyncFullLine.run_at_generation (machine q C) _ _ _ (k+1) 0 height)
   calc
     (sim κ N number (Initialization.C producer) A C).trace w (w.length-1 + (κ+q)) =
