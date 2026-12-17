@@ -153,4 +153,13 @@ theorem Advice.IsThreeStage.precompose {σ : Type} [Alphabet σ] [Alphabet α] [
   rw [show before.advice.f = _ from compose_two_stage_spec T P.before]
   rfl
 
+theorem Advice.IsThreeStage.map {Δ : Type} [Alphabet α] [Alphabet Γ] [Alphabet Δ]
+    {A : Advice α Γ} (h : A.IsThreeStage) (f : Γ → Δ) : (A.map f).IsThreeStage := by
+  obtain ⟨P,rfl⟩ := h
+  refine ⟨⟨_,_,P.before,P.machine,P.contract,
+    ⟨P.after.β,P.after.C,P.after.M.map_output f⟩⟩,?_⟩
+  apply advice_eq_iff
+  funext w
+  simp [ThreeStageAdvice.advice,Advice.compose,TwoStageAdvice.advice]
+
 end CellularAutomata
