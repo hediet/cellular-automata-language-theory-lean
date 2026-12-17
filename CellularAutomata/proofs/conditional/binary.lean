@@ -61,12 +61,12 @@ theorem length (w : Word (α × α)) : (expand w).length = 2*w.length := by
     change (a.1 :: a.2 :: expand w).length = _
     simp [ih]; omega
 
-private theorem lookup {β : Type} (v : Word β) (i : ℕ) : word_to_config v i = v[i]? := by
+theorem lookup {β : Type} (v : Word β) (i : ℕ) : word_to_config v i = v[i]? := by
   by_cases h : i < v.length
   · rw [word_to_config_natcast_eq h, List.getElem?_eq_getElem h]
   · rw [word_to_config_apply, dif_neg (by omega), List.getElem?_eq_none (by omega)]
 
-private theorem pair (w : Word (α × α)) (p : ℤ) :
+theorem pair (w : Word (α × α)) (p : ℤ) :
     word_to_config (expand w) (2*p) = (word_to_config w p).map Prod.fst ∧
     word_to_config (expand w) (2*p+1) = (word_to_config w p).map Prod.snd := by
   by_cases positive : 0 ≤ p
@@ -224,7 +224,7 @@ private theorem large {P : Type → Prop} (h : P Bool)
     rw [Fintype.card_prod]
     nlinarith
 
-private theorem coding {P : Type → Prop} (h : P Bool)
+theorem coding {P : Type → Prop} (h : P Bool)
     (step : ∀ {β} [Alphabet β], P β → P (β × β)) (α : Type) [Alphabet α] :
     ∃ (β : Type) (encode : α → β) (decode : β → α), P β ∧ Function.LeftInverse decode encode := by
   obtain ⟨β, inst, size, rev⟩ := large h step (Fintype.card α)
