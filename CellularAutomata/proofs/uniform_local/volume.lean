@@ -263,11 +263,27 @@ theorem detects (pool : Finset (Term (Option α))) (w : Word α) (hne : w ≠ []
     eval _ _ _ sub, eval _ _ _ sub, if_pos good, if_neg bad]
   exact Bool.false_ne_true
 
-/-- Agreement against every finite Boolean target identifies a free term. -/
-theorem identify {s t : Term α}
-    (h : ∀ C : CellAutomaton α Bool, C.project (s.eval C) = C.project (t.eval C)) :
-    s = t := by
-  let pool := s.nodes ∪ t.nodes
+private theorem faithful (pool : Finset (Term α)) (s : Term α) :
+    ∀ u, s.eval (ca pool none) = some u → u.val = s := by
+  have stored (x : Term α) (u : ↥pool) (h : intern pool none x = some u) : u.val = x := by
+    unfold intern at h
+    split at h <;> simp at h
+    exact congrArg Subtype.val h.symm
+  induction s with
+  | leaf a => exact stored _
+  | node l m r hl hm hr =>
+    intro u h
+    rw [Term.eval] at h
+    cases left : l.eval (ca pool none) <;> rw [left] at h <;> try contradiction
+    cases mid : m.eval (ca pool none) <;> rw [mid] at h <;> try contradiction
+    cases right : r.eval (ca pool none) <;> rw [right] at h <;> try contradiction
+    rename_i a b c
+    rw [stored (.node a.val b.val c.val) u h,hl _ left,hm _ mid,hr _ right]
+
+/-- One finite target distinguishes `t` even from terms not known in advance. -/
+theorem singleton (t : Term α) :
+    ∃ D : CellAutomaton α Bool, ∀ s : Term α, D.project (s.eval D) = true ↔ s = t := by
+  let pool := t.nodes
   let C := ca pool none
   let test := fun q : Option ↥pool => decide (q.map Subtype.val = some t)
   let D : CellAutomaton α Bool := { C with project := test }
@@ -275,11 +291,23 @@ theorem identify {s t : Term α}
     induction u with
     | leaf => rfl
     | node _ _ _ hl hm hr => rw [Term.eval,hl,hm,hr];rfl
-  have eq := h D
-  rw [same,same] at eq
-  change test (s.eval (ca pool none)) = test (t.eval (ca pool none)) at eq
-  rw [eval _ _ _ Finset.subset_union_left,eval _ _ _ Finset.subset_union_right] at eq
-  simpa [test,clean] using eq
+  refine ⟨D,fun s => ?_⟩
+  rw [same]
+  change test (s.eval (ca pool none)) = true ↔ s = t
+  constructor
+  · cases h : s.eval (ca pool none) with
+    | none => simp [test]
+    | some u => simp [test,faithful _ _ _ h]
+  · rintro rfl
+    rw [eval _ _ _ (by exact Finset.Subset.refl _)]
+    simp [test,clean]
+
+/-- Agreement against every finite Boolean target identifies a free term. -/
+theorem identify {s t : Term α}
+    (h : ∀ C : CellAutomaton α Bool, C.project (s.eval C) = C.project (t.eval C)) :
+    s = t := by
+  obtain ⟨C,test⟩ := singleton t
+  exact (test s).mp ((h C).trans ((test t).mpr rfl))
 
 end Probe
 
