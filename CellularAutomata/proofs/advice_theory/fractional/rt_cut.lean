@@ -192,7 +192,37 @@ private theorem unpack_at (w : Word (Option (Block q Γ))) (i : ℕ) (hi : i < w
       ((Nat.div_le_self i q).trans_lt hi)]
   rfl
 
-private def ray (q κ : ℕ) [NeZero q] (hq : 2 ≤ q) (hκ : q ≤ κ)
+noncomputable def fromCut (b : Band) (C : CArtTransducer α (Option (Block q Γ))) :
+    Advice α (Option Γ) :=
+  (prefixTransform b.selector.lengths (row C) none).compose (unpack q Γ).advice
+
+theorem fromCut_pipeline (b : Band) (C : CArtTransducer α (Option (Block q Γ))) :
+    CutPipeline fields (fromCut b C) :=
+  .comp (.job b ⟨freeze C,fun _ => rfl⟩ none)
+    (.two ⟨_,ca_to_two_stage_advice_eq (unpack q Γ)⟩)
+
+omit [Alphabet α] in
+theorem fromCut_at (b : Band) (C : CArtTransducer α (Option (Block q Γ))) (w : Word α)
+    (i : ℕ) (hi : i < w.length) :
+    (fromCut b C w)[i]'(by simpa using hi) =
+      if i/q < b.selector.lengths w.length then
+        (C.comp w (b.selector.lengths w.length-1-i/q) (↑(i/q):ℤ)).bind
+          (· ⟨i%q,Nat.mod_lt _ (NeZero.pos _)⟩)
+      else none := by
+  let v := prefixTransform b.selector.lengths (row C) none w
+  change ((unpack q Γ).advice v)[i]'(by simpa only [v,advice_len] using hi) = _
+  rw [unpack_at v i (by simpa only [v,advice_len] using hi)]
+  split
+  next hp => rw [row_at C b none w _ hp]
+  next hp =>
+    have h := prefixTransform_getElem?_spec b.selector.lengths (row C) none w (i/q)
+      ((Nat.div_le_self _ _).trans_lt hi)
+    rw [ite_eq_right hp,List.getElem?_eq_getElem
+      (by rw [advice_len]; exact (Nat.div_le_self _ _).trans_lt hi)] at h
+    rw [Option.some.inj h]
+    rfl
+
+def ray (q κ : ℕ) [NeZero q] (hq : 2 ≤ q) (hκ : q ≤ κ)
     (α : Type) [Alphabet α] : RealizableHorizon α (fun _ => True) where
   time _ p := κ+(q-1)*p
   clock := (Normalize.raw q κ hq α).map_project Option.isSome
@@ -200,7 +230,7 @@ private def ray (q κ : ℕ) [NeZero q] (hq : 2 ≤ q) (hκ : q ≤ κ)
     rw [comp_of_map_project,Normalize.raw_spec κ hq hκ w hne]
     split <;> simp_all
 
-private theorem on_ray (hq : 2 ≤ q) (hκ : q ≤ κ) (C : CArtTransducer α (Block q Γ)) :
+theorem on_ray (hq : 2 ≤ q) (hκ : q ≤ κ) (C : CArtTransducer α (Fin q → Γ)) :
     Nonempty (readout q (ray q κ hq hκ α) C).IsTwoStageAdvice := by
   have global : (readout q (ray q κ hq hκ α) C).IsGlobalPacketReadout :=
     ⟨_,PacketReadoutMachine.contractOfHorizon q κ (ray q κ hq hκ α) C
@@ -223,11 +253,10 @@ theorem decode (b : Band) (hq : 2 ≤ q) (hκ : q ≤ κ)
   let held : CArtTransducer α (Option (Block q Γ)) :=
     { PacketJoin.C C C with project := fun s => s.latch1 }
   let live := readout q (ray q κ hq hκ α) (held.map_project (·.getD (fun _ => none)))
-  let saved := prefixTransform b.selector.lengths (row held) none
+  let saved := fromCut b held
   let choose := fun x : Option Γ × Option Γ => x.1.getD (x.2.getD default)
   have left : CutPipeline fields live := .two (on_ray hq hκ _).some
-  have right : CutPipeline fields saved := .job b ⟨freeze held,fun _ => rfl⟩ none
-  refine ⟨_,(left.zip (right.comp (.two ⟨_,ca_to_two_stage_advice_eq (unpack q Γ)⟩))).map choose,?_⟩
+  refine ⟨_,(left.zip (fromCut_pipeline b held)).map choose,?_⟩
   intro w y len emits
   apply List.ext_getElem (by simp [len])
   intro i _ hy
@@ -238,18 +267,16 @@ theorem decode (b : Band) (hq : 2 ≤ q) (hκ : q ≤ κ)
   have latched (t) : held.comp w t p = if τ ≤ t then some block else none :=
     PacketJoin.latch1_spec_at C C (word_to_config w) p τ block event t
   simp only [Advice.map_apply,Advice.zip_apply,List.getElem_map,List.getElem_zip,
-    Advice.compose,Function.comp_apply,live,readout_getElem _ _ _ _ _ hi,comp_of_map_project]
+    live,readout_getElem _ _ _ _ _ hi,comp_of_map_project]
   change choose (((held.comp w (κ+(q-1)*p) p).getD (fun _ => none))
-    ⟨i%q,Nat.mod_lt _ (NeZero.pos _)⟩,((unpack q Γ).advice (saved w))[i]'(by simp [hi])) = _
+    ⟨i%q,Nat.mod_lt _ (NeZero.pos _)⟩,(saved w)[i]'(by simp [hi])) = _
   rw [latched]
   split
   · simp [choose,entry]
   next late =>
     have early := budget.resolve_left late
     have hp : p < b.selector.lengths w.length := by dsimp [p]; omega
-    rw [unpack_at (saved w) i (by simpa only [advice_len] using hi),
-      row_at held b none w p hp,latched,
-      ite_eq_left (by dsimp [p];omega)]
+    rw [fromCut_at b held w i hi,ite_eq_left hp,latched,ite_eq_left (by omega)]
     simp [choose,entry]
 
 def outer (D : ℕ) : Band := ⟨2*D,2*D+1,2*D+2,by omega,by omega⟩
