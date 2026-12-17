@@ -17,10 +17,14 @@ namespace CellularAutomata.Fuel
 
 open Fractional MarkedPrefix
 
-/-- The bit at offset `i` after the first one eventually stabilizes to
-`b`, uniformly over the contents of the remaining suffix. -/
+/-- Stabilization at an absolute position, uniformly over every suffix
+after the header. -/
+def SettlesAt (A : Advice Bool Bool) (r p : ℕ) (b : Bool) : Prop :=
+  ∃ N, ∀ w : Word Bool, w.idxOf true = r → N ≤ w.length → (A w)[p]? = some b
+
+/-- Column `i` of the tape starts `i` cells after the header. -/
 def Settles (A : Advice Bool Bool) (r i : ℕ) (b : Bool) : Prop :=
-  ∃ N, ∀ w : Word Bool, w.idxOf true = r → N ≤ w.length → (A w)[r+1+i]? = some b
+  SettlesAt A r (r+1+i) b
 
 structure OneShot (f : ℕ →. ℕ) (A : Advice Bool Bool) : Prop where
   sound : ∀ w i, (A w)[i]? = some true →
@@ -114,8 +118,8 @@ theorem realize (hf : Partrec f) : ∃ F : Advice Bool Bool, Nonempty F.IsRtAdvi
       Function.iterate_fixed (P.fixed s d)]
     exact ⟨by omega,d,congrFun o ()⟩
 
-theorem Settles.restrict {r i : ℕ} {b : Bool} (h : Settles A r i b) (band : Band) :
-    Settles (prefixTransform band.selector.lengths A false) r i b := by
+theorem SettlesAt.restrict {r i : ℕ} {b : Bool} (h : SettlesAt A r i b) (band : Band) :
+    SettlesAt (prefixTransform band.selector.lengths A false) r i b := by
   let l := band.selector.lengths
   obtain ⟨N,hN⟩ := h
   obtain ⟨cutoff,hc⟩ := band.grid.eventually_aligned (N+r+1+i)
@@ -130,6 +134,10 @@ theorem Settles.restrict {r i : ℕ} {b : Bool} (h : Settles A r i b) (band : Ba
     exact (pref.idxOf_eq_of_mem ((pref.mem_iff_idxOf_lt_length true).mpr
       (by rw [selectedPrefix_length]; omega))).trans hr
   · rw [selectedPrefix_length]; omega
+
+theorem Settles.restrict {r i : ℕ} {b : Bool} (h : Settles A r i b) (band : Band) :
+    Settles (prefixTransform band.selector.lengths A false) r i b :=
+  SettlesAt.restrict h band
 
 theorem OneShot.restrict (h : OneShot f A) (band : Band) :
     OneShot f (prefixTransform band.selector.lengths A false) := by

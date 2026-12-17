@@ -61,7 +61,7 @@ theorem settled_window {r n : ℕ} {v : Fin n → Bool}
     (h : ∀ j, Settles A r j.val (v j)) :
     ∃ N, ∀ w : Word Bool, w.idxOf true = r → N ≤ w.length →
       ((A w).drop (r+1)).take n = List.ofFn v := by
-  unfold Settles at h
+  unfold Settles SettlesAt at h
   choose N hN using h
   refine ⟨Finset.univ.sup N,?_⟩
   intro w hr hl

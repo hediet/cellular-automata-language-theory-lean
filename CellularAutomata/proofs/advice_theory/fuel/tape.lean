@@ -98,20 +98,58 @@ private theorem visits {c : Code}
   rw [hy,correct]
   cases b <;> rfl
 
+/-- Pack the program and row into the *position* instead of the header.
+The resulting single sequence of guesses is primitive recursive. -/
+theorem universal_columns :
+    ∃ f : ℕ × ℕ → Bool, Primrec f ∧ ∀ g, LimitComputable g →
+      ∃ e, ∀ x i, ∃ N, ∀ t ≥ N, f (Nat.pair (Nat.pair e x) i,t) = g x i := by
+  let f := fun z : ℕ × ℕ => (command z.1.unpair.1 (Nat.pair z.1.unpair.2 z.2)).2
+  have addr : Primrec fun z : ℕ × ℕ => z.1.unpair := Primrec.unpair.comp .fst
+  refine ⟨f,Primrec.snd.comp (primitive.comp (Primrec.fst.comp addr)
+    (Primrec₂.natPair.comp (Primrec.snd.comp addr) .snd)),?_⟩
+  rintro g ⟨h,hc,hs⟩
+  obtain ⟨c,spec⟩ := program hc
+  refine ⟨encode c,fun x i => ?_⟩
+  obtain ⟨k,_,later⟩ := visits spec x i _ (hs x i)
+  refine ⟨k,fun t ht => ?_⟩
+  simp only [f,Nat.unpair_pair]
+  exact later _ (ht.trans (Nat.right_le_pair _ _)) (by simp [command])
+
+private def dispatch (a r k : ℕ) :=
+  if r = 0 then command a k else (r+1+(command r k).1,(command r k).2)
+
+private theorem dispatch_primrec (a : ℕ) : Primrec₂ (dispatch a) :=
+  Primrec.ite (Primrec.eq.comp .fst (.const 0)) (primitive.comp (.const a) .snd)
+    ((Primrec.nat_add.comp (Primrec.succ.comp .fst) (Primrec.fst.comp primitive)).pair
+      (Primrec.snd.comp primitive))
+
+/-- The unused zero header runs a prescribed computation starting at
+position zero. Positive program headers still have the full tape interface. -/
+theorem realize_with {f : ℕ × ℕ → Bool} (hf : Computable f) :
+    ∃ F : Advice Bool Bool, Nonempty F.IsRtAdvice ∧ IsUniversalTape F ∧
+      ∀ i b, (∃ N, ∀ t ≥ N, f (i,t) = b) → SettlesAt F 0 i b := by
+  obtain ⟨base,hs⟩ := program (h := fun z => f z.2) (hf.comp .snd)
+  let a := Nat.pair (encode base) 0
+  obtain ⟨F,rt,run⟩ := Writes.realize _ (dispatch_primrec a)
+  refine ⟨F,rt,?_,fun i b h => run 0 i b ?_⟩
+  · intro h hc
+    obtain ⟨c,spec⟩ := program hc
+    have pos : 0 < encode (c.comp Code.id) := by
+      apply Nat.pos_of_ne_zero
+      intro eq
+      have : c.comp Code.id = Code.zero := encode_injective eq
+      contradiction
+    have same (x i t) : (c.comp Code.id).eval (Nat.pair x (Nat.pair i t)) =
+        Part.some (h (x,i,t)).toNat := by simp [Code.eval,spec]
+    refine ⟨_,pos,fun x i b s => run _ _ _ ?_⟩
+    have ne := (pos.trans_le (Nat.left_le_pair _ x)).ne'
+    simpa [dispatch,ne] using visits same x i b s
+  · simpa [dispatch,a] using visits (h := fun z => f z.2) hs 0 i b h
+
 /-- One spatial RT machine, chosen before the band or any program. -/
 theorem realize : ∃ F : Advice Bool Bool, Nonempty F.IsRtAdvice ∧ IsUniversalTape F := by
-  obtain ⟨F,rt,run⟩ := Writes.realize command primitive
-  refine ⟨F,rt,?_⟩
-  intro h hc
-  obtain ⟨c,spec⟩ := program hc
-  have pos : 0 < encode (c.comp Code.id) := by
-    apply Nat.pos_of_ne_zero
-    intro eq
-    have : c.comp Code.id = Code.zero := encode_injective eq
-    contradiction
-  have same (x i t) : (c.comp Code.id).eval (Nat.pair x (Nat.pair i t)) =
-      Part.some (h (x,i,t)).toNat := by simp [Code.eval,spec]
-  exact ⟨_,pos,fun x i b s => run _ _ _ (visits same x i b s)⟩
+  obtain ⟨F,rt,univ,_⟩ := realize_with (Computable.const false)
+  exact ⟨F,rt,univ⟩
 
 end Tape
 
