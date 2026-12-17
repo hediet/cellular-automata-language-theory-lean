@@ -39,6 +39,7 @@ import CellularAutomata.proofs.advice_theory.three_stage
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
 import CellularAutomata.proofs.advice_theory.fields.delimiter
+import CellularAutomata.proofs.advice_theory.fuel.diagonal
 import CellularAutomata.proofs.advice_theory.intervals.colors
 import CellularAutomata.proofs.causal_simulation
 import CellularAutomata.proofs.uniform_local
@@ -792,9 +793,9 @@ noncomputable def result_finite_future_index_has_finite_free_disclosure :
   a prefix is the table saying, for each index, which advice symbol it selects and which
   index it induces on the shorter prefix.
 
-  The table records counterfactual data about other continuations. Under weak
-  closure and finite variation it remains open whether *some* free disclosure
-  can be chosen observable in real time. -/
+  The table records counterfactual data about other continuations. Even
+  strong closure cannot in general make any such disclosure observable:
+  see `result_universal_marker`. -/
 theorem result_finite_future_variation_iff_finite_free_disclosure :
     ∀ adv : Advice α Γ,
       adv.finite_future_variation ↔ Nonempty adv.finite_free_disclosure :=
@@ -1132,11 +1133,35 @@ def result_letterwise_is_exactly_causally_simulable {β Γ : Type} (g : α → �
     (Advice.letterwise g).ExactCausalSimulation (relabelCA g C) C :=
   letterwise_exactCausalSimulation g C
 
-/-! ### The remaining question under finite variation
+/-! ### Effective disclosure and computation with suffix fuel
 
 `finite_future_variation` and `finite_free_disclosure` are equivalent, and adding
-`weak_rt_closed` to `finite_rt_disclosure` characterises two-stage advice. The results
-below pin down what is left: a single real-time *observability* obligation. -/
+`weak_rt_closed` to `finite_rt_disclosure` characterises two-stage advice. The
+observability requirement cannot be dropped. -/
+
+/-- On `0^r 1 ...`, mark offset `y` after the first one only for a valid
+answer, and always mark it with enough fuel. Even arbitrary weak closure
+cannot outperform one fractional cut in this protocol. -/
+theorem result_one_shot_power (f : ℕ →. ℕ) (band : Fractional.Band) :
+    (Partrec f ↔ ∃ A ∈ Fractional.prefixLTAdvices band Bool Bool, Fuel.OneShot f A) ∧
+    (Partrec f ↔ ∃ A : Advice Bool Bool, Fuel.OneShot f A ∧ Nonempty A.weak_rt_closed) :=
+  ⟨Fuel.partrec_iff_prefixLT f band,Fuel.partrec_iff_weak f⟩
+
+/-- One fixed program evaluates `r = pair(code,input)` with whatever fuel
+the word affords. Arbitrarily many field starts can restart it in parallel. -/
+theorem result_universal_marker (band : Fractional.Band) :
+    ∃ A : Advice Bool Bool, Fuel.OneShot Fuel.universal A ∧
+      A ∈ Fractional.prefixLTAdvices band Bool Bool ∧ (Fields.each A).IsThreeStage ∧
+      A.IsUniformlyLocallySimulatable ∧
+      (∀ p, (Set.univ.image (fun s => rel_repr A p s)).encard ≤ 2) ∧
+      Nonempty A.finite_free_disclosure ∧ ¬Nonempty A.finite_rt_disclosure :=
+  Fuel.universal_advice band
+
+/-- The obstruction is computability, not just the real-time bound. -/
+theorem result_universal_marker_no_computable_probe {A : Advice Bool Bool}
+    (h : Fuel.OneShot Fuel.universal A) (d : A.finite_free_disclosure) [Primcodable d.Δ] :
+    ¬Computable d.probe.value :=
+  h.no_computable_disclosure d
 
 /-- **Isolation.** Finite RT disclosure is exactly finite free disclosure plus the
 requirement that *one* probe be observable by an advised real-time CA.
@@ -1152,8 +1177,8 @@ theorem result_finite_rt_disclosure_iff_observable_free_disclosure (adv : Advice
 
   Since causal advices have finite RT disclosure unconditionally
   (`result_causal_has_finite_rt_disclosure`), the smallest case of "does finite future
-  variation imply finite RT disclosure?" is already a theorem, and the first open case
-  is the bound `2`. -/
+  variation imply finite RT disclosure?" holds. `result_universal_marker`
+  shows it fails already at bound `2`. -/
 theorem result_causal_iff_variation_le_one (adv : Advice α Γ) :
     adv.causal ↔
       ∀ p : Word α, (Set.univ.image (fun s : Word α => rel_repr adv p s)).encard ≤ 1 :=

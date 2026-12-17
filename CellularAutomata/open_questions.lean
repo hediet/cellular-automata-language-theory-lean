@@ -10,6 +10,7 @@ import CellularAutomata.defs
 import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
 import CellularAutomata.proofs.advice_theory.fractional.strict
+import CellularAutomata.proofs.advice_theory.fuel.diagonal
 import CellularAutomata.proofs.uniform_local.pipelines
 
 namespace CellularAutomata
@@ -84,17 +85,25 @@ theorem rt_closed_and_lt_advice_implies_two_stage_refuted :
   exact Advice.log_marker_not_two_stage.false presentation
 
 /-!
-## Remaining questions
+## Refutation at finite future variation
 
-Finite variation is equivalent to finite *free* disclosure. The logarithmic
-counterexample does not have finite variation, so it does not address the
-observability question below. A real-time probe need not be the canonical
-counterfactual table used to prove the free-disclosure equivalence.
+The universal marker is uniformly simulatable and has at most two
+reachable outputs on each prefix. No finite disclosure has a computable
+probe, not just the canonical counterfactual table.
 -/
 
 def open_question_1b_upgrade_free_probe_to_rt (A : Advice α Γ) :
     Conjecture (Nonempty A.weak_rt_closed → A.finite_future_variation →
       Nonempty A.finite_rt_disclosure) := conjectured
+
+theorem open_question_1b_refuted :
+    ¬∀ A : Advice Bool Bool, (open_question_1b_upgrade_free_probe_to_rt A).statement := by
+  intro claim
+  obtain ⟨A,h,_,_,uniform,_,_,no⟩ :=
+    Fuel.universal_advice ⟨1,2,4,by decide,by decide⟩
+  exact no (claim A ⟨uniform.toNatural.weak_rt_closed⟩ h.finite)
+
+/-! ## Remaining questions -/
 
 /-- Naturality with a prescribed state-space recipe, not just preservation
 of homomorphisms. The latter holds even for choice-based witnesses. -/

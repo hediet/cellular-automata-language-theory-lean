@@ -124,7 +124,7 @@ def Advice.IsFiniteFreeDisclosure.toRt_of_refines {adv : Advice α Γ}
       _ = h.M.scanr (h.probe.disclosure w) := by rw [hmap]
       _ = adv w := h.spec w
 
-/-- **Isolated form of the open question.** For an advice with finite future variation, finite
+/-- **A sufficient condition.** For an advice with finite future variation, finite
 RT disclosure follows as soon as some observable probe refines the canonical
 index-translation table of `finite_free_disclosure_of_finite_future_variation`. -/
 noncomputable def Advice.finite_rt_disclosure_of_refines_canonical_table {adv : Advice α Γ}
@@ -177,13 +177,14 @@ end AnnotatedDFA
 
 Weak RT closure plays no role in `finite_rt_disclosure`: the recognizers of an RT probe are
 allowed to read the advice, so no elimination hypothesis is needed. That makes the natural
-strengthening of the open question
+strengthening of the disclosure question
 
 > does `finite_future_variation` alone imply `finite_rt_disclosure`?
 
 and the smallest instance of it is already a theorem: future variation bounded by `1` is
 literally causality, and causal advices have finite RT disclosure unconditionally
-(`Advice.finite_rt_disclosure_of_causal`). The first open case is the bound `2`. -/
+(`Advice.finite_rt_disclosure_of_causal`). At bound `2`, `Fuel.universal_advice`
+refutes the implication even with strong closure. -/
 
 omit [Alphabet Δ] in
 /-- An advice has at most one reachable advice prefix per prefix exactly when it is causal. -/
@@ -271,7 +272,7 @@ theorem Advice.observable_iff_fibers_ca_rt {adv : Advice α Γ} (hclosed : adv.w
   ⟨fun ⟨hobs⟩ d => probe.fibers_ca_rt_of_isObservable hobs hclosed d,
     fun h => ⟨probe.isObservable_of_fibers_ca_rt h⟩⟩
 
-/-- **The open question, with the advice eliminated.** For a weakly RT-closed advice, a
+/-- **The disclosure criterion with the advice eliminated.** For a weakly RT-closed advice, a
 two-stage presentation exists exactly when some finite free disclosure has all of its probe
 fibers in `ℒ (CA_rt α)`.
 
@@ -367,7 +368,7 @@ entry `i` only inspects `w.take (i+1)`. For causal advices the theory is already
 weakly RT-closed diary immediately makes the whole advice two-stage, with **no hypothesis on
 `adv` itself**.
 
-This gives a second, closure-flavoured reformulation of the open question, complementing the
+This gives a second, closure-flavoured reformulation of the disclosure criterion, complementing the
 observability one: `adv` is two-stage iff it has *some* finite free disclosure whose diary is
 weakly RT-closed. -/
 

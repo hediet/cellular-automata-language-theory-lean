@@ -25,9 +25,9 @@ This file proves the two notions are **equivalent**:
 
 Consequences:
 
-* Under weak RT closure **and finite variation**, the remaining question is
-  whether *some* free disclosure is observable in real time. Weak closure
-  alone need not imply finite variation (the logarithmic marker). The table built below records
+* Even under strong RT closure **and finite variation**, it can happen that
+  no free disclosure is observable in real time (`Fuel.universal_advice`).
+  Weak closure alone need not imply finite variation (the logarithmic marker). The table built below records
   counterfactual data (which advice symbol the prefix would carry under other
   continuations), which an advised real-time recognizer has no access to.
 * `finite_future_variation` is *strictly* weaker than `finite_future_index` (see
