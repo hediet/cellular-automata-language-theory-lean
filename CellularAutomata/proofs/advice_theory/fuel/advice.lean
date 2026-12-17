@@ -17,11 +17,15 @@ namespace CellularAutomata.Fuel
 
 open Fractional MarkedPrefix
 
+/-- The bit at offset `i` after the first one eventually stabilizes to
+`b`, uniformly over the contents of the remaining suffix. -/
+def Settles (A : Advice Bool Bool) (r i : ℕ) (b : Bool) : Prop :=
+  ∃ N, ∀ w : Word Bool, w.idxOf true = r → N ≤ w.length → (A w)[r+1+i]? = some b
+
 structure OneShot (f : ℕ →. ℕ) (A : Advice Bool Bool) : Prop where
   sound : ∀ w i, (A w)[i]? = some true →
     ∃ y ∈ f (w.idxOf true), i = w.idxOf true + 1 + y
-  complete : ∀ r y, y ∈ f r → ∃ N, ∀ w : Word Bool, w.idxOf true = r →
-    N ≤ w.length → (A w)[r+1+y]? = some true
+  complete : ∀ r y, y ∈ f r → Settles A r y true
 
 variable {f : ℕ →. ℕ} {A : Advice Bool Bool}
 
@@ -110,6 +114,23 @@ theorem realize (hf : Partrec f) : ∃ F : Advice Bool Bool, Nonempty F.IsRtAdvi
       Function.iterate_fixed (P.fixed s d)]
     exact ⟨by omega,d,congrFun o ()⟩
 
+theorem Settles.restrict {r i : ℕ} {b : Bool} (h : Settles A r i b) (band : Band) :
+    Settles (prefixTransform band.selector.lengths A false) r i b := by
+  let l := band.selector.lengths
+  obtain ⟨N,hN⟩ := h
+  obtain ⟨cutoff,hc⟩ := band.grid.eventually_aligned (N+r+1+i)
+  refine ⟨cutoff,?_⟩
+  intro w hr hn
+  obtain ⟨pos,dvd⟩ := hc w.length hn
+  have room : N+r+1+i < l w.length := (Nat.lt_two_pow_self (n := N+r+1+i)).trans_le
+    (Nat.le_of_dvd pos dvd)
+  rw [prefixTransform_getElem?_of_lt_selected l A false w _ (by omega)]
+  apply hN
+  · have pref := w.take_prefix (l w.length)
+    exact (pref.idxOf_eq_of_mem ((pref.mem_iff_idxOf_lt_length true).mpr
+      (by rw [selectedPrefix_length]; omega))).trans hr
+  · rw [selectedPrefix_length]; omega
+
 theorem OneShot.restrict (h : OneShot f A) (band : Band) :
     OneShot f (prefixTransform band.selector.lengths A false) := by
   let l := band.selector.lengths
@@ -129,20 +150,7 @@ theorem OneShot.restrict (h : OneShot f A) (band : Band) :
       rw [← (w.take_prefix _).idxOf_eq_of_mem mem]
       exact ⟨y,hy,eq⟩
     next => contradiction
-  · intro r y hy
-    obtain ⟨N,hN⟩ := h.complete r y hy
-    obtain ⟨cutoff,hc⟩ := band.grid.eventually_aligned (N+r+1+y)
-    refine ⟨cutoff,?_⟩
-    intro w hr hn
-    obtain ⟨pos,dvd⟩ := hc w.length hn
-    have room : N+r+1+y < l w.length := (Nat.lt_two_pow_self (n := N+r+1+y)).trans_le
-      (Nat.le_of_dvd pos dvd)
-    rw [prefixTransform_getElem?_of_lt_selected l A false w _ (by omega)]
-    apply hN
-    · have pref := w.take_prefix (l w.length)
-      exact (pref.idxOf_eq_of_mem ((pref.mem_iff_idxOf_lt_length true).mpr
-        (by rw [selectedPrefix_length]; omega))).trans hr
-    · rw [selectedPrefix_length]; omega
+  · exact fun r y hy => (h.complete r y hy).restrict band
 
 /-- A single program works for every band. It also works simultaneously
 on any number of independently started fields. -/

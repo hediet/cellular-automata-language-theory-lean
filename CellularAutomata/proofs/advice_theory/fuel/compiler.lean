@@ -30,26 +30,29 @@ private theorem advance_computes (c : Nat.Partrec.Code) : Computes (advance c) :
   · exact Primrec.encode_iff.2 (primrec_evaln.comp
       (((Primrec.succ.comp (arg 1)).pair (.const c)).pair (arg 0)))
 
-private def unary (P : Net (Fin 3) (Fin 3)) : Net Unit Unit where
+def Net.unary {n : ℕ} {J : Type} (P : Net (Fin (n+1)) J) (out : J) : Net Unit Unit where
   R := P.R
   Q := P.Q
-  load i := (P.load i).bind ![some (),none,none]
+  load i := (P.load i).bind fun j => if j = 0 then some () else none
   start := P.start
   done := P.done
   step := P.step
-  out _ := P.out 2
+  out _ := P.out out
+
+theorem Net.unary_initial {n : ℕ} {J : Type} (P : Net (Fin (n+1)) J) (out : J)
+    (r : ℕ) (x : Row (Fin (n+1))) (hx : ∀ i, x i = if i = 0 then r else 0) :
+    (P.unary out).initial (fun _ => r) = P.initial x := by
+  refine Prod.ext rfl ?_
+  funext i
+  simp only [initial,unary]
+  cases P.load i with
+  | none => rfl
+  | some j => by_cases h : j = 0 <;> simp [h,hx]
 
 private theorem unary_runs (P : Net (Fin 3) (Fin 3)) (r z : ℕ) :
-    (unary P).Runs (fun _ => r) (fun _ => z) ↔ ∃ y, P.Runs ![r,0,0] y ∧ y 2 = z := by
-  have init : (unary P).initial (fun _ => r) = P.initial ![r,0,0] := by
-    refine Prod.ext rfl ?_
-    funext i
-    simp only [Net.initial,unary]
-    cases P.load i with
-    | none => rfl
-    | some j => fin_cases j <;> rfl
+    (P.unary 2).Runs (fun _ => r) (fun _ => z) ↔ ∃ y, P.Runs ![r,0,0] y ∧ y 2 = z := by
   unfold Net.Runs
-  rw [init]
+  rw [P.unary_initial 2 r ![r,0,0] (by intro i; fin_cases i <;> rfl)]
   constructor
   · rintro ⟨t,h,d,e⟩
     exact ⟨_,⟨t,h,d,rfl⟩,congrFun e ()⟩
@@ -63,7 +66,7 @@ theorem compile {f : ℕ →. ℕ} (hf : Partrec f) :
       P.Runs (fun _ => r) (fun _ => z) ↔ ∃ y ∈ f r, z = y+1 := by
   obtain ⟨c,rfl⟩ := exists_code.mp (Partrec.nat_iff.mp hf)
   obtain ⟨B,hB⟩ := advance_computes c
-  refine ⟨unary (B.loop (fun z => z 2)),?_⟩
+  refine ⟨(B.loop (fun z => z 2)).unary 2,?_⟩
   intro r z
   have orbit (k : ℕ) :
       (advance c)^[k] ![r,0,0] = ![r,k,encode (evaln k c r)] := by

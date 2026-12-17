@@ -288,4 +288,69 @@ theorem readout {w : Word Bool} (hw : w ≠ []) (t p : ℕ) :
     Nat.lt_of_not_ge h,true_and]
   rfl
 
+/-! ## Random writes
+
+The output register now holds an address, not a final answer. At that
+cell only, copy the bit of a second register. Unlike a one-shot latch,
+this track can be overwritten arbitrarily often. -/
+
+variable (data : P.R)
+
+private def write (e : Option (Pulse P)) (old : Bool) : Bool :=
+  match e with
+  | none => old
+  | some (_,x) => if x (P.out ()) then x data else old
+
+def recorder : CellAutomaton (Option Bool) Bool where
+  Q := (machine P).Q × Bool
+  embed a := ((machine P).embed a,false)
+  δ l c r := ((machine P).δ l.1 c.1 r.1,write P data (Cell.now c.1) c.2)
+  project := Prod.snd
+
+private theorem recorder_source (w : Word Bool) (t : ℕ) (z : ℤ) :
+    ((recorder P data).nextt w t z).1 = cell P w t z := by
+  induction t generalizing z with
+  | zero => rfl
+  | succ t ih =>
+    unfold cell
+    rw [nextt_succ,next_apply,nextt_succ,next_apply]
+    change (machine P).δ ((recorder P data).nextt w t (z-1)).1
+      ((recorder P data).nextt w t z).1 ((recorder P data).nextt w t (z+1)).1 = _
+    rw [ih,ih,ih]
+    rfl
+
+private theorem record (w : Word Bool) (t p : ℕ) :
+    (recorder P data).comp w (t+1) p =
+      write P data (pulse P w t p) ((recorder P data).comp w t p) := by
+  rw [comp_apply,nextt_succ,next_apply]
+  change write P data (Cell.now ((recorder P data).nextt w t p).1) _ = _
+  rw [recorder_source]
+  rfl
+
+/-- One correct write followed by no conflicting writes suffices, even
+if the other cells continue changing forever. -/
+theorem recorder_stable {w : Word Bool} (hw : w ≠ []) (p k : ℕ) (b : Bool)
+    (hit : (P.next^[k] (P.initial (fun _ => w.idxOf true))).2 (P.out ()) = p)
+    (safe : ∀ j ≥ k, let s := P.next^[j] (P.initial (fun _ => w.idxOf true))
+      s.2 (P.out ()) = p → decide (s.2 data = p) = b)
+    (t : ℕ) (ht : p+2+2*k ≤ t) : (recorder P data).comp w t p = b := by
+  change (run P w k).2 (P.out ()) = p at hit
+  change ∀ j ≥ k, (run P w j).2 (P.out ()) = p → decide ((run P w j).2 data = p) = b at safe
+  induction t, ht using Nat.le_induction with
+  | base =>
+    rw [show p+2+2*k = p+1+2*k+1 by omega,record,round P hw]
+    simp only [write,encode,hit,decide_true,ite_true,safe k le_rfl hit]
+  | succ t ht ih =>
+    rw [record,ih]
+    let j := (t-(p+1))/2
+    have hj : k ≤ j := by unfold j; omega
+    have e : t = p+1+2*j ∨ t = p+2+2*j := by unfold j; omega
+    rcases e with e|e
+    · rw [e,round P hw]
+      simp only [write,encode,decide_eq_true_eq]
+      split
+      next h => exact safe j hj h
+      next => rfl
+    · rw [e,idle P hw]; rfl
+
 end CellularAutomata.Fuel.Skew
