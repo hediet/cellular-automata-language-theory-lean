@@ -32,6 +32,13 @@ def play : ℕ → I → Word β
     let a := step i (feed n)
     play n a.1 ++ a.2
 
+/-- Each prefix of the log, entered in its actual backward state, has
+supplied all but `K` of the corresponding output letters. -/
+def Prompt (K : ℕ) : ℕ → I → Prop
+  | 0,_ => True
+  | n+1,i => n+1 ≤ (play step feed (n+1) i).length + K ∧
+    Prompt K n (step i (feed n)).1
+
 variable [Alphabet I] (f : β → Γ) (z : Word Γ)
 
 private def scan (start : I) : FiniteStateTransducer X (I × X × Bool) where
@@ -58,6 +65,43 @@ private theorem scanned (start : I) (n : ℕ) (q : (scan step start).Q) :
     simp [emit,List.append_assoc]
 
 omit [Alphabet Γ] in
+private theorem early (s : I) (K n : ℕ) (q : (scan step s).Q)
+    (h : Prompt step feed K n q.1) (j : ℕ) (le : j ≤ n) :
+    j ≤ start (emit step f z) ((scan step s).scanr_q q ((List.range n).map feed)) j + K := by
+  induction n generalizing q with
+  | zero => omega
+  | succ n ih =>
+    rw [Prompt] at h
+    rcases eq_or_lt_of_le le with rfl|lt
+    · rw [start,List.take_of_length_le (by simp),scanned,List.length_append,List.length_map]
+      omega
+    rw [start,List.range_succ,List.map_append,List.map_singleton,scanr_q_append,
+      List.take_append_of_le_length (by simpa using Nat.le_of_lt_succ lt)]
+    exact ih _ h.2 (by omega)
+
+omit [Alphabet Γ] in
+theorem presentation {B : Advice α X} (two : Nonempty B.IsTwoStageAdvice)
+    (tape : Word α → ℕ → X) (eq : ∀ w, B w = (List.range w.length).map (tape w))
+    (s : I) :
+    ∃ (U : TwoStageAdvice α (I × X × Bool)) (out : I × X × Bool → Word Γ), ∀ w,
+      (U.advice w).flatMap out = (play step (tape w) w.length s).map f ++
+        (if w.length ≠ 0 then z else []) ∧
+      ∀ K, Prompt step (tape w) K w.length s → ∀ j ≤ w.length,
+        j ≤ start out (U.advice w) j + K := by
+  obtain ⟨T,rfl⟩ := two
+  let M := scan step s
+  let U : TwoStageAdvice α (I × X × Bool) :=
+    ⟨_,T.C,FiniteStateTransducer.comp M T.M⟩
+  refine ⟨U,emit step f z,fun w => ?_⟩
+  have tape_eq : U.advice w = M.scanr ((List.range w.length).map (tape w)) := by
+    rw [← eq]
+    exact congrFun (FiniteStateTransducer.compose_spec2 M T.M) (T.C.trace_rt w)
+  rw [tape_eq]
+  constructor
+  · simpa only [scanr,M,scan,true_and] using scanned step (tape w) f z s w.length M.q0
+  · exact fun K h => early step (tape w) f z s K w.length M.q0 h
+
+omit [Alphabet Γ] in
 /-- Read a finite log from right to left. The rightmost entry can
 also supply a fixed guessed suffix, even when its own chunk is empty. -/
 theorem guess {B : Advice α X} (two : Nonempty B.IsTwoStageAdvice)
@@ -65,16 +109,8 @@ theorem guess {B : Advice α X} (two : Nonempty B.IsTwoStageAdvice)
     (start : I) :
     Guess (fun w => (play step (tape w) w.length start).map f ++
       if w.length ≠ 0 then z else []) := by
-  obtain ⟨T,rfl⟩ := two
-  let M := scan step start
-  let U : TwoStageAdvice α (I × X × Bool) :=
-    ⟨_,T.C,FiniteStateTransducer.comp M T.M⟩
-  refine ⟨_,_,U,emit step f z,fun w => ?_⟩
-  change ((FiniteStateTransducer.comp M T.M).scanr (T.C.trace_rt w)).flatMap _ = _
-  rw [FiniteStateTransducer.compose_spec2]
-  change (M.scanr (T.advice w)).flatMap _ = _
-  rw [eq]
-  simpa only [scanr,M,scan,true_and] using scanned step (tape w) f z start w.length M.q0
+  obtain ⟨U,out,h⟩ := presentation step f z two tape eq start
+  exact ⟨_,_,U,out,fun w => (h w).1⟩
 
 end Log
 
