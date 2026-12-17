@@ -29,7 +29,7 @@ variable (T : Table (Option α) (Option Γ))
 
 abbrev Event := Option α ⊕ (Fin 3 → T.Cell (Option Γ))
 
-private def summary : T.Symbolic Empty → T.Cell (Option Γ) :=
+def summary : T.Symbolic Empty → T.Cell (Option Γ) :=
   T.map fun t => t.close.last
 
 private def reduce : T.Event → T.Cell (Option Γ)
@@ -46,10 +46,10 @@ private theorem next_summary (row : Fin 3 → T.Symbolic Empty) :
 variable [Alphabet α] [Alphabet Γ]
 
 set_option synthInstance.maxSize 256 in
-private instance : Alphabet T.Event where
+instance : Alphabet T.Event where
   inh := ⟨.inl none⟩
 
-private def logCA : CArtTransducer α T.Event where
+def logCA : CArtTransducer α T.Event where
   Q := T.Event
   embed := Sum.inl
   δ l m r := .inr (T.reduce ∘ near l m r)
@@ -68,10 +68,10 @@ private theorem summary_at (w : Word α) (t : ℕ) (p : ℤ) :
     simp only [Function.comp_apply,near]
     split_ifs <;> apply ih
 
-private theorem log_succ (w : Word α) (t : ℕ) :
-    T.logCA.trace w (t+1) =
-      .inr (T.summary ∘ near (T.run w t (0-1)) (T.run w t 0) (T.run w t (0+1))) := by
-  rw [CellAutomaton.trace_eq_comp,CellAutomaton.comp_apply,CellAutomaton.nextt_succ,
+theorem log_succ (w : Word α) (t : ℕ) (p : ℤ) :
+    T.logCA.comp w (t+1) p =
+      .inr (T.summary ∘ near (T.run w t (p-1)) (T.run w t p) (T.run w t (p+1))) := by
+  rw [CellAutomaton.comp_apply,CellAutomaton.nextt_succ,
     CellAutomaton.next_apply]
   change Sum.inr (T.reduce ∘ near _ _ _) = Sum.inr (T.summary ∘ near _ _ _)
   congr 1
@@ -82,26 +82,29 @@ private theorem log_succ (w : Word α) (t : ℕ) :
 /-- `none` is halted; `some none` asks for the final readout. -/
 abbrev Request := Option (Option T.Slot)
 
-private def plan (s : T.Symbolic R) : T.Request → Term (Option Γ ⊕ R)
+def plan (s : T.Symbolic R) : T.Request → Term (Option Γ ⊕ R)
   | none => .leaf (.inl none)
   | some none => T.finish s
   | some (some i) => s.2 i
 
 private def value (s : T.Symbolic Empty) (i : T.Request) := (T.plan s i).close.spine
 
-private def instr (i : T.Request) : T.Event → T.Request × Word Γ
+def instruction (i : T.Request) : T.Event → Option (Fin 3 × T.Slot) × Word Γ
   | .inl a => (none,T.value (T.beginCell a) i)
   | .inr row =>
     let t := T.plan (T.step fun j => (row j).1) i
-    let c := t.command fun j => (row j.1).2 j.2
-    (c.1.map (fun j => some j.2),c.2)
+    t.command fun j => (row j.1).2 j.2
 
-private def live (P : T.Slot → Prop) : T.Request → Prop
+private def instr (i : T.Request) (a : T.Event) : T.Request × Word Γ :=
+  let c := T.instruction i a
+  (c.1.map (fun j => some j.2),c.2)
+
+def live (P : T.Slot → Prop) : T.Request → Prop
   | some (some i) => P i
   | _ => True
 
 omit [Alphabet α] [Alphabet Γ] in
-private theorem planned {P} (h : T.Tracks P) (d : Fin 3 → T.Control) (i : T.Request)
+theorem planned {P} (h : T.Tracks P) (d : Fin 3 → T.Control) (i : T.Request)
     (hi : T.live P i) :
     (T.plan (T.step d) i).follows (fun j => j.1 = 1 ∧ P j.2) := by
   rcases i with _|(_|i)
@@ -110,27 +113,32 @@ private theorem planned {P} (h : T.Tracks P) (d : Fin 3 → T.Control) (i : T.Re
   · exact h.step _ _ hi
 
 omit [Alphabet α] [Alphabet Γ] in
-private theorem backward {P} (h : T.Tracks P) (row : Fin 3 → T.Symbolic Empty)
-    (i : T.Request) (hi : T.live P i) :
-    let c := T.instr i (.inr (T.summary ∘ row))
-    T.live P c.1 ∧ T.value (T.advance row) i = T.value (row 1) c.1 ++ c.2 := by
+theorem plan_advance (row : Fin 3 → T.Symbolic Empty) (i : T.Request) :
+    let c := T.instruction i (.inr (T.summary ∘ row))
+    (T.plan (T.advance row) i).close.spine =
+      (c.1.elim [] fun j => ((row j.1).2 j.2).close.spine) ++ c.2 := by
   let d := fun j => (row j).1
   let t := T.plan (T.step d) i
   let f := fun j : Fin 3 × T.Slot => (row j.1).2 j.2
-  let v := fun j => (f j).close.last
   have sub : T.plan (T.advance row) i = t.fill f := by
     rcases i with _|(_|i)
     · rfl
     · exact (fill_twice (T.read (T.step d).1) (T.step d).2 f).symm
     · rfl
-  change T.live P ((t.command v).1.map fun j => some j.2) ∧
-    (T.plan (T.advance row) i).close.spine =
-      T.value (row 1) ((t.command v).1.map fun j => some j.2) ++ (t.command v).2
-  rw [sub,Term.spine_fill]
-  cases eq : (t.command v).1 with
+  rw [sub]
+  exact Term.spine_fill f t
+
+omit [Alphabet α] [Alphabet Γ] in
+private theorem backward {P} (h : T.Tracks P) (row : Fin 3 → T.Symbolic Empty)
+    (i : T.Request) (hi : T.live P i) :
+    let c := T.instr i (.inr (T.summary ∘ row))
+    T.live P c.1 ∧ T.value (T.advance row) i = T.value (row 1) c.1 ++ c.2 := by
+  simp only [instr,value,plan_advance]
+  cases eq : (T.instruction i (.inr (T.summary ∘ row))).1 with
   | none => exact ⟨trivial,rfl⟩
   | some j =>
-    have ok := Term.parent (T.planned h d i hi) v eq
+    have ok := Term.parent (T.planned h (fun j => (row j).1) i hi)
+      (fun j => (T.summary (row j.1)).2 j.2) eq
     rcases j with ⟨dir,j⟩
     change dir = 1 ∧ P j at ok
     obtain ⟨rfl,hj⟩ := ok
@@ -154,7 +162,8 @@ private theorem scanned {P} (h : T.Tracks P) (w : Word α)
     let row := near (T.run w t (0-1)) (T.run w t 0) (T.run w t (0+1))
     let a : T.Event := .inr (T.summary ∘ row)
     have step := T.backward h row s.1 hs
-    rw [List.range_succ,List.map_append,List.map_singleton,log_succ,
+    rw [List.range_succ,List.map_append,List.map_singleton,CellAutomaton.trace_eq_comp T.logCA _ (t+1),
+      log_succ,
       FiniteStateTransducer.scanr_q_append,List.flatMap_append,ih _ step.1]
     change T.value (row 1) (T.instr s.1 a).1 ++ ((T.instr s.1 a).2 ++ []) = _
     rw [List.append_nil]
