@@ -19,9 +19,10 @@ def LimitComputable (g : ℕ → ℕ → Bool) : Prop :=
   ∃ h : ℕ × ℕ × ℕ → Bool, Computable h ∧ ∀ x i, ∃ N, ∀ t ≥ N, h (x,i,t) = g x i
 
 /-- The guarantee is per convergent column. No global convergence, modulus
-of convergence or successful evaluation by a particular deadline is assumed. -/
+of convergence or successful evaluation by a particular deadline is assumed.
+Positive program numbers leave inputs starting with one free for batching. -/
 def IsUniversalTape (A : Advice Bool Bool) : Prop :=
-  ∀ h : ℕ × ℕ × ℕ → Bool, Computable h → ∃ e, ∀ x i b,
+  ∀ h : ℕ × ℕ × ℕ → Bool, Computable h → ∃ e > 0, ∀ x i b,
     (∃ N, ∀ t ≥ N, h (x,i,t) = b) → Settles A (Nat.pair e x) i b
 
 namespace Tape
@@ -53,7 +54,7 @@ private theorem primitive : Primrec₂ command := by
 
 variable {h : ℕ × ℕ × ℕ → Bool}
 
-private theorem program (hc : Computable h) :
+theorem program (hc : Computable h) :
     ∃ c : Code, ∀ x i t, c.eval (Nat.pair x (Nat.pair i t)) = Part.some (h (x,i,t)).toNat := by
   have pack : Primrec fun n : ℕ => (n.unpair.1,n.unpair.2.unpair) :=
     (Primrec.fst.comp .unpair).pair (Primrec.unpair.comp (Primrec.snd.comp .unpair))
@@ -103,15 +104,22 @@ theorem realize : ∃ F : Advice Bool Bool, Nonempty F.IsRtAdvice ∧ IsUniversa
   refine ⟨F,rt,?_⟩
   intro h hc
   obtain ⟨c,spec⟩ := program hc
-  exact ⟨encode c,fun x i b s => run _ _ _ (visits spec x i b s)⟩
+  have pos : 0 < encode (c.comp Code.id) := by
+    apply Nat.pos_of_ne_zero
+    intro eq
+    have : c.comp Code.id = Code.zero := encode_injective eq
+    contradiction
+  have same (x i t) : (c.comp Code.id).eval (Nat.pair x (Nat.pair i t)) =
+      Part.some (h (x,i,t)).toNat := by simp [Code.eval,spec]
+  exact ⟨_,pos,fun x i b s => run _ _ _ (visits same x i b s)⟩
 
 end Tape
 
 theorem IsUniversalTape.restrict {F : Advice Bool Bool} (univ : IsUniversalTape F) (band : Band) :
     IsUniversalTape (prefixTransform band.selector.lengths F false) := by
   intro h hc
-  obtain ⟨e,he⟩ := univ h hc
-  exact ⟨e,fun x i b s => (he x i b s).restrict band⟩
+  obtain ⟨e,pos,he⟩ := univ h hc
+  exact ⟨e,pos,fun x i b s => (he x i b s).restrict band⟩
 
 theorem universal_tape (band : Band) :
     ∃ A : Advice Bool Bool, IsUniversalTape A ∧ A ∈ prefixLTAdvices band Bool Bool ∧

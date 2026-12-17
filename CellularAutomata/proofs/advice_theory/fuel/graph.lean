@@ -45,6 +45,26 @@ private theorem candidates_primrec : Primrec (candidates (α := α) letters) := 
   exact Primrec.list_cons.comp
     ((Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp .fst))).pair (Primrec.snd.comp .fst)) .snd
 
+def binaryWords (n : ℕ) : List (Word Bool) :=
+  (candidates [false,true] (List.replicate n false)).map (List.map Prod.snd)
+
+theorem binaryWords_primrec : Primrec binaryWords :=
+  Primrec.list_map ((candidates_primrec _).comp zeros_primrec)
+    (Primrec.list_map Primrec.snd (Primrec.snd.comp .snd).to₂).to₂
+
+@[simp] theorem mem_binaryWords (w : Word Bool) (n : ℕ) :
+    w ∈ binaryWords n ↔ w.length = n := by
+  have all : ∀ b, b ∈ [false,true] := by decide
+  rw [binaryWords,List.mem_map]
+  constructor
+  · rintro ⟨u,hu,rfl⟩
+    have len := congrArg List.length ((candidate_iff _ all _ _).mp hu)
+    simpa using len
+  · intro len
+    refine ⟨List.replicate n false ⨂ w,(candidate_iff _ all _ _).mpr ?_,?_⟩
+    · exact List.map_fst_zip (by simp [len])
+    · exact List.map_snd_zip (by simp [len])
+
 end Fuel
 
 open Fuel

@@ -22,7 +22,7 @@ def Presents (A : Advice Bool Bool) (e : ℕ) (g : ℕ → ℕ → Bool) : Prop 
 theorem IsUniversalTape.presents (univ : IsUniversalTape A) (hg : LimitComputable g) :
     ∃ e, Presents A e g := by
   obtain ⟨h,hc,hs⟩ := hg
-  obtain ⟨e,he⟩ := univ h hc
+  obtain ⟨e,_,he⟩ := univ h hc
   exact ⟨e,fun x i => he x i _ (hs x i)⟩
 
 private def approx (C : CA_rt Bool) (e : ℕ) (z : ℕ × ℕ × ℕ) :=
@@ -83,7 +83,7 @@ theorem IsUniversalTape.padded {α : Type} [Primcodable α] (univ : IsUniversalT
   have read : Primrec input := Primrec.option_getD.comp (Primrec.decode.comp .fst) (.const [])
   have hc : Computable fun z : ℕ × ℕ × ℕ => (G (input z)).getD z.2.1 false :=
     (Primrec.list_getD false).to_comp.comp (hg.comp read.to_comp) (Computable.fst.comp .snd)
-  obtain ⟨e,he⟩ := univ _ hc
+  obtain ⟨e,_,he⟩ := univ _ hc
   refine ⟨e,fun u => ?_⟩
   have bit (j : Fin (G u).length) : Settles A (Nat.pair e (encode u)) j.val ((G u).get j) := by
     apply he
