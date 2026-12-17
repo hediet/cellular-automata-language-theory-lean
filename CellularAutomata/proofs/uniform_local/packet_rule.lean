@@ -72,10 +72,10 @@ theorem clock_final (w : Word α) :
 
 abbrev Slot (q : ℕ) := Bool × Fin q × Fin (q+1)
 
-private def load (tag : Option (Fin 3)) (slots : Slot q → X) : Frame q X :=
+def load (tag : Option (Fin 3)) (slots : Slot q → X) : Frame q X :=
   tag.map fun k => (k, (fun i j => slots (true,i,j)), fun i j => slots (false,i,j))
 
-private def store (dummy : X) (frame : Frame q X) (slot : Slot q) : X :=
+def store (dummy : X) (frame : Frame q X) (slot : Slot q) : X :=
   match frame with
   | none => dummy
   | some (_,a,b) => (if slot.1 then a else b) slot.2.1 slot.2.2
@@ -92,7 +92,7 @@ private theorem map_load (f : X → Y) (tag : Option (Fin 3)) (slots : Slot q �
 
 variable (number : Slot q ≃ Fin n)
 
-private noncomputable def write [Alphabet X]
+noncomputable def write [Alphabet X]
     (frames : X → Frame q (Term (Option Γ ⊕ ι))) (i : Fin n) :
     StateExpr (Option Γ) β ι X :=
   Term.table fun env => store (.leaf (.inl none)) (frames env) (number.symm i)
@@ -108,10 +108,10 @@ private theorem eval_write [Alphabet X] (frames : X → Frame q (Term (Option Γ
 
 variable (source : CellAutomaton (Option α) (Option (Fin q → Option Γ)))
 
-private def start (a : Option α) : Frame q (Term (Option Γ ⊕ Empty)) :=
+def start (a : Option α) : Frame q (Term (Option Γ ⊕ Empty)) :=
   (source.project (source.embed a)).map fun input => (0, initial input, initial input)
 
-private def advance {aux : Type}
+def advance {aux : Type}
     (env : Fin 3 → source.Q × aux × Option (Fin 3)) :
     Frame q (Term (Option Γ ⊕ (Fin 3 × Fin n))) :=
   let producer := source.δ (env 0).1 (env 1).1 (env 2).1
@@ -123,19 +123,26 @@ variable (A : Advice α Γ)
 
 /-- A short input selects its entire finite endpoint term. Otherwise select
 the lane-zero state at the requested time within the current packet. -/
-private def result (reading : Word α × Fin q) : Term (Option Γ ⊕ Fin n) :=
+def result (reading : Word α × Fin q) : Term (Option Γ ⊕ Fin n) :=
   if reading.1.length < N then (root (A reading.1)).literal
   else .leaf (.inr (number (true, 0, reading.2.castSucc)))
 
+noncomputable abbrev Control := source.Q × (clock α q κ N).Q × Option (Fin 3)
+
+noncomputable def boot (a : Option α) : Control κ N source :=
+  (source.embed a, (clock α q κ N).embed a, (start source a).map Prod.fst)
+
+noncomputable def update (env : Fin 3 → Control κ N source) : Control κ N source :=
+  (source.δ (env 0).1 (env 1).1 (env 2).1,
+    (clock α q κ N).δ (env 0).2.1 (env 1).2.1 (env 2).2.1,
+    (advance number source env).map Prod.fst)
+
 noncomputable def rule (β : Type) : LocalRule (Option α) (Option Γ) β where
-  Control := source.Q × (clock α q κ N).Q × Option (Fin 3)
+  Control := Control κ N source
   registers := n
-  initialControl a := (source.embed a, (clock α q κ N).embed a, (start source a).map Prod.fst)
+  initialControl := boot κ N source
   initialState := write number (start source)
-  nextControl := .read fun env =>
-    (source.δ (env 0).1 (env 1).1 (env 2).1,
-      (clock α q κ N).δ (env 0).2.1 (env 1).2.1 (env 2).2.1,
-      (advance number source env).map Prod.fst)
+  nextControl := .read (update κ N number source)
   nextState := write number (advance number source)
   project := .project (Term.table fun env =>
     result N number A ((clock α q κ N).project env.2.1))

@@ -120,7 +120,7 @@ def initial (input : Fin q → α) : Block q (Term (α ⊕ ι)) :=
 theorem map_initial (values : ι → C.Q) (input : Fin q → α) :
     mapBlock (Term.plug C values) (initial input) = (machine q C).embed input := rfl
 
-private def history (patch : Config (Fin (q+1) → Term X)) :
+def history (patch : Config (Fin (q+1) → Term X)) :
     ℕ → Config (Fin (q+1) → Term X)
   | 0 => patch
   | t+1 => fun p =>
