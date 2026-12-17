@@ -17,7 +17,7 @@ def Term.height : Term α → ℕ
   | .leaf _ => 0
   | .node _ _ right => right.height + 1
 
-private def Term.last : Term α → α
+def Term.last : Term α → α
   | .leaf a => a
   | .node _ _ right => right.last
 
@@ -31,7 +31,7 @@ theorem tip_height (t : ℕ) (w : Word α) : (tip t w).height = t := by
   | zero => rfl
   | succ t ih => exact congrArg Nat.succ ih
 
-private theorem tip_last (t : ℕ) (w : Word α) : (tip t w).last = w.getLast? := by
+theorem tip_last (t : ℕ) (w : Word α) : (tip t w).last = w.getLast? := by
   induction t with
   | zero => rfl
   | succ _ ih => exact ih

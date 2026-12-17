@@ -263,6 +263,24 @@ theorem detects (pool : Finset (Term (Option α))) (w : Word α) (hne : w ≠ []
     eval _ _ _ sub, eval _ _ _ sub, if_pos good, if_neg bad]
   exact Bool.false_ne_true
 
+/-- Agreement against every finite Boolean target identifies a free term. -/
+theorem identify {s t : Term α}
+    (h : ∀ C : CellAutomaton α Bool, C.project (s.eval C) = C.project (t.eval C)) :
+    s = t := by
+  let pool := s.nodes ∪ t.nodes
+  let C := ca pool none
+  let test := fun q : Option ↥pool => decide (q.map Subtype.val = some t)
+  let D : CellAutomaton α Bool := { C with project := test }
+  have same (u : Term α) : u.eval D = u.eval C := by
+    induction u with
+    | leaf => rfl
+    | node _ _ _ hl hm hr => rw [Term.eval,hl,hm,hr];rfl
+  have eq := h D
+  rw [same,same] at eq
+  change test (s.eval (ca pool none)) = test (t.eval (ca pool none)) at eq
+  rw [eval _ _ _ Finset.subset_union_left,eval _ _ _ Finset.subset_union_right] at eq
+  simpa [test,clean] using eq
+
 end Probe
 
 variable [DecidableEq β]
