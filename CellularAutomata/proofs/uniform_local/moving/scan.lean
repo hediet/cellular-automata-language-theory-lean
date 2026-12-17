@@ -11,8 +11,6 @@ ticket are guesses; nothing in this scan tests that a route is genuine.
 
 namespace CellularAutomata.UniformLocal.Motion
 
-open FiniteStateTransducer
-
 variable {α X Γ I : Type} (C : CArtTransducer α (Bool × X)) (w : Word α)
   (g : Guide I X Γ) (k : ℕ)
 
@@ -39,11 +37,7 @@ private def advance (s : Cursor k I) (e : Frame k X) : Cursor k I × Word Γ :=
 
 variable [Alphabet X]
 
-private def play : ℕ → Cursor k I → Word Γ
-  | 0,_ => []
-  | n+1,s =>
-    let a := advance g k s ((logCA C k).trace w n)
-    play n a.1 ++ a.2
+private abbrev play := Chunks.Log.play (advance g k) ((logCA C k).trace w)
 
 private theorem halted (n : ℕ) : play C w g k n none = [] := by
   induction n with
@@ -61,14 +55,16 @@ private theorem waiting (n d : ℕ) (z : Ticket k I) (small : d ≤ k+1) :
     have step (e : Frame k X) :
         advance g k (delay k (d+1) z) e = (delay k d z,[]) := by
       simp [advance,delay,min_eq_left small]
-    rw [Nat.add_succ,play,step]
+    unfold play
+    rw [Nat.add_succ,Chunks.Log.play,step]
     exact (List.append_nil _).trans (ih (by omega))
 
 private theorem ready (n : ℕ) (z : Ticket k I) :
     play C w g k (n+1) (delay k 0 z) =
       let a := chase g k ((logCA C k).trace w n) (k+2) z
       play C w g k n a.1 ++ a.2 := by
-  rw [play]
+  unfold play
+  rw [Chunks.Log.play]
   rfl
 
 private theorem read {t p i} (s : Bool) (facing : faces s p) (h : Visible C w g k t p i)
@@ -122,25 +118,6 @@ variable [Alphabet I]
 
 set_option synthInstance.maxSize 256
 
-private def scan (z : Cursor k I) :
-    FiniteStateTransducer (Frame k X) (Cursor k I × Frame k X) where
-  Q := Cursor k I × (Cursor k I × Frame k X)
-  q0 := (z,default)
-  δ q e := ((advance g k q.1 e).1,q.1,e)
-  f := Prod.snd
-
-private def emit (a : Cursor k I × Frame k X) := (advance g k a.1 a.2).2
-
-private theorem scan_play (z : Cursor k I) (n : ℕ) (q : (scan g k z).Q) :
-    ((scan g k z).scanr_q q ((List.range n).map ((logCA C k).trace w))).flatMap (emit g k) =
-      play C w g k n q.1 := by
-  induction n generalizing q with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.range_succ,List.map_append,List.map_singleton,scanr_q_append,
-      List.flatMap_append,ih,play]
-    exact congrArg (_ ++ ·) (List.append_nil _)
-
 variable [Alphabet α] [Alphabet Γ]
 
 theorem restartable {A : Advice α Γ} (graph : A.graph_language ∈ ℒ (CA_rt (α × Γ)))
@@ -149,8 +126,10 @@ theorem restartable {A : Advice α Γ} (graph : A.graph_language ∈ ℒ (CA_rt 
     Fractional.WithRestarts A := by
   apply Chunks.of_guesses graph (fun z w => play C w g k w.length z)
   · intro z
-    let T : TwoStageAdvice α (Cursor k I × Frame k X) := ⟨_,logCA C k,scan g k z⟩
-    exact ⟨_,_,T,emit g k,fun w => scan_play C w g k z w.length (scan g k z).q0⟩
+    have two : Nonempty (logCA C k).advice.IsTwoStageAdvice :=
+      ⟨⟨_,ca_to_two_stage_advice_eq _⟩⟩
+    simpa only [List.map_id,ite_self,List.append_nil] using
+      Chunks.Log.guess (advance g k) id [] two (fun w => (logCA C k).trace w) (fun _ => rfl) z
   · intro w ne
     obtain ⟨t,p,i,inside,late,h,eq⟩ := cover w ne
     have face : faces (decide (0 ≤ p)) p := by

@@ -20,6 +20,64 @@ def Guess (g : Word α → Word Γ) : Prop :=
   ∃ (X : Type) (_ : Alphabet X) (T : TwoStageAdvice α X) (f : X → Word Γ),
     ∀ w, (T.advice w).flatMap f = g w
 
+namespace Log
+
+open FiniteStateTransducer
+
+variable {I β : Type} (step : I → X → I × Word β) (feed : ℕ → X)
+
+def play : ℕ → I → Word β
+  | 0,_ => []
+  | n+1,i =>
+    let a := step i (feed n)
+    play n a.1 ++ a.2
+
+variable [Alphabet I] (f : β → Γ) (z : Word Γ)
+
+private def scan (start : I) : FiniteStateTransducer X (I × X × Bool) where
+  Q := I × Bool × (I × X × Bool)
+  q0 := (start,true,default)
+  δ q x := ((step q.1 x).1,false,q.1,x,q.2.1)
+  f q := q.2.2
+
+private def emit (a : I × X × Bool) :=
+  (step a.1 a.2.1).2.map f ++ if a.2.2 then z else []
+
+omit [Alphabet Γ] in
+private theorem scanned (start : I) (n : ℕ) (q : (scan step start).Q) :
+    ((scan step start).scanr_q q ((List.range n).map feed)).flatMap (emit step f z) =
+      (play step feed n q.1).map f ++ if q.2.1 ∧ n ≠ 0 then z else [] := by
+  induction n generalizing q with
+  | zero => simp [scanr_q,play]
+  | succ n ih =>
+    rw [List.range_succ,List.map_append,List.map_singleton,scanr_q_append,
+      List.flatMap_append,ih,play,List.map_append]
+    change (play step feed n (step q.1 (feed n)).1).map f ++
+        (if false = true ∧ n ≠ 0 then z else []) ++
+        [((q.1,feed n,q.2.1) : I × X × Bool)].flatMap (emit step f z) = _
+    simp [emit,List.append_assoc]
+
+omit [Alphabet Γ] in
+/-- Read a finite log from right to left. The rightmost entry can
+also supply a fixed guessed suffix, even when its own chunk is empty. -/
+theorem guess {B : Advice α X} (two : Nonempty B.IsTwoStageAdvice)
+    (tape : Word α → ℕ → X) (eq : ∀ w, B w = (List.range w.length).map (tape w))
+    (start : I) :
+    Guess (fun w => (play step (tape w) w.length start).map f ++
+      if w.length ≠ 0 then z else []) := by
+  obtain ⟨T,rfl⟩ := two
+  let M := scan step start
+  let U : TwoStageAdvice α (I × X × Bool) :=
+    ⟨_,T.C,FiniteStateTransducer.comp M T.M⟩
+  refine ⟨_,_,U,emit step f z,fun w => ?_⟩
+  change ((FiniteStateTransducer.comp M T.M).scanr (T.C.trace_rt w)).flatMap _ = _
+  rw [FiniteStateTransducer.compose_spec2]
+  change (M.scanr (T.advice w)).flatMap _ = _
+  rw [eq]
+  simpa only [scanr,M,scan,true_and] using scanned step (tape w) f z start w.length M.q0
+
+end Log
+
 private def emit (f : X → Word Γ) (a : X × Bool) : Word Γ :=
   if a.2 then f a.1 else [default]
 
