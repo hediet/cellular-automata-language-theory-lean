@@ -1,4 +1,4 @@
-import CellularAutomata.proofs.uniform_local.geometry
+import CellularAutomata.proofs.uniform_local.fan
 
 /-!
 # The exact lifted volume test for unary advice
@@ -87,58 +87,7 @@ private theorem labelled_mem [Alphabet σ] (π : σ → Unit) (w : Word σ)
 
 section Necessity
 
-private def labels (m : ℕ) : Finset (Word Bool) :=
-  (Finset.univ : Finset (Fin m → Bool)).image List.ofFn
-
-private theorem mem_labels {u : Word Bool} {m : ℕ} : u ∈ labels m ↔ u.length = m := by
-  constructor
-  · intro hu
-    obtain ⟨f, _, rfl⟩ := Finset.mem_image.mp hu
-    exact List.length_ofFn
-  · rintro rfl
-    exact Finset.mem_image.mpr ⟨u.get, Finset.mem_univ _, List.ofFn_get _⟩
-
-private theorem labels_size (m : ℕ) : (labels m).card = 2^m := by
-  rw [labels, Finset.card_image_of_injective _ List.ofFn_injective, Finset.card_univ,
-    Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
-
-private def extend (n : ℕ) (u : Word Bool) := u ++ List.replicate (n-u.length) false
-
-private theorem extend_length {u : Word Bool} {m n : ℕ} (hu : u ∈ labels m) (le : m ≤ n) :
-    (extend n u).length = n := by
-  rw [extend, List.length_append, List.length_replicate, mem_labels.mp hu]
-  omega
-
-private def forest (m n : ℕ) := (labels m).biUnion fun u => chain (extend n u)
-
-/-- Share the complete binary tree down to `m`, then continue each leaf
-with a single chain of zeros. -/
-private theorem forest_size {m n : ℕ} (le : m ≤ n) :
-    (trie (forest m n)).card ≤ 2^m + 2^m*(n+1-m) := by
-  let early := (Finset.range m).biUnion labels
-  let late := labels m ×ˢ Finset.Icc m n
-  have cover : trie (forest m n) ⊆ early ∪
-      late.image (fun pair => (extend n pair.1).take pair.2) := by
-    intro v hv
-    obtain ⟨w, hw, vw⟩ := mem_trie.mp hv
-    obtain ⟨u, hu, wu⟩ := Finset.mem_biUnion.mp hw
-    have sub := vw.trans (mem_chain.mp wu)
-    have size := sub.length_le
-    rw [extend_length hu le] at size
-    rw [Finset.mem_union]
-    rcases lt_or_ge v.length m with short | long
-    · exact Or.inl (Finset.mem_biUnion.mpr
-        ⟨v.length, Finset.mem_range.mpr short, mem_labels.mpr rfl⟩)
-    · exact Or.inr (Finset.mem_image.mpr ⟨(u, v.length),
-        Finset.mem_product.mpr ⟨hu, Finset.mem_Icc.mpr ⟨long, size⟩⟩,
-        (List.prefix_iff_eq_take.mp sub).symm⟩)
-  have small : early.card ≤ 2^m := by
-    apply Finset.card_biUnion_le.trans
-    simp only [labels_size, Nat.geomSum_eq (by decide : 2 ≤ 2) m, Nat.reduceSub, Nat.div_one]
-    exact Nat.sub_le _ _
-  apply (Finset.card_le_card cover).trans
-  exact (Finset.card_union_le _ _).trans (Nat.add_le_add small
-    (Finset.card_image_le.trans (by simp [late, labels_size, Nat.card_Icc])))
+open LabelTree
 
 private theorem forest_lower (A : Advice Unit β) {m n : ℕ} (le : m ≤ n) :
     2^m * (interval A m n).card ≤
