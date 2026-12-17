@@ -9,7 +9,7 @@ variable {α Γ : Type} [Alphabet α] [Alphabet Γ]
 
 /-- Even a band with lower ratio zero has unbounded canonical prefix lengths:
 eventually each is a *positive* multiple of any prescribed power of two. -/
-private theorem exists_long_prefix (band : Band) (k : ℕ) :
+theorem exists_long_prefix (band : Band) (k : ℕ) :
     ∃ n, k ≤ band.selector.lengths n := by
   obtain ⟨n, aligned⟩ := band.grid.eventually_aligned k
   obtain ⟨positive, divides⟩ := aligned n le_rfl
@@ -18,9 +18,10 @@ private theorem exists_long_prefix (band : Band) (k : ℕ) :
 omit [Alphabet Γ] in
 /-- Keep `p` fixed and place `v.reverse` at the right edge of the selected
 prefix. Prefix reversal exposes `v` over `p`, regardless of either padding. -/
-private theorem expose_word (l : BoundedSelector) (code : α → Γ) (blank : Γ)
+theorem expose_word (l : BoundedSelector) (code : α → Γ) (blank : Γ)
     (p v : Word α) (hlen : v.length = p.length) {n : ℕ} (hroom : 2 * p.length ≤ l n) :
-    ∃ tail, rel_repr (prefixTransform l ((Advice.rev α).map code) blank) p tail = v.map code := by
+    ∃ tail, (p ++ tail).length = n ∧
+      rel_repr (prefixTransform l ((Advice.rev α).map code) blank) p tail = v.map code := by
   let gap := List.replicate (l n - 2 * p.length) (default : α)
   let selected := (p ++ gap) ++ v.reverse
   let suffix := List.replicate (n - l n) (default : α)
@@ -31,7 +32,7 @@ private theorem expose_word (l : BoundedSelector) (code : α → Γ) (blank : Γ
     simp only [suffix, List.length_append, List.length_replicate, size]
     have := l.bound n
     omega
-  refine ⟨gap ++ v.reverse ++ suffix, ?_⟩
+  refine ⟨gap ++ v.reverse ++ suffix, by simpa only [selected,List.append_assoc] using total, ?_⟩
   unfold rel_repr
   rw [show p ++ (gap ++ v.reverse ++ suffix) = selected ++ suffix by
     simp only [selected, List.append_assoc], prefixTransform_apply, total, List.take_left' size]
@@ -58,7 +59,7 @@ private theorem coded_reversal_not_twoStage (band : Band) (code : α → Γ) (bl
     intro value hv
     obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp (show value ∈ outputs from hv)
     have size := suffixFamily_length a b (Nat.le_of_lt_succ (Finset.mem_range.mp hk))
-    obtain ⟨tail, ht⟩ := expose_word band.selector.lengths code blank p (suffixFamily a b N k)
+    obtain ⟨tail, _, ht⟩ := expose_word band.selector.lengths code blank p (suffixFamily a b N k)
       (by simpa [p] using size) (n := n) (by simpa [p] using hroom)
     exact ⟨tail, Set.mem_univ _, by simpa [family, suffixFamily] using ht⟩
   have injective := (suffixFamily_injective (code a) (code b) hne N).mono

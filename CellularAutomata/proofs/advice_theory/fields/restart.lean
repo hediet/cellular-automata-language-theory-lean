@@ -51,6 +51,30 @@ def each (A : Advice α Γ) : Advice (α × Bool) Γ where
   f w := (split w).flatMap A.f
   len w := by rw [flat_len,encode_split,normalize_len]
 
+theorem each_two (A : Advice α Γ) (a b : α) (r : ℕ) (v : Word α) :
+    each A (List.replicate r (a,false) ++ (b,true)::v.map (fun x => (x,false))) =
+      A (List.replicate r a) ++ A (b::v) := by
+  have tail (x : α) (u : Word α) :
+      splitFrom x (u.map (fun y => (y,false))) = (x::u,[]) := by
+    induction u generalizing x with
+    | nil => rfl
+    | cons y ys ih => simp [splitFrom,ih]
+  have head (n : ℕ) :
+      splitFrom a (List.replicate n (a,false) ++ (b,true)::v.map (fun x => (x,false))) =
+        (List.replicate (n+1) a,[b::v]) := by
+    induction n with
+    | zero => simp [splitFrom,tail]
+    | succ n ih =>
+      rw [List.replicate_succ, List.cons_append,splitFrom,ih]
+      simp [List.replicate_succ]
+  cases r with
+  | zero =>
+    have nil : A [] = [] := List.eq_nil_of_length_eq_zero (A.len [])
+    simp [each,split,tail,nil]
+  | succ r =>
+    rw [List.replicate_succ]
+    simp [each,split,head]
+
 variable [Alphabet α] [Alphabet β] [Alphabet Γ]
 
 private def normalizeCA (α : Type) [Alphabet α] : CArtTransducer (α × Bool) (α × Bool) where
