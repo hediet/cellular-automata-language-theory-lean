@@ -170,4 +170,73 @@ def each_twoStage (T : TwoStageAdvice α Γ) : (each T.advice).IsTwoStageAdvice 
     trace_fields,(reset_spec _ _).2,List.flatMap_map]
   rfl
 
+/-- Keep the common boundaries even when an intermediate job discards its input. -/
+def starts (α : Type) : Advice (α × Bool) Bool :=
+  ⟨fun w => (normalize w).map Prod.snd, by simp⟩
+
+def starts_cart (α : Type) [Alphabet α] : (starts α).is_cart_advice := by
+  refine ⟨(normalizeCA α).map_project Prod.snd,advice_eq_iff (funext fun w => ?_)⟩
+  change ((normalizeCA α).map_project Prod.snd).trace_rt w = (normalize w).map Prod.snd
+  rw [← normalize_spec]
+  simp [trace_rt]
+
+omit [Alphabet α] [Alphabet β] [Alphabet Γ] in
+theorem each_comp (A : Advice α β) (B : Advice β Γ) :
+    each (A.compose B) = ((each A).zip (starts α)).compose (each B) := by
+  apply advice_eq_iff
+  funext w
+  have tags (us : List (Word α)) :
+      (us.flatMap A.f).zip ((encode us).map Prod.snd) = encode (us.map A.f) := by
+    induction us with
+    | nil => rfl
+    | cons u us ih =>
+      rw [List.flatMap_cons,encode_cons,List.map_append,List.zip_append (by simp),
+        ih,List.map_cons,encode_cons]
+      congr 1
+      apply List.ext_getElem (by simp)
+      intro i _ _
+      simp [mark]
+  change (split w).flatMap (B.f ∘ A.f) =
+    each B (((split w).flatMap A.f).zip ((normalize w).map Prod.snd))
+  rw [← encode_split,tags,each_encode,List.flatMap_map]
+  rfl
+
+omit [Alphabet α] [Alphabet β] [Alphabet Γ] in
+theorem each_zip (A : Advice α β) (B : Advice α Γ) :
+    each (A.zip B) = (each A).zip (each B) := by
+  apply advice_eq_iff
+  funext w
+  change (split w).flatMap (A.zip B).f = ((split w).flatMap A.f).zip ((split w).flatMap B.f)
+  induction split w with
+  | nil => rfl
+  | cons u us ih => rw [List.flatMap_cons,List.flatMap_cons,List.flatMap_cons,
+      List.zip_append (by simp),ih]; rfl
+
+def merge (x : (α × Bool) × Bool) := (x.1.1,x.1.2 || x.2)
+
+omit [Alphabet Γ] in
+/-- An inner start or an outer start suffices. The implicit first start
+must not depend on either of the two bits in the input. -/
+theorem each_each (A : Advice α Γ) : each (each A) = (each A).lift merge := by
+  apply advice_eq_iff
+  funext w
+  have norm (v : Word (α × Bool)) : each A (normalize v) = each A v := by
+    rw [← encode_split,each_encode]; rfl
+  have tags (us : List (Word (α × Bool))) :
+      (encode us).map merge = encode (us.flatMap split) := by
+    induction us with
+    | nil => rfl
+    | cons u us ih =>
+      have head : (mark u).map merge = normalize u := by
+        cases u with
+        | nil => rfl
+        | cons => simp [normalize,merge,Function.comp_def]
+      rw [encode_cons,List.map_append,head,ih,← encode_split,List.flatMap_cons]
+      simp only [encode,List.flatMap_append]
+  change (split w).flatMap (each A).f = each A (w.map merge)
+  have same : normalize (w.map merge) = (normalize w).map merge := by
+    cases w <;> simp [normalize,merge]
+  rw [← norm,same,← encode_split,tags,each_encode,List.flatMap_assoc]
+  rfl
+
 end CellularAutomata.Fields
