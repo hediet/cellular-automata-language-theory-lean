@@ -46,7 +46,7 @@ private theorem step (w : Word α) (t p : ℕ) :
   rw [source,nextt_succ,next_apply,show (↑(p+1 : ℕ) : ℤ) = (p:ℤ)+1 by omega]
   rfl
 
-private theorem silent (w : Word α) (t p : ℕ)
+theorem silent (w : Word α) (t p : ℕ)
     (quiet : ∀ j, p ≤ j → j ≤ p+t → E.comp w (p+t-j) j = none) :
     (ca E).comp w t p = none := by
   induction t generalizing p with

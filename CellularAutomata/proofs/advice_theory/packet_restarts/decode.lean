@@ -13,6 +13,15 @@ namespace CellularAutomata.PacketRestarts
 
 open CellAutomaton LocalHorizon Fractional
 
+theorem Ready.budget {α Γ : Type} {Q κ D : ℕ} {C : Source α Γ Q}
+    {w : Word α} {y : Word Γ} (r : Ready D κ C w y) (hq : 16 ≤ Q)
+    (hκ : Q ≤ κ) (width : Q = 8*D) :
+    (Signals.schedule hq hκ r).Budget w.length := by
+  intro p hp
+  have h := Nat.mul_le_mul_left 8 (r.bound p hp)
+  change Q*(r.time p+p)+8*w.length ≤ Q*(w.length+κ)+8*(Q*p)
+  simpa only [Nat.mul_add 8 (D * _),← Nat.mul_assoc 8 D,← width] using h
+
 namespace Decode
 
 variable {α Γ : Type} [Alphabet α] [Alphabet Γ] {D Q κ : ℕ} [NeZero Q]
@@ -165,11 +174,7 @@ theorem pipeline : CutPipeline true (advice hq hκ C) := by
 theorem spec (r : Ready D κ C w y) (width : Q = 8*D) (len : y.length = w.length) :
     advice hq hκ C w = y := by
   let S := Signals.schedule hq hκ r
-  have budget : S.Budget w.length := by
-    intro p hp
-    have h := Nat.mul_le_mul_left 8 (r.bound p hp)
-    change Q*(r.time p+p)+8*w.length ≤ Q*(w.length+κ)+8*(Q*p)
-    simpa only [Nat.mul_add 8 (D * _),← Nat.mul_assoc 8 D,← width] using h
+  have budget : S.Budget w.length := r.budget hq hκ width
   apply List.ext_getElem (by simp [len])
   intro i _ hy
   have hi : i < w.length := by omega

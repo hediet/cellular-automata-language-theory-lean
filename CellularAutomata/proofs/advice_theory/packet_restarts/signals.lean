@@ -181,5 +181,28 @@ theorem spec (ne : w ≠ []) (t p : ℕ) :
   rw [← comp_apply,(track_at hq C hκ h ne t p).2.2]
   simp only [listens]
 
+/-- The readiness track alone gives an in-order release, at least one
+tick after the previous position. -/
+def ordered (κ : ℕ) : Source α Γ Q :=
+  { ca Q κ hq C 0 with project := fun s =>
+      if s.2.2.ready then C.project ((track Q κ hq C).project s.1).1.2 else none }
+
+theorem ordered_spec (ne : w ≠ []) (t p : ℕ) :
+    (ordered hq C κ).comp w t p =
+      if (schedule hq hκ h).ready p ≤ t then
+        some (SpeedupKx.compress Q (word_to_config y) p) else none := by
+  let A := schedule hq hκ h
+  let s := (ca Q κ hq C 0).nextt w t p
+  change (if s.2.2.ready then C.project ((track Q κ hq C).project s.1).1.2 else none) = _
+  unfold s
+  rw [run hq C 0 hκ h ne,(tracks _ _ _ _ _ _).1]
+  rw [← comp_apply,(track_at hq C hκ h ne t p).2.2]
+  change (if decide (A.ready p ≤ t) then C.comp w t p else none) = _
+  rw [h.held]
+  simp only [decide_eq_true_eq]
+  split
+  next ht => rw [ite_eq_left (show h.time p ≤ t from (A.available (le_refl p)).trans ht)]
+  · rfl
+
 end Signals
 end CellularAutomata.PacketRestarts
