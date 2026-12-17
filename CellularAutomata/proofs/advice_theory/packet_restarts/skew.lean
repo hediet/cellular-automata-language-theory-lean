@@ -100,7 +100,7 @@ private theorem previous (w : Word α) (t p : ℕ) (ht : 0 < t) :
   | succ t => rw [nextt_succ,next_apply]; rfl
 
 omit [Alphabet α] in
-private theorem edge (w : Word α) (ne : w ≠ []) (p : ℕ) :
+theorem edge (w : Word α) (ne : w ≠ []) (p : ℕ) :
     ((word_to_config w ((p:ℤ)-1)).isNone && (word_to_config w p).isSome) =
       decide (p = 0) := by
   have := List.length_pos_of_ne_nil ne
