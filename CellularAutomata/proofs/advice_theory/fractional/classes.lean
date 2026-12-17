@@ -72,7 +72,7 @@ theorem twoStage_subset_singleStageAt (band : Band) :
   rintro _ ⟨⟨presentation, rfl⟩⟩
   exact SingleStageAt.scan (cart band.selector presentation.C) presentation.M
 
-private def scanAsTwoStage (M : FiniteStateTransducer α Γ) : M.advice.IsTwoStageAdvice where
+def scanAsTwoStage (M : FiniteStateTransducer α Γ) : M.advice.IsTwoStageAdvice where
   witness := ⟨α, ca_trace_id_word α, M⟩
   spec := by
     apply advice_eq_iff
