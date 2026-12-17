@@ -6,8 +6,8 @@ import CellularAutomata.proofs.language.dfa_to_left_indep_ca
 # Exactly the partial recursive functions
 
 To check a proposed value `y` on `r`, put a second one at offset `y`
-after the delimiter. Even weak closure eliminates a fixed regular test
-for coincidence of input and output ones. Searching over values and
+after the delimiter. Even weak closure eliminates the fixed regular test
+reading the advice bit at the last input one. Searching over values and
 padding recovers the partial function, without a time bound for success.
 -/
 
@@ -15,67 +15,69 @@ namespace CellularAutomata.Fuel
 
 open Fractional
 
-private def coincidence : DFA (Bool × Bool) Bool where
+private def lastMarked : DFA (Bool × Bool) Bool where
   start := false
-  step b a := b || decide (a = (true,true))
+  step b a := if a.1 then a.2 else b
   accept := {true}
 
-private instance : DecidablePred (· ∈ coincidence.accept) :=
+private instance : DecidablePred (· ∈ lastMarked.accept) :=
   fun b => inferInstanceAs (Decidable (b = true))
 
-private def check : CA_rt (Bool × Bool) := toRtCa (DFAtoCA coincidence)
-
-private theorem check_iff (w : Word (Bool × Bool)) :
-    check.accepts w ↔ (true,true) ∈ w := by
-  have go (v : Word (Bool × Bool)) (b : Bool) :
-      coincidence.evalFrom b v = true ↔ b = true ∨ (true,true) ∈ v := by
-    induction v generalizing b with
-    | nil => simp [DFA.evalFrom]
-    | cons a v ih =>
-      rw [DFA.evalFrom_cons,ih]
-      simp only [coincidence,Bool.or_eq_true,decide_eq_true_eq,List.mem_cons,or_assoc]
-      grind
-  rw [check,DFAtoCA.accepts_iff]
-  change coincidence.evalFrom false w = true ↔ _
-  simp [go]
-
-private theorem query_at (r j : ℕ) (v : Word Bool) : (query r v)[r+1+j]? = v[j]? := by
-  rw [query,List.getElem?_append_right (by simp; omega),List.length_replicate,
-    show r+1+j-r = j+1 by omega,List.getElem?_cons_succ]
-
-private theorem isolated (y n z : ℕ) :
-    (query y (List.replicate n false))[z]? = some true ↔ z = y := by
-  by_cases h : z < y
-  · rw [query,List.getElem?_append_left (by simpa using h),List.getElem?_replicate_of_lt h]
-    simp [h.ne]
-  obtain rfl|gt := eq_or_lt_of_le (Nat.le_of_not_gt h)
-  · simp [query]
-  rw [show z = y+1+(z-(y+1)) by omega,query_at,List.getElem?_replicate]
-  split <;> simp <;> omega
+private theorem scan (r : ℕ) (w v : Word Bool) (s b : Bool) (h : v[r]? = some b) :
+    lastMarked.evalFrom s (query r w ⨂ v) = lastMarked.evalFrom b (w ⨂ v.drop (r+1)) := by
+  induction r generalizing v with
+  | zero =>
+    cases v with
+    | nil => contradiction
+    | cons a v => obtain rfl := Option.some.inj h; rfl
+  | succ r ih =>
+    cases v with
+    | nil => simp at h
+    | cons a v =>
+      rw [query,List.replicate_succ,List.cons_append,List.zip_cons_cons,DFA.evalFrom_cons]
+      exact ih v h
 
 variable {A : Advice Bool Bool} {f : ℕ →. ℕ}
 
-private def trial (r y n : ℕ) := query r (query y (List.replicate n false))
+def trial (r y n : ℕ) := query r (query y (List.replicate n false))
+
+def reader (closed : A.weak_rt_closed) : CA_rt Bool :=
+  closed.map (toRtCa (DFAtoCA lastMarked))
+
+theorem reader_iff (closed : A.weak_rt_closed) (r y n : ℕ) :
+    (reader closed).accepts (trial r y n) ↔ (A (trial r y n))[r+1+y]? = some true := by
+  let v := A (trial r y n)
+  have len : v.length = r+1+(y+1+n) := by simp [v,trial]
+  have hr : r < v.length := by omega
+  have hi : r+1+y < v.length := by omega
+  have hy : (v.drop (r+1))[y]? = some v[r+1+y] := by
+    rw [List.getElem?_drop,List.getElem?_eq_getElem hi]
+  have zeros (k : ℕ) (l : Word Bool) (s : Bool) :
+      lastMarked.evalFrom s (List.replicate k false ⨂ l) = s := by
+    induction k generalizing l with
+    | zero => rfl
+    | succ k ih =>
+      cases l with
+      | nil => rw [List.zip_nil_right]; rfl
+      | cons a l => rw [List.replicate_succ,List.zip_cons_cons,DFA.evalFrom_cons]; exact ih l
+  change trial r y n ∈ (reader closed).L ↔ _
+  rw [reader,closed.spec]
+  change (toRtCa (DFAtoCA lastMarked)).accepts (trial r y n ⨂ v) ↔ v[r+1+y]? = some true
+  rw [DFAtoCA.accepts_iff,List.getElem?_eq_getElem hi,Option.some_inj]
+  change lastMarked.evalFrom false (trial r y n ⨂ v) = true ↔ _
+  rw [trial,scan _ _ _ _ _ (List.getElem?_eq_getElem hr),scan _ _ _ _ _ hy,zeros]
 
 private theorem witness (h : OneShot f A) (closed : A.weak_rt_closed) (r y : ℕ) :
-    y ∈ f r ↔ ∃ n, (closed.map check).accepts (trial r y n) := by
-  have test (n : ℕ) : (closed.map check).accepts (trial r y n) ↔
-      ∃ i : ℕ, (trial r y n)[i]? = some true ∧ (A (trial r y n))[i]? = some true := by
-    change trial r y n ∈ (closed.map check).L ↔ _
-    rw [closed.spec]
-    change check.accepts (A.annotate (trial r y n)) ↔ _
-    simp only [check_iff,Advice.annotate,List.mem_iff_getElem?,List.getElem?_zip_eq_some]
+    y ∈ f r ↔ ∃ n, (reader closed).accepts (trial r y n) := by
+  simp only [reader_iff]
   constructor
   · intro hy
     obtain ⟨N,hN⟩ := h.complete r y hy
-    refine ⟨N,(test N).mpr ⟨r+1+y,?_,hN _ (by simp [trial]) (by simp [trial]; omega)⟩⟩
-    rw [trial,query_at,isolated]
-  · rintro ⟨n,accept⟩
-    obtain ⟨i,bit,out⟩ := (test n).mp accept
+    exact ⟨N,hN _ (by simp [trial]) (by simp [trial]; omega)⟩
+  · rintro ⟨n,out⟩
     obtain ⟨z,hz,eq⟩ := h.sound _ _ out
     simp only [trial,query_start] at hz eq
-    rw [eq,trial,query_at,isolated] at bit
-    exact bit ▸ hz
+    exact (show z = y by omega) ▸ hz
 
 private def attempt (C : CA_rt Bool) (r k : ℕ) :=
   bif C.accepts (trial r k.unpair.1 k.unpair.2) then some k.unpair.1 else none
@@ -88,7 +90,7 @@ private theorem attempt_primrec (C : CA_rt Bool) : Primrec₂ (attempt C) := by
     (Primrec.option_some.comp y) (.const none)
 
 theorem OneShot.partrec (h : OneShot f A) (closed : A.weak_rt_closed) : Partrec f := by
-  let C := closed.map check
+  let C := reader closed
   have hit (r y : ℕ) : y ∈ f r ↔ ∃ k, y ∈ attempt C r k := by
     rw [witness h closed]
     constructor
