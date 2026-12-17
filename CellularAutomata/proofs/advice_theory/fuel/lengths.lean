@@ -1,6 +1,7 @@
 import CellularAutomata.proofs.advice_theory.fuel.dyadic
 import CellularAutomata.proofs.advice_theory.fuel.recurrence
 import CellularAutomata.proofs.advice_theory.fractional.late
+import CellularAutomata.proofs.advice_theory.fractional.restarts
 
 /-!
 # Length alone defeats all finite fractional pipelines
@@ -66,9 +67,9 @@ theorem FullLengths.not_fractional (h : FullLengths A d) : A ∉ finiteStageAdvi
 
 /-- The late patterns do not interfere with a prescribed computation
 at every *fixed* coordinate, starting with coordinate zero. -/
-theorem length_tape_with (α : Type) [Alphabet α] (hd : Computable d)
+theorem restartable_tape_with (α : Type) [Alphabet α] (hd : Computable d)
     {f : ℕ × ℕ → Bool} (hf : Computable f) :
-    ∃ A : Advice α Bool, A.IsThreeStage ∧ LengthOnly A ∧ FullLengths A d ∧
+    ∃ A : Advice α Bool, WithRestarts A ∧ A.IsThreeStage ∧ LengthOnly A ∧ FullLengths A d ∧
       ∀ i b, (∃ N, ∀ t ≥ N, f (i,t) = b) → FixedBit A i b := by
   let band : Band := ⟨1,2,4,by decide,by decide⟩
   obtain ⟨F,⟨rt⟩,univ,settles⟩ := Tape.realize_with hf
@@ -82,8 +83,18 @@ theorem length_tape_with (α : Type) [Alphabet α] (hd : Computable d)
     refine ⟨s,by omega,fun t lo hi e ht w hw => ?_⟩
     rw [Dyadic.spec B hw ht (by omega : r+1 ≤ 2^e)]
     exact fill _ (by simpa) (by simpa)
-  exact ⟨_,Dyadic.threeStage each r α,fun _ _ => Dyadic.length_only B r,full,
+  have job : B ∈ prefixLTAdvices band Bool Bool := ⟨F,false,⟨rt.toLtAdvice⟩,rfl⟩
+  have program : WithRestarts (Dyadic.replay B r α) :=
+    .comp (.twoStage ⟨_,rfl⟩) (.restart job)
+  exact ⟨_,program,Dyadic.threeStage each r α,fun _ _ => Dyadic.length_only B r,full,
     fun i b h => Dyadic.fixed ((settles i b h).restrict band) r⟩
+
+theorem length_tape_with (α : Type) [Alphabet α] (hd : Computable d)
+    {f : ℕ × ℕ → Bool} (hf : Computable f) :
+    ∃ A : Advice α Bool, A.IsThreeStage ∧ LengthOnly A ∧ FullLengths A d ∧
+      ∀ i b, (∃ N, ∀ t ≥ N, f (i,t) = b) → FixedBit A i b := by
+  obtain ⟨A,_,spec⟩ := restartable_tape_with α hd hf
+  exact ⟨A,spec⟩
 
 theorem length_tape (α : Type) [Alphabet α] (hd : Computable d) :
     ∃ A : Advice α Bool, A.IsThreeStage ∧ LengthOnly A ∧ FullLengths A d ∧
@@ -92,17 +103,24 @@ theorem length_tape (α : Type) [Alphabet α] (hd : Computable d) :
   exact ⟨A,stage,len,full,full.not_fractional⟩
 
 /-- No lower bound on the size of the input alphabet is needed. -/
-theorem length_strict (α : Type) [Alphabet α] (hΓ : 2 ≤ Fintype.card Γ) :
-    ∃ A : Advice α Γ, A.IsThreeStage ∧ LengthOnly A ∧ A ∉ finiteStageAdvices α Γ := by
+theorem restartable_strict (α : Type) [Alphabet α] (hΓ : 2 ≤ Fintype.card Γ) :
+    ∃ A : Advice α Γ, WithRestarts A ∧ A.IsThreeStage ∧ LengthOnly A ∧
+      A ∉ finiteStageAdvices α Γ := by
   obtain ⟨f⟩ := Function.Embedding.nonempty_of_card_le
     (show Fintype.card Bool ≤ Fintype.card Γ by simpa)
-  obtain ⟨B,stage,len,full,_⟩ := length_tape α (Computable.const 0)
-  refine ⟨_,stage.map f,fun u v h => by simp [len u v h],?_⟩
+  obtain ⟨B,program,stage,len,full,_⟩ :=
+    restartable_tape_with α (Computable.const 0) (Computable.const false)
+  refine ⟨_,program.map f,stage.map f,fun u v h => by simp [len u v h],?_⟩
   rintro ⟨_,hs⟩
   obtain ⟨D,pos,S,inst,c,bound⟩ := hs.near
   apply full.not_near
   refine ⟨D,pos,S,inst,c,fun k u v h le late eq same => ?_⟩
   apply List.map_injective_iff.mpr f.injective
   simpa only [Advice.map_apply,List.map_take] using bound k u v h le late eq same
+
+theorem length_strict (α : Type) [Alphabet α] (hΓ : 2 ≤ Fintype.card Γ) :
+    ∃ A : Advice α Γ, A.IsThreeStage ∧ LengthOnly A ∧ A ∉ finiteStageAdvices α Γ := by
+  obtain ⟨A,_,spec⟩ := restartable_strict α hΓ
+  exact ⟨A,spec⟩
 
 end CellularAutomata.Fuel

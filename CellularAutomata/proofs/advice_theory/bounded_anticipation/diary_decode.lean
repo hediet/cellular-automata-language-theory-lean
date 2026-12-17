@@ -93,18 +93,17 @@ theorem suffix_at (a i : ℕ) (word : Word Γ) (j : Fin (a + 1))
 
 /-- Interior outputs use bounded anticipation. Near the end, the last
 complete diary already contains the desired symbol. -/
-theorem latest_diary_symbol (advice : Advice α Γ) (a : ℕ)
-    (hclosed : advice.weak_rt_closed) (hanticipation : advice.HasAnticipation a)
+theorem latest_probe_symbol (advice : Advice α Γ) (a : ℕ)
+    (hanticipation : advice.HasAnticipation a)
     (word : Word α) (i : ℕ) (hi : i < word.length) :
     let j := selectedSlot a word.length i
-    (diary advice a hclosed).trace word (i + j.val) j = (advice word)[i]? := by
+    (probe advice a).value (word.take (i + j.val + 1)) j = (advice word)[i]? := by
   let j := selectedSlot a word.length i
   have htime : i + j.val < word.length := by
     dsimp only [j, selectedSlot]
     omega
-  change (diary advice a hclosed).trace word (i + j.val) j = _
-  rw [diary_spec advice a hclosed word (i + j.val) htime,
-    suffix_at a i (advice (word.take (i + j.val + 1))) j
+  change (probe advice a).value (word.take (i + j.val + 1)) j = _
+  rw [probe_value, suffix_at a i (advice (word.take (i + j.val + 1))) j
       (by rw [advice_len, List.length_take_of_le (by omega)])]
   by_cases hinterior : i + a < word.length
   · show (advice (word.take (i + j.val + 1)))[i]? = (advice word)[i]?
@@ -118,6 +117,15 @@ theorem latest_diary_symbol (advice : Advice α Γ) (a : ℕ)
       dsimp only [j, selectedSlot]
       omega
     rw [hend, List.take_length]
+
+theorem latest_diary_symbol (advice : Advice α Γ) (a : ℕ)
+    (hclosed : advice.weak_rt_closed) (hanticipation : advice.HasAnticipation a)
+    (word : Word α) (i : ℕ) (hi : i < word.length) :
+    let j := selectedSlot a word.length i
+    (diary advice a hclosed).trace word (i + j.val) j = (advice word)[i]? := by
+  intro j
+  rw [diary_spec _ _ _ _ _ (by dsimp [j, selectedSlot]; omega), ← probe_value]
+  exact latest_probe_symbol advice a hanticipation word i hi
 
 def decodedDiary (advice : Advice α Γ) (a : ℕ) [NeZero a]
     (hclosed : advice.weak_rt_closed) : CArtTransducer α Γ :=
