@@ -21,18 +21,28 @@ def Inside (T : Table (Option α) (Option β)) (w : Word α) (K : ℕ) :
     ℕ → ℤ → T.Slot → Prop
   | 0,p,_ => -(K:ℤ) ≤ p ∧ p ≤ K
   | t+1,p,i => -(K:ℤ) ≤ p-↑(t+1 : ℕ) ∧ p-↑(t+1 : ℕ) ≤ K ∧
+    2*(t+1) ≤ (contents T w (t+1) p i).length + K ∧
+    ((instruction T i (T.logCA.comp w (t+1) p)).1 = none → 2*(t+1) ≤ K) ∧
     ∀ j, (instruction T i (T.logCA.comp w (t+1) p)).1 = some j →
       Inside T w K t (p+move j.1) j.2
 
+theorem Inside.ready {T : Table (Option α) (Option β)} {w : Word α} {K t : ℕ}
+    {p : ℤ} {i : T.Slot} (h : Inside T w K t p i) :
+    2*t ≤ (contents T w t p i).length + K := by
+  cases t with
+  | zero => omega
+  | succ t => rw [Inside] at h;exact h.2.2.1
+
 private theorem short {T : Table (Option α) (Option β)} {w : Word α} {K t : ℕ}
-    {p : ℤ} {i : T.Slot} (lo : (t:ℤ) ≤ p+K) (hi : p+t ≤ (K:ℤ)) : Inside T w K t p i := by
+    {p : ℤ} {i : T.Slot} (lo : (t:ℤ) ≤ p+K) (hi : p+t ≤ (K:ℤ))
+    (early : 2*t ≤ K) : Inside T w K t p i := by
   induction t generalizing p i with
   | zero => rw [Inside];omega
   | succ t ih =>
     rw [Inside]
-    refine ⟨by omega,by omega,fun j _ => ?_⟩
+    refine ⟨by omega,by omega,by omega,by omega,fun j _ => ?_⟩
     have := bounds j.1
-    exact ih (by omega) (by omega)
+    exact ih (by omega) (by omega) (by omega)
 
 private theorem seek {T : Table (Option α) (Option β)} {w : Word α} {D t h : ℕ}
     {p : ℤ} {i : T.Slot} {v : Word β}
@@ -138,11 +148,16 @@ private theorem Slice.inside (s : W.Slice w t p i h v) (time : W.m ≤ t)
     (lo : (t:ℤ) ≤ p+4*W.m) : Inside U (paint W.a W.b w) (4*W.m) t p i := by
   have hi := s.upper time
   induction t, time using Nat.le_induction generalizing p i h v with
-  | base => exact short (by omega) (by omega)
+  | base => exact short (by omega) (by omega) (by omega)
   | succ t ht ih =>
     rw [Inside]
-    refine ⟨by omega,by omega,?_⟩
     obtain ⟨j,_,_,prev,_,_,ref⟩ := s.step ht
+    refine ⟨by omega,by omega,?_,by simp [ref],?_⟩
+    · rw [contents,s.hit,tip_payload _ _ s.fits]
+      have := s.pace
+      have := s.wide
+      have := W.room
+      omega
     intro k eq
     have same := Option.some.inj (eq.symm.trans ref)
     subst k
