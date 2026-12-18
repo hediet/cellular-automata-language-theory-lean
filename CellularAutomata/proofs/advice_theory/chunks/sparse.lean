@@ -61,15 +61,10 @@ theorem Test.boundedShortSuffix (unique : RtBoundedImages 1) (test : Test R)
     exact Finset.mem_image_of_mem _ (hit s rfl ok)
   have proj := Test.iff_rt.mpr (unique.of_unique B _ _ π L (Test.iff_rt.mp (ordered.conj test))
     fibers)
-  have comp : (Advice.compress2 X).rt_closed := fun σ _ f =>
-    (Advice.weak_rt_closed_of_isNTimeAdvice _ (Advice.compress2_is_n_time_advice.lift f)
-      (unique.collapse Nat.zero_lt_one σ)).some
   have search := ((proj.conj (Test.marked Option.isNone)).somePrefix.packed.pull
-    (Prod.snd : Tape X → _)).read ((Advice.compress2 X).rt_closed_retainInput comp)
+    (Prod.snd : Tape X → _)).read (copy_closed (unique.collapse Nat.zero_lt_one Bool) X).some
   refine ((test.pull Sum.inl).disj search).congr fun p => ?_
-  have eq : Valid ((Advice.compress2 X).retainInput p) := valid_copy p
-  rw [Valid,Advice.retainInput_fst,advice_len] at eq
-  rw [eq]
+  rw [valid_copy,advice_len,copy,Advice.zip_apply,Advice.identity_apply,List.map_fst_zip (by simp)]
   constructor
   · rintro (ok | ⟨_,pre,_,⟨_,⟨⟨q,s,rfl⟩,ok⟩,rfl⟩,x,hx,blank⟩)
     · exact ⟨[],by simp,by simpa⟩
@@ -117,13 +112,23 @@ def HasSparseFutures (A : Advice α β) :=
     ∀ p s, s.length ≤ p.length → ∃ t, t.length ≤ s.length ∧
       R (p.map Sum.inl ++ t.map Sum.inr) ∧ rel_repr A p t = rel_repr A p s
 
+theorem HasSparseFutures.of_length [Alphabet α]
+    (h : ∀ p s t, s.length = t.length → rel_repr A p s = rel_repr A p t) :
+    A.HasSparseFutures := by
+  let mark := Sum.elim (fun _ : α => false) (fun x : α => decide (x ≠ default))
+  have spec (p s : Word α) :
+      (¬∃ x ∈ p.map Sum.inl ++ s.map Sum.inr, mark x) ↔ ∀ x ∈ s, x = default := by
+    simp [mark]
+  refine ⟨1,_,(Test.marked mark).neg,fun p n => ⟨{List.replicate n default},by simp,?_⟩,
+    fun p s _ => ⟨List.replicate s.length default,by simp,(spec _ _).mpr (by simp),h _ _ _ (by simp)⟩⟩
+  rintro s rfl ok
+  exact Finset.mem_singleton.mpr (List.eq_replicate_of_mem ((spec _ _).mp ok))
+
 theorem HasSparseFutures.unary [Alphabet α] [Subsingleton α] (A : Advice α β) :
     A.HasSparseFutures := by
-  refine ⟨1,fun _ => True,Test.fold (fun _ _ => ()) () (fun _ => True),?_,
-    fun _ s _ => ⟨s,le_rfl,trivial,rfl⟩⟩
-  refine fun _ n => ⟨{List.replicate n default},by simp,?_⟩
-  rintro s rfl _
-  exact Finset.mem_singleton.mpr (List.eq_replicate_of_mem fun _ _ => Subsingleton.elim ..)
+  apply of_length
+  intro p s t len
+  rw [List.ext_getElem len (fun _ _ _ => Subsingleton.elim ..)]
 
 namespace MenuLinks
 
