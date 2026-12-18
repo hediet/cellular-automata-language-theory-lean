@@ -2,14 +2,13 @@ import CellularAutomata.proofs.advice_theory.chunks.observable
 import CellularAutomata.proofs.advice_theory.chunks.selection
 
 /-!
-# Reducing the prefix-menu converse to direct letter images
+# Reducing the prefix-menu converse to separation of disjoint images
 
-`RtLetterImages` is an explicit hypothesis throughout the reduction.
-On a proposed log of bounded updates, a backward scan can recover all
-the chunks in any current entry. Test closure under common prefixes and
-look for a short suffix missed by every entry. One permanent empty
-entry covers longer suffixes. The linking lemma guarantees that a valid
-log can always be extended, even if its earlier choices were arbitrary.
+On a proposed log of bounded updates, test for a short suffix that was
+covered before a move but not after it. One permanent empty entry covers
+longer suffixes. Even on histories containing mistakes there is always
+a move preserving *all remaining* requests. This totality lets us choose
+by separation without deciding whether a given move is correct.
 -/
 
 namespace CellularAutomata.Advice
@@ -51,25 +50,38 @@ theorem fork_eq [DecidableEq β] (z x y : Word β) :
 
 variable [Alphabet α] [Alphabet β] [Alphabet X] [Alphabet I]
 
-private theorem fork_test (proj : RtLetterImages) (z x y : X → Word β) :
+private def Shape (u : I → Word β) :=
+  (∃ i, u i = []) ∧ ∀ i j, ∃ k, u k = fork (u i) (u j)
+
+private def Keeps (A : Advice α β) (c : ℕ) (w : Word α) (u v : I → Word β) :=
+  Shape u → Shape v ∧ ∀ s, Hits A c w u (c+1) s → Hits A c w v 0 s
+
+omit [Alphabet α] [Alphabet I] in
+private theorem Keeps.ready {p : Word α} {a : α} {u v : I → Word β}
+    (h : Keeps A c (p ++ [a]) u v) (prev : Ready A c p u) : Ready A c (p ++ [a]) v := by
+  obtain ⟨shape,keep⟩ := h ⟨prev.1,prev.2.1⟩
+  exact ⟨shape.1,shape.2,fun s => keep s (Hits.prev p a u prev.2 s)⟩
+
+private theorem fork_test (sep : RtSeparatesImages) (z x y : X → Word β) :
     Test fun w => w.flatMap z = fork (w.flatMap x) (w.flatMap y) := by
-  have both (a : Word β) := (Test.prefixAppend proj z x a).conj (Test.prefixAppend proj z y a)
-  refine ((both []).conj (Test.all (R := fun w a => ¬ (w.flatMap z ++ [a] <+: w.flatMap x ∧
-    w.flatMap z ++ [a] <+: w.flatMap y)) fun a => (both [a]).neg)).congr ?_
+  have both (a : Word β) :=
+    (Test.prefixEnds sep z x a []).conj (Test.prefixEnds sep z y a [])
+  refine ((both []).conj (Test.all fun a => (both [a]).neg)).congr ?_
   exact fun w => by simp only [List.append_nil,fork_eq]
 
 omit [Alphabet β] in
-private theorem length_test (proj : RtLetterImages) (f : X → Word β) :
-    Test fun w => w.length ≤ (w.flatMap f).length := by
-  refine (Test.prefixAppend proj (fun _ => [()]) (fun x => (f x).map (fun _ => ())) []).congr ?_
+private theorem length_test (sep : RtSeparatesImages) (f : X → Word β) (r : ℕ) :
+    Test fun w => w.length ≤ (w.flatMap f).length + r := by
+  refine (Test.prefixEnds sep (fun _ => [()]) (fun x => (f x).map (fun _ => ())) []
+    (List.replicate r ())).congr ?_
   intro w
   rw [List.append_nil,← List.map_flatMap,← List.map_eq_flatMap]
-  simp [List.map_const',List.prefix_replicate_iff]
+  simp [List.map_const',List.replicate_append_replicate,List.prefix_replicate_iff]
 
-private theorem output_test (proj : RtLetterImages) (cl : A.rt_closed)
-    (π : X → α) (f : X → Word β) :
-    Test fun w => w.flatMap f <+: A (w.map π) := by
-  obtain ⟨C,ok⟩ := Test.prefixAppend proj (fun x : X × β => f x.1) (fun x => [x.2]) []
+private theorem output_test (sep : RtSeparatesImages) (cl : A.rt_closed)
+    (π : X → α) (f : X → Word β) (z : Word β) :
+    Test fun w => w.flatMap f ++ z <+: A (w.map π) := by
+  obtain ⟨C,ok⟩ := Test.prefixEnds sep (fun x : X × β => f x.1) (fun x => [x.2]) z []
   let elim := cl X π
   refine ⟨elim.map C,fun w => ?_⟩
   rw [elim.spec]
@@ -80,23 +92,17 @@ private theorem output_test (proj : RtLetterImages) (cl : A.rt_closed)
     List.map_snd_zip (by simp),List.map_fst_zip (by simp)]
   rfl
 
-private theorem covers_test (proj : RtLetterImages) (cl : A.rt_closed) (c : ℕ)
-    (π : X → α) (f : I → X → Word β) :
-    Test fun w => ∀ s : Word α, s.length ≤ w.length → ∃ i,
-      w.flatMap (f i) <+: A (w.map π ++ s) ∧ w.length - c*s.length ≤ (w.flatMap (f i)).length := by
+private theorem hits_test (sep : RtSeparatesImages) (cl : A.rt_closed) (c r : ℕ)
+    (π : X → α) (f : I → X → Word β) (z : I → Word β) :
+    ∃ P : Word (X ⊕ α) → Prop, Test P ∧ ∀ (w : Word X) (s : Word α),
+      P (w.map Sum.inl ++ s.map Sum.inr) ↔
+      Hits A c (w.map π) (fun i => w.flatMap (f i) ++ z i) r s := by
   let emit := fun i => Sum.elim (f i) (fun _ : α => [])
   let pad := fun _ : α => List.replicate (c+1) (default : β)
   let count := fun i => Sum.elim (f i) pad
-  have good : Test fun v : Word (X ⊕ α) => ∃ i,
-      v.flatMap (emit i) <+: A (v.map (Sum.elim π id)) ∧
-      v.length ≤ (v.flatMap (count i)).length := by
-    apply Test.any
-    exact fun i => (output_test proj cl _ _).conj (length_test proj _)
-  refine (good.neg.shortSuffix proj).neg.congr fun w => ?_
-  rw [not_exists]
-  refine forall_congr' fun s => ?_
-  rw [not_and,not_not]
-  refine imp_congr_right fun _ => exists_congr fun i => ?_
+  have good := Test.any fun i => (output_test sep cl (Sum.elim π id) (emit i) (z i)).conj
+    (length_test sep (count i) ((z i).length+r))
+  refine ⟨_,good,fun w s => exists_congr fun i => ?_⟩
   have empty : s.flatMap (fun _ => ([] : Word β)) = [] := by simp
   have size : (s.flatMap pad).length = (c+1)*s.length := by
     simp [List.length_flatMap,pad,List.map_const',Nat.mul_comm]
@@ -104,27 +110,22 @@ private theorem covers_test (proj : RtLetterImages) (cl : A.rt_closed) (c : ℕ)
     List.map_append,List.map_map,Function.comp_def,id_eq,List.map_id',empty,List.append_nil,
     List.length_append,List.length_map,size,Nat.succ_mul]
   refine and_congr Iff.rfl ?_
-  change w.length + s.length ≤ (w.flatMap (f i)).length + (c*s.length + s.length) ↔ _
+  change w.length + s.length ≤ (w.flatMap (f i)).length + (c*s.length + s.length) +
+    ((z i).length + r) ↔ _
   omega
 
-private theorem ready_test (proj : RtLetterImages) (cl : A.rt_closed) (pos : 0 < c)
-    (π : X → α) (f : I → X → Word β) :
-    Test fun w => Ready A c (w.map π) (fun i => w.flatMap (f i)) := by
-  have empty : Test fun w => ∃ i, w.flatMap (f i) = [] := by
+private theorem shape_test (sep : RtSeparatesImages) (f : I → X → Word β) (z : I → Word β) :
+    Test fun w => Shape (fun i => w.flatMap (f i) ++ z i) := by
+  let F := fun i (x : Option X) => x.elim (z i) (f i)
+  have empty : Test fun w => ∃ i, w.flatMap (F i) = [] := by
     apply Test.any
     intro i
-    refine (Test.equal (f i) (fun _ => [])).congr fun w => ?_
+    refine (Test.equal (F i) (fun _ => [])).congr fun w => ?_
     rw [show w.flatMap (fun _ => ([] : Word β)) = [] by simp]
-  have closed : Test fun w => ∀ i j, ∃ k,
-      w.flatMap (f k) = fork (w.flatMap (f i)) (w.flatMap (f j)) := by
-    apply Test.all
-    intro i
-    apply Test.all
-    intro j
-    apply Test.any
-    exact fun k => fork_test proj _ _ _
-  refine (empty.conj (closed.conj (covers_test proj cl c π f))).congr fun w => ?_
-  simp only [ready_iff pos,List.length_map]
+  have closed := Test.all fun i => Test.all fun j =>
+    Test.any fun k => fork_test sep (F k) (F i) (F j)
+  exact (((empty.conj closed).snoc none).pull some).congr fun w => by
+    simp [Shape,F,List.flatMap_map]
 
 attribute [local instance] pieceAlphabet
 
@@ -133,6 +134,35 @@ abbrev Move (I β : Type) (c : ℕ) := I → I × Piece β c
 def update (u : I → Word β) (d : Move I β c) (i : I) :=
   u (d i).1 ++ (d i).2.val
 
+private theorem failure (sep : RtSeparatesImages) (cl : A.rt_closed) (pos : 0 < c)
+    (π : X → α) (f : I → X → Word β) (d : Move I β c) :
+    Projected fun w : Word X => let u := fun i => w.flatMap (f i)
+                                ¬ Keeps A c (w.map π) u (update u d) := by
+  let g := fun i => f (d i).1
+  let z := fun i => (d i).2.val
+  have old := shape_test sep f (fun _ => [])
+  have new := shape_test sep g z
+  obtain ⟨P,p,prev⟩ := hits_test sep cl c (c+1) π f (fun _ => [])
+  obtain ⟨Q,q,next⟩ := hits_test sep cl c 0 π g z
+  simp only [List.append_nil] at old prev
+  have missed := (p.conj q.neg).projectShortSuffix
+  refine ((Projected.of_test old).conj ((Projected.of_test new.neg).disj missed)).congr ?_
+  intro w
+  simp only [Keeps,not_imp,prev,next,g,z]
+  refine and_congr_right fun _ => ?_
+  rw [not_and_or]
+  by_cases good : Shape (update (fun i => w.flatMap (f i)) d)
+  case neg => exact iff_of_true (.inl good) (.inl good)
+  change (¬Shape (update (fun i => w.flatMap (f i)) d) ∨ _) ↔ _
+  simp only [good,not_true_eq_false,false_or]
+  rw [not_forall]
+  simp only [not_imp]
+  refine exists_congr fun s => ⟨And.right,fun fail => ⟨?_,fail⟩⟩
+  by_contra! long
+  obtain ⟨i,eq⟩ := good.1
+  have := Nat.le_mul_of_pos_left s.length pos
+  exact fail.2 ⟨i,by rw [eq];exact List.nil_prefix,by rw [List.length_map];omega⟩
+
 def play (t : Word (α × Move I β c)) :=
   t.foldl (fun u x => update u x.2) (fun _ => [])
 
@@ -140,78 +170,130 @@ omit [Alphabet α] [Alphabet I] [Alphabet β] in
 theorem play_snoc (t : Word (α × Move I β c)) (x : α × Move I β c) :
     play (t ++ [x]) = update (play t) x.2 := by rw [play,List.foldl_append];rfl
 
+/- The final move is the one being selected. Ignore it on the scan,
+but retain its input letter and emit an empty piece in every row. -/
 private noncomputable def reader (α I β : Type) [Alphabet α] [Alphabet I] [Alphabet β] (c : ℕ) :
     FiniteStateTransducer (α × Move I β c) (α × (I → Piece β c)) where
-  Q := (I → I) × α × (I → Piece β c)
-  q0 := (id,default)
-  δ q x := (fun i => (x.2 (q.1 i)).1,x.1,fun i => (x.2 (q.1 i)).2)
+  Q := Option (I → I) × α × (I → Piece β c)
+  q0 := (none,default)
+  δ q x := match q.1 with
+    | none => (some id,x.1,fun _ => ⟨[],by simp⟩)
+    | some j => (some fun i => (x.2 (j i)).1,x.1,fun i => (x.2 (j i)).2)
   f := Prod.snd
 
-open FiniteStateTransducer in
-private theorem play_test (proj : RtLetterImages) (cl : A.rt_closed) (pos : 0 < c) :
-    Test fun t : Word (α × Move I β c) => Ready A c (t.map Prod.fst) (play t) := by
-  let M := reader α I β c
-  let emit := fun i (x : α × (I → Piece β c)) => (x.2 i).val
-  refine ((ready_test proj cl pos Prod.fst emit).read (Fractional.scanAsTwoStage M).rt_closed).congr ?_
-  intro t
-  have run (q : M.Q) : (M.scanr_q q t).map Prod.fst = t.map Prod.fst ∧
-      ∀ i, (M.scanr_q q t).flatMap (emit i) = play t (q.1 i) := by
-    induction t using List.reverseRecOn generalizing q with
-    | nil => exact ⟨rfl,fun _ => rfl⟩
-    | append_singleton t a ih =>
-      rw [scanr_q_append,List.map_append,List.map_append,(ih _).1,play_snoc]
-      refine ⟨rfl,fun i => ?_⟩
-      rw [List.flatMap_append,(ih _).2]
-      exact congrArg (_ ++ ·) (List.flatMap_singleton (emit i) _)
-  change Ready A c ((M.scanr_q M.q0 t).map Prod.fst)
-    (fun i => (M.scanr_q M.q0 t).flatMap (emit i)) ↔ _
-  rw [(run M.q0).1,funext (run M.q0).2]
-  rfl
-
 abbrev Slot (K : ℕ) := Option (Index K)
+
+omit [Alphabet α] in
+private theorem total (h : A.HasPrefixMenu K c) (w : Word α) (u : Slot K → Word β) :
+    ∃ d : Move (Slot K) β c, Keeps A c w u (update u d) := by
+  by_cases prev : Shape u
+  · obtain ⟨v,closed,keep,grow⟩ := preserve h w u none prev.2
+    let row := fun i : Slot K => i.elim [] v
+    have ok : Keeps A c w u row := by
+      refine fun _ => ⟨⟨⟨none,rfl⟩,fun i j => ?_⟩,fun s old => ?_⟩
+      · cases i with
+        | none => exact ⟨none,rfl⟩
+        | some i =>
+          cases j with
+          | none => exact ⟨none,by simp [row,fork]⟩
+          | some j =>
+            obtain ⟨k,e⟩ := closed i j
+            exact ⟨some k,e⟩
+      · obtain ⟨i,good⟩ := keep s old
+        exact ⟨some i,good⟩
+    have extend (i : Slot K) : ∃ e : Slot K × Piece β c, row i = u e.1 ++ e.2.val := by
+      cases i with
+      | none =>
+        obtain ⟨j,hj⟩ := prev.1
+        exact ⟨(j,⟨[],by simp⟩),by simp [row,hj]⟩
+      | some i =>
+        obtain ⟨j,⟨z,e⟩,size⟩ := grow i
+        rw [← e,List.length_append] at size
+        exact ⟨(j,⟨z,by omega⟩),e.symm⟩
+    choose d eq using extend
+    exact ⟨d,(show row = update u d from funext eq) ▸ ok⟩
+  exact ⟨default,fun shape => (prev shape).elim⟩
 
 omit [Alphabet α] in
 theorem advance_ready (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
     (u : Slot K → Word β) (prev : Ready A c p u) :
     ∃ d : Move (Slot K) β c, Ready A c (p ++ [a]) (update u d) := by
-  obtain ⟨v,valid,grow⟩ := advance h p a u prev.2
-  let row := fun i : Slot K => i.elim [] v
-  have ok : Ready A c (p ++ [a]) row := by
-    refine ⟨⟨none,rfl⟩,fun i j => ?_,fun s => ?_⟩
-    · cases i with
-      | none => exact ⟨none,rfl⟩
-      | some i =>
-        cases j with
-        | none => exact ⟨none,by simp [row,fork]⟩
-        | some j =>
-          obtain ⟨k,e⟩ := valid.1 i j
-          exact ⟨some k,e⟩
-    · obtain ⟨i,good⟩ := valid.2 s
-      exact ⟨some i,good⟩
-  have extend (i : Slot K) : ∃ e : Slot K × Piece β c, row i = u e.1 ++ e.2.val := by
-    cases i with
-    | none =>
-      obtain ⟨j,hj⟩ := prev.1
-      exact ⟨(j,⟨[],by simp⟩),by simp [row,hj]⟩
-    | some i =>
-      obtain ⟨j,⟨z,e⟩,size⟩ := grow i
-      rw [← e,List.length_append] at size
-      exact ⟨(j,⟨z,by omega⟩),e.symm⟩
-  choose d eq using extend
-  exact ⟨d,(show row = update u d from funext eq) ▸ ok⟩
+  obtain ⟨d,keep⟩ := total h (p ++ [a]) u
+  exact ⟨d,keep.ready prev⟩
 
-private theorem observable (proj : RtLetterImages) (h : A.HasPrefixMenu K c)
+open FiniteStateTransducer in
+private theorem policy (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
+    (pos : 0 < c) (cl : A.rt_closed) :
+    ∃ P : Word (α × Move (Slot K) β c) → Prop, Test P ∧ P [] ∧
+      ∀ t a, (∃ d, P (t ++ [(a,d)])) ∧ ∀ d, P (t ++ [(a,d)]) →
+        Keeps A c (t.map Prod.fst ++ [a]) (play t) (update (play t) d) := by
+  let I := Slot K
+  let D := Move I β c
+  let X := α × (I → Piece β c)
+  let emit := fun i (x : X) => (x.2 i).val
+  obtain ⟨pick,tests,ok⟩ := Projected.choose sep (failure sep cl pos Prod.fst emit)
+    (fun w => total h (w.map Prod.fst) (fun i => w.flatMap (emit i)))
+  let M := reader α I β c
+  have last (d : D) : Test fun t : Word (α × D) => (t.getLast?.map Prod.snd).getD d = d := by
+    refine (Test.fold (fun _ x => x.2) d (· = d)).congr fun t => ?_
+    cases t using List.reverseRecOn <;> simp [List.foldl_append]
+  have check := Test.any fun d =>
+    (last d).conj ((tests d).read (Fractional.scanAsTwoStage M).rt_closed)
+  refine ⟨_,check,⟨pick [],rfl,rfl⟩,fun t a => ?_⟩
+  have run (j : I → I) (x : X) :
+      (M.scanr_q (some j,x) t).map Prod.fst = t.map Prod.fst ∧
+      ∀ i, (M.scanr_q (some j,x) t).flatMap (emit i) = play t (j i) := by
+    induction t using List.reverseRecOn generalizing j x with
+    | nil => exact ⟨rfl,fun _ => rfl⟩
+    | append_singleton t b ih =>
+      let k := fun i => (b.2 (j i)).1
+      let y := (b.1,fun i => (b.2 (j i)).2)
+      have reduction : M.scanr_reduce_q (some j,x) [b] = (some k,y) := rfl
+      rw [scanr_q_append,reduction,List.map_append,List.map_append,(ih k y).1,play_snoc]
+      refine ⟨rfl,fun i => ?_⟩
+      rw [List.flatMap_append,(ih k y).2]
+      exact congrArg (_ ++ ·) (List.flatMap_singleton (emit i) _)
+  let x : X := (a,fun _ => ⟨[],by simp⟩)
+  let v := M.scanr_q (some id,x) t ++ [x]
+  have same (d : D) : M.advice (t ++ [(a,d)]) = v := by
+    change M.scanr_q M.q0 _ = _
+    rw [scanr_q_append]
+    rfl
+  have data : v.map Prod.fst = t.map Prod.fst ++ [a] := by
+    unfold v
+    rw [List.map_append,(run id x).1]
+    rfl
+  have row (i) : v.flatMap (emit i) = play t i := by
+    unfold v
+    rw [List.flatMap_append,(run id x).2,List.flatMap_singleton]
+    exact List.append_nil _
+  refine ⟨⟨pick v,pick v,by simp,congrArg pick (same _)⟩,?_⟩
+  rintro d ⟨e,last,eq⟩
+  have choice : pick v = d := (congrArg pick (same d)).symm.trans (eq.trans (by simpa using last.symm))
+  have step := ok v
+  change Keeps A c (v.map Prod.fst) (fun i => v.flatMap (emit i))
+    (update (fun i => v.flatMap (emit i)) (pick v)) at step
+  rwa [data,funext row,choice] at step
+
+private theorem observable (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
     (pos : 0 < c) (cl : A.rt_closed) : A.HasObservableMenuAt c := by
   let I := Slot K
   let D := Move I β c
-  have test := play_test (I := I) proj cl pos
-  have nil : Ready A c ([] : Word α) (fun _ : I => []) :=
-    ⟨⟨none,rfl⟩,fun _ _ => ⟨none,rfl⟩,fun _ => ⟨none,List.nil_prefix,by simp⟩⟩
-  have extend (t : Word (α × D)) (ok : Ready A c (t.map Prod.fst) (play t)) (a : α) :
-      ∃ d, Ready A c ((t ++ [(a,d)]).map Prod.fst) (play (t ++ [(a,d)])) := by
-    obtain ⟨d,hd⟩ := advance_ready h _ a _ ok
-    exact ⟨d,by rw [List.map_append,play_snoc];exact hd⟩
-  obtain ⟨log,key,first,live,input,step,tests⟩ := test.select proj nil extend
+  obtain ⟨P,test,nil,extend⟩ := policy sep h pos cl
+  obtain ⟨log,key,first,pass,input,step,tests⟩ :=
+    test.select_of_separation sep nil (fun t _ a => (extend t a).1)
+  have live (w) : Ready A c w (play (log w)) := by
+    induction w using List.reverseRecOn with
+    | nil =>
+      rw [first]
+      exact ⟨⟨none,rfl⟩,fun _ _ => ⟨none,rfl⟩,fun _ => ⟨none,List.nil_prefix,by simp⟩⟩
+    | append_singleton p a ih =>
+      have accepted := pass (p ++ [a])
+      rw [step] at accepted
+      have keep := (extend (log p) a).2 _ accepted
+      rw [input] at keep
+      rw [step,play_snoc]
+      exact keep.ready ih
   choose C spec using tests
   let probe : A.RtProbe D :=
     { value := key
@@ -222,9 +304,7 @@ private theorem observable (proj : RtLetterImages) (h : A.HasPrefixMenu K c)
           List.map_fst_zip (by simp),spec] }
   refine ⟨I,inferInstance,fun w => play (log w),fun _ => by simp [first,play],fun w => ?_,
     D,inferInstance,probe,fun d i => ⟨(d i).1,(d i).2.val,(d i).2.property,?_⟩⟩
-  · have ok := live w
-    rw [input] at ok
-    obtain ⟨i,pre,len⟩ := ok.2.2 []
+  · obtain ⟨i,pre,len⟩ := (live w).2.2 []
     rw [List.append_nil] at pre
     exact ⟨i,pre.eq_of_length_le (by simpa using len)⟩
   · intro p a eq
@@ -237,20 +317,29 @@ end MenuLinks
 
 variable [Alphabet α] [Alphabet β]
 
-theorem chunkedAt_iff_closed_and_menu_of_letter_images (proj : RtLetterImages) (pos : 0 < c) :
+theorem chunkedAt_iff_closed_and_menu_of_separation (sep : RtSeparatesImages) (pos : 0 < c) :
     A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ ∃ K, A.HasPrefixMenu K c := by
   refine ⟨fun h => ⟨h.chunked.closed_and_menu.1,h.prefixMenu⟩,?_⟩
   rintro ⟨⟨cl⟩,K,h⟩
-  exact (MenuLinks.observable proj h pos cl).chunked cl
+  exact (MenuLinks.observable sep h pos cl).chunked cl
+
+theorem chunked_iff_closed_and_menu_of_separation (sep : RtSeparatesImages) :
+    A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c := by
+  refine ⟨IsChunked.closed_and_menu,?_⟩
+  rintro ⟨closed,K,c,h⟩
+  exact ((chunkedAt_iff_closed_and_menu_of_separation sep (Nat.succ_pos c)).mpr
+    ⟨closed,K,h.slack (Nat.le_succ c)⟩).chunked
+
+theorem chunkedAt_iff_closed_and_menu_of_letter_images (proj : RtLetterImages) (pos : 0 < c) :
+    A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ ∃ K, A.HasPrefixMenu K c :=
+  chunkedAt_iff_closed_and_menu_of_separation proj.separates pos
 
 /-- If RT is closed under existentially forgetting a letter track, the
 purely combinatorial menu condition suffices. No effectiveness of the
 menus, compatibility of neighboring menus, or bound on the depth of a
 backward scan is assumed. -/
 theorem chunked_iff_closed_and_menu_of_letter_images (proj : RtLetterImages) :
-    A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c := by
-  refine ⟨IsChunked.closed_and_menu,?_⟩
-  rintro ⟨⟨cl⟩,K,c,h⟩
-  exact ((MenuLinks.observable proj (h.slack (Nat.le_succ c)) (Nat.succ_pos c) cl).chunked cl).chunked
+    A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c :=
+  chunked_iff_closed_and_menu_of_separation proj.separates
 
 end CellularAutomata.Advice

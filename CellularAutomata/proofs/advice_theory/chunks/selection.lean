@@ -3,16 +3,57 @@ import CellularAutomata.proofs.advice_theory.chunks.projection
 /-!
 # Choosing a history without lookahead
 
-Assume RT is closed under direct letter images. A real-time test of the
-current annotated history, with at least one legal choice at each step,
-admits a causal real-time strategy. Impose a fixed priority on the next
-letter and check minimality at **every** prefix. Only then is it safe to
-forget the choice track: there is exactly one surviving history.
+Assume RT can separate disjoint direct images. For a total finite
+choice, a witness of failure of one option and simultaneous witnesses
+of failure of all the others give disjoint images. This gives a
+real-time policy even when validity of a given choice is not RT.
+
+For an RT policy check minimality at **every** prefix. There is
+exactly one surviving history, so its last symbol can be recovered
+by another separation, without general closure under direct images.
 -/
 
 namespace CellularAutomata.MenuTests
 
 variable {X D : Type} [Alphabet X] [Alphabet D] {P : Word (X × D) → Prop}
+
+theorem Projected.choose (sep : RtSeparatesImages) {legal : Word X → D → Prop}
+    (bad : ∀ d, Projected fun w => ¬legal w d) (total : ∀ w, ∃ d, legal w d) :
+    ∃ f : Word X → D, (∀ d, Test fun w => f w = d) ∧ ∀ w, legal w (f w) := by
+  classical
+  have const (p : Prop) : Test fun _ : Word X => p := Test.fold (fun _ _ => ()) () (fun _ => p)
+  have none (s : Finset D) : Projected fun w => ∀ d ∈ s, ¬legal w d := by
+    induction s using Finset.induction_on with
+    | empty => exact (of_test (const True)).congr fun _ => by simp
+    | @insert d s _ ih => exact ((bad d).conj ih).congr fun _ => by simp
+  have pick (s : Finset D) (Q : Word X → Prop) (q : Test Q)
+      (live : ∀ w, Q w → ∃ d ∈ s, legal w d) :
+      ∃ f : Word X → D, (∀ d, Test fun w => f w = d) ∧ ∀ w, Q w → legal w (f w) := by
+    induction s using Finset.induction_on generalizing Q with
+    | empty =>
+      exact ⟨fun _ => default,fun _ => const _,fun w h => by simpa using live w h⟩
+    | @insert d s _ ih =>
+      have either (w) (h : Q w) (no : ¬legal w d) : ∃ e ∈ s, legal w e := by
+        obtain ⟨e,mem,yes⟩ := live w h
+        exact ⟨e,(Finset.mem_insert.mp mem).resolve_left (by rintro rfl;contradiction),yes⟩
+      obtain ⟨L,t,go,stay⟩ := sep ((of_test q).conj (bad d)) (none s) (by
+        rintro w ⟨h,no⟩ rest
+        obtain ⟨e,mem,yes⟩ := either w h no
+        exact rest e mem yes)
+      obtain ⟨f,tests,ok⟩ := ih _ (q.conj t) (by
+        rintro w ⟨_,yes⟩
+        by_contra! no
+        exact stay w no yes)
+      refine ⟨fun w => if L w then f w else d,fun e => ?_,fun w h => ?_⟩
+      · refine ((t.conj (tests e)).disj (t.neg.conj (const (d = e)))).congr ?_
+        intro w
+        by_cases hit : L w <;> simp [hit]
+      · dsimp only
+        split
+        next yes => exact ok w ⟨h,yes⟩
+        next no => exact by_contra fun fail => no (go w ⟨h,fail⟩)
+  obtain ⟨f,tests,ok⟩ := pick Finset.univ _ (const True) (fun w _ => by simpa using total w)
+  exact ⟨f,tests,fun w => ok w trivial⟩
 
 namespace Selection
 
@@ -107,7 +148,7 @@ private theorem next (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++
 end Selection
 
 open Selection in
-theorem Test.select (proj : RtLetterImages) (h : Test P)
+theorem Test.select_of_separation (sep : RtSeparatesImages) (h : Test P)
     (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :
     ∃ (log : Word X → Word (X × D)) (key : Word X → D),
       log [] = [] ∧ (∀ w, P (log w)) ∧ (∀ w, (log w).map Prod.fst = w) ∧
@@ -127,12 +168,20 @@ theorem Test.select (proj : RtLetterImages) (h : Test P)
     obtain ⟨d,hd⟩ := Selection.next nil extend _ (run p) x
     have e := unique _ _ (run (p ++ [x])) hd (by simp [letters])
     simp [e,last]
-  · intro d
-    refine (((run_test h).conj (last_test (· = d))).image proj Prod.fst).congr fun w => ?_
-    constructor
-    · rintro ⟨t,⟨ok,hit⟩,rfl⟩
-      dsimp only
-      rwa [unique _ _ (run _) ok (letters _)]
-    · exact fun eq => ⟨_,⟨run w,eq⟩,letters w⟩
+  · have read (check : D → Prop) : Projected fun w => check (last (log w)) := by
+      refine (((run_test h).conj (last_test check)).project Prod.fst).congr fun w => ?_
+      constructor
+      · rintro ⟨t,⟨ok,hit⟩,rfl⟩
+        rwa [unique _ _ (run _) ok (letters _)]
+      · exact fun eq => ⟨_,⟨run w,eq⟩,letters w⟩
+    exact fun d => (read (· = d)).decide sep (read (· ≠ d))
+
+theorem Test.select (proj : RtLetterImages) (h : Test P)
+    (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :
+    ∃ (log : Word X → Word (X × D)) (key : Word X → D),
+      log [] = [] ∧ (∀ w, P (log w)) ∧ (∀ w, (log w).map Prod.fst = w) ∧
+      (∀ p x, log (p ++ [x]) = log p ++ [(x,key (p ++ [x]))]) ∧
+      ∀ d, Test fun w => key w = d :=
+  h.select_of_separation proj.separates nil extend
 
 end CellularAutomata.MenuTests

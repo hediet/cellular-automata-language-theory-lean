@@ -147,25 +147,28 @@ def Valid (A : Advice α β) (c : ℕ) (p : Word α) (u : I → Word β) :=
 
 abbrev Index (K : ℕ) := (Fin K × Bool) × (Fin K × Bool)
 
-theorem advance (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
-    (u : I → Word β) (prev : Valid A c p u) :
-    ∃ v : Index K → Word β, Valid A c (p ++ [a]) v ∧ ∀ i, Reach c u (v i) := by
-  obtain ⟨m,size,hit⟩ := h (p ++ [a])
-  obtain ⟨i,_,_⟩ := prev.2 []
+def Hits (A : Advice α β) (c : ℕ) (w : Word α) (u : I → Word β) (d : ℕ) (s : Word α) :=
+  ∃ i, u i <+: A (w ++ s) ∧ w.length - c*s.length ≤ (u i).length + d
+
+/-- Even an incorrect previous menu can be updated so as to preserve
+every request it *did* cover. This makes the choice total on arbitrary
+histories, without having to decide validity of the previous menu. -/
+theorem preserve (h : A.HasPrefixMenu K c) (w : Word α)
+    (u : I → Word β) (i : I) (closed : ∀ j k, ∃ l, u l = fork (u j) (u k)) :
+    ∃ v : Index K → Word β, (∀ j k, ∃ l, v l = fork (v j) (v k)) ∧
+      (∀ s, Hits A c w u (c+1) s → Hits A c w v 0 s) ∧ ∀ j, Reach c u (v j) := by
+  obtain ⟨m,size,hit⟩ := h w
   have ex : ∃ x, Reach c u x := ⟨u i,i,List.prefix_rfl,by omega⟩
   let raw := fun j : Fin K => m.toList.getD j.val []
-  choose f ok cover using fun j => bracket (Reach c u) ex (reach_closed prev.1) (raw j)
+  choose f ok cover using fun j => bracket (Reach c u) ex (reach_closed closed) (raw j)
   let v := fun j : Fin K × Bool => f j.1 j.2
-  refine ⟨pairs v,⟨pairs_closed v,?_⟩,fun j => reach_closed prev.1 (ok _ _) (ok _ _)⟩
-  intro s
+  refine ⟨pairs v,pairs_closed v,?_,fun j => reach_closed closed (ok _ _) (ok _ _)⟩
+  rintro s ⟨k,old,wide⟩
   obtain ⟨x,hx,pre,len⟩ := hit s
   obtain ⟨n,hn,eq⟩ := List.mem_iff_getElem.mp (Finset.mem_toList.mpr hx)
   let j : Fin K := ⟨n,lt_of_lt_of_le hn (by simpa using size)⟩
   have raw_eq : raw j = x := (List.getD_eq_getElem _ _ hn).trans eq
-  obtain ⟨k,old,wide⟩ := prev.2 (a :: s)
-  rw [show p ++ a :: s = (p ++ [a]) ++ s by simp] at old
-  rw [List.length_cons,Nat.mul_succ] at wide
-  let y := A ((p ++ [a]) ++ s)
+  let y := A (w ++ s)
   let z := y.take ((u k).length + (c+1))
   have reach : Reach c u z := ⟨k,UniformLocal.prefix_of_shorter old _ (by omega),
     by simp [z]⟩
@@ -179,8 +182,21 @@ theorem advance (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
   apply le_trans _ long
   rw [raw_eq]
   refine le_min len ?_
-  simp only [z,y,List.length_take,advice_len,List.length_append,List.length_singleton]
+  simp only [z,y,List.length_take,advice_len,List.length_append]
   omega
+
+theorem Hits.prev (p : Word α) (a : α) (u : I → Word β) (prev : Valid A c p u)
+    (s : Word α) : Hits A c (p ++ [a]) u (c+1) s := by
+  obtain ⟨k,old,wide⟩ := prev.2 (a :: s)
+  rw [List.length_cons,Nat.mul_succ] at wide
+  exact ⟨k,by simpa using old,by rw [List.length_append,List.length_singleton];omega⟩
+
+theorem advance (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
+    (u : I → Word β) (prev : Valid A c p u) :
+    ∃ v : Index K → Word β, Valid A c (p ++ [a]) v ∧ ∀ i, Reach c u (v i) := by
+  obtain ⟨i,_,_⟩ := prev.2 []
+  obtain ⟨v,closed,keep,grow⟩ := preserve h (p ++ [a]) u i prev.1
+  exact ⟨v,⟨closed,fun s => keep s (Hits.prev p a u prev s)⟩,grow⟩
 
 end MenuLinks
 

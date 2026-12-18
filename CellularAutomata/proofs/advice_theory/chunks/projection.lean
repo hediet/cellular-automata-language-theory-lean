@@ -7,10 +7,10 @@ import CellularAutomata.proofs.uniform_local.pace.compare
 /-!
 # A language-closure reduction for prefix menus
 
-`RtLetterImages` is a hypothesis, not an available closure theorem.
-It concerns *direct* images, i.e. existentially forgetting a track.
-We first derive bounded right quotients. Pack the prefix and an equally
-long witness into adjacent pairs, then check that expanding just the
+`RtLetterImages` would allow existentially forgetting any track. We
+will only need to separate **disjoint** images. Neither property is
+assumed as an axiom. To describe short suffixes by images, pack the
+prefix and an equally long witness into adjacent pairs, then check that expanding just the
 left tags recovers the proposed prefix. Shorter witnesses are handled by
 testing prefixes, not by giving the simulated machine extra time.
 -/
@@ -154,6 +154,107 @@ theorem equalAppend (f g : X → Word Y) (t : Word Y) :
 
 end Test
 
+/-- A witness is an extra track of the same length, checked in RT. -/
+def Projected (P : Word X → Prop) :=
+  ∃ (Y : Type) (_ : Alphabet Y) (f : Y → X) (R : Word Y → Prop), Test R ∧
+    P = fun w => ∃ v, R v ∧ v.map f = w
+
+theorem Test.project [Alphabet X] (f : X → Y) (h : Test P) :
+    Projected fun w => ∃ v, P v ∧ v.map f = w :=
+  ⟨X,inferInstance,f,P,h,rfl⟩
+
+namespace Projected
+
+theorem congr (h : Projected P) (eq : ∀ w, P w ↔ Q w) : Projected Q :=
+  (funext fun w => propext (eq w)) ▸ h
+
+variable [Alphabet X]
+
+theorem of_test (h : Test P) : Projected P :=
+  (h.project id).congr fun w => by simp
+
+theorem test (proj : RtLetterImages) (h : Projected P) : Test P := by
+  obtain ⟨Y,inst,f,R,t,rfl⟩ := h
+  exact t.image proj f
+
+theorem conj (h : Projected P) (k : Projected Q) : Projected fun w => P w ∧ Q w := by
+  obtain ⟨U,_,f,R,r,rfl⟩ := h
+  obtain ⟨V,_,g,S,s,rfl⟩ := k
+  let left := fun a : U × V => f a.1
+  let right := fun a : U × V => g a.2
+  have same : Test fun w => w.map left = w.map right := by
+    simp only [List.map_eq_flatMap]
+    exact Test.equal _ _
+  refine ((((r.pull Prod.fst).conj (s.pull Prod.snd)).conj same).project left).congr ?_
+  intro w
+  constructor
+  · rintro ⟨t,⟨⟨a,b⟩,eq⟩,rfl⟩
+    exact ⟨⟨_,a,List.map_map⟩,⟨_,b,List.map_map.trans eq.symm⟩⟩
+  · rintro ⟨⟨u,a,rfl⟩,v,b,e⟩
+    have len : v.length = u.length := by simpa using congrArg List.length e
+    have l : (u ⨂ v).map left = u.map f := by
+      conv_rhs => rw [← List.map_fst_zip (l₂ := v) len.ge,List.map_map]
+      rfl
+    refine ⟨u ⨂ v,⟨?_,?_⟩,l⟩
+    · rw [List.map_fst_zip len.ge,List.map_snd_zip len.le]
+      exact ⟨a,b⟩
+    rw [l,← e]
+    conv_lhs => rw [← List.map_snd_zip (l₁ := u) len.le,List.map_map]
+    rfl
+
+omit [Alphabet X] in
+theorem disj (h : Projected P) (k : Projected Q) : Projected fun w => P w ∨ Q w := by
+  obtain ⟨U,_,f,R,r,rfl⟩ := h
+  obtain ⟨V,_,g,S,s,rfl⟩ := k
+  let l := Sum.elim id (fun _ : V => (default : U))
+  let d := Sum.elim (fun _ : U => (default : V)) id
+  have yes := (r.pull l).conj (Test.marked Sum.isRight).neg
+  have no := (s.pull d).conj (Test.marked Sum.isLeft).neg
+  refine ((yes.disj no).project (Sum.elim f g)).congr ?_
+  intro w
+  constructor
+  · rintro ⟨t,(⟨ok,only⟩|⟨ok,only⟩),rfl⟩
+    · refine Or.inl ⟨_,ok,List.map_map.trans (List.map_congr_left ?_)⟩
+      rintro (x|y) mem
+      · rfl
+      exact (only ⟨_,mem,rfl⟩).elim
+    · refine Or.inr ⟨_,ok,List.map_map.trans (List.map_congr_left ?_)⟩
+      rintro (x|y) mem
+      · exact (only ⟨_,mem,rfl⟩).elim
+      rfl
+  · rintro (⟨u,ok,rfl⟩|⟨v,ok,rfl⟩)
+    · exact ⟨u.map Sum.inl,Or.inl (by simp [l,List.map_map,Function.comp_def,ok]),
+        by simp [List.map_map,Function.comp_def]⟩
+    · exact ⟨v.map Sum.inr,Or.inr (by simp [d,List.map_map,Function.comp_def,ok]),
+        by simp [List.map_map,Function.comp_def]⟩
+
+end Projected
+
+end MenuTests
+
+open MenuTests in
+/-- No requirement on words with neither witness. In particular, no
+recognizer for either of the two images is part of the conclusion. -/
+def RtSeparatesImages : Prop :=
+  ∀ {X : Type} [Alphabet X] {P Q : Word X → Prop}, Projected P → Projected Q →
+    (∀ w, P w → Q w → False) →
+    ∃ R, Test R ∧ (∀ w, P w → R w) ∧ ∀ w, Q w → ¬R w
+
+theorem RtLetterImages.separates (proj : RtLetterImages) : RtSeparatesImages := by
+  intro X _ P Q left _ disjoint
+  exact ⟨P,left.test proj,fun _ => id,fun w q p => disjoint w p q⟩
+
+namespace MenuTests
+
+open CellAutomaton Separation.Blocks
+
+variable {X Y : Type} {P : Word X → Prop}
+
+theorem Projected.decide [Alphabet X] (sep : RtSeparatesImages)
+    (yes : Projected P) (no : Projected fun w => ¬P w) : Test P := by
+  obtain ⟨R,t,l,r⟩ := sep yes no fun _ h n => n h
+  exact t.congr fun w => ⟨fun ok => by_contra fun n => r w n ok,l w⟩
+
 private def Ordered (w : Word (X ⊕ Y)) :=
   ∃ (p : Word X) (s : Word Y), w = p.map Sum.inl ++ s.map Sum.inr
 
@@ -238,15 +339,19 @@ private theorem pair_up (w : Word X) (n : ℕ) (len : w.length = 2*n) :
 
 variable [Alphabet X] [Alphabet Y] {R : Word (X ⊕ Y) → Prop}
 
-theorem Test.splitAt (proj : RtLetterImages) {P : Word (X ⊕ X) → Prop} (h : Test P) :
-    Test fun w => ∃ p s : Word X, w = p ++ s ∧ P (p.map Sum.inl ++ s.map Sum.inr) := by
-  refine ((ordered.conj h).image proj (Sum.elim id id)).congr ?_
+theorem Test.projectSplit {P : Word (X ⊕ X) → Prop} (h : Test P) :
+    Projected fun w => ∃ p s : Word X, w = p ++ s ∧ P (p.map Sum.inl ++ s.map Sum.inr) := by
+  refine ((ordered.conj h).project (Sum.elim id id)).congr ?_
   intro w
   constructor
   · rintro ⟨_,⟨⟨p,s,rfl⟩,ok⟩,rfl⟩
     exact ⟨p,s,by simp [List.map_map,Function.comp_def],ok⟩
   · rintro ⟨p,s,rfl,ok⟩
     exact ⟨_,⟨⟨p,s,rfl⟩,ok⟩,by simp [List.map_map,Function.comp_def]⟩
+
+theorem Test.splitAt (proj : RtLetterImages) {P : Word (X ⊕ X) → Prop} (h : Test P) :
+    Test fun w => ∃ p s : Word X, w = p ++ s ∧ P (p.map Sum.inl ++ s.map Sum.inr) :=
+  h.projectSplit.test proj
 
 omit [Alphabet X] [Alphabet Y] in
 private theorem roundUp (g : X → Word Y) (b : ℕ) (bound : ∀ x, (g x).length ≤ b)
@@ -269,25 +374,99 @@ private theorem roundUp (g : X → Word Y) (b : ℕ) (bound : ∀ x, (g x).lengt
 
 /-- Round a cut inside a chunk up to a chunk boundary. The overshoot
 is a single bounded word, guessed from a finite alphabet. -/
-theorem Test.prefixAppend (proj : RtLetterImages) (f g : X → Word Y) (a : Word Y) :
-    Test fun w => w.flatMap f ++ a <+: w.flatMap g := by
+theorem Projected.prefixAppend (f g : X → Word Y) (a : Word Y) :
+    Projected fun w => w.flatMap f ++ a <+: w.flatMap g := by
   let b := Finset.univ.sup fun x => (g x).length
   let T := {t : Word Y // t.length ≤ b}
   let : Fintype T := (List.finite_length_le Y b).fintype
-  have cut (t : T) : Test fun w => ∃ p s, w = p ++ s ∧
+  have cut : Projected fun w => ∃ t : T, ∃ p s, w = p ++ s ∧
       w.flatMap f ++ a ++ t.val = p.flatMap g := by
-    have eq := equalAppend (Sum.elim f f) (Sum.elim g (fun _ => [])) (a ++ t.val)
-    refine (eq.splitAt proj).congr fun w => exists_congr fun p => exists_congr fun s =>
-      and_congr_right fun e => ?_
+    have eq := Test.any fun t : T =>
+      Test.equalAppend (Sum.elim f f) (Sum.elim g (fun _ => [])) (a ++ t.val)
+    refine eq.projectSplit.congr fun w => ?_
+    rw [exists_comm (α := T)]
+    refine exists_congr fun p => ?_
+    rw [exists_comm (α := T)]
+    refine exists_congr fun s => ?_
+    rw [← exists_and_left]
+    refine exists_congr fun _ => and_congr_right fun e => ?_
     have empty : s.flatMap (fun _ => ([] : Word Y)) = [] := by simp
     simp [e,List.flatMap_map,empty]
-  refine (any cut).congr fun w => ⟨?_,roundUp g b (fun x =>
+  refine cut.congr fun w => ⟨?_,roundUp g b (fun x =>
     Finset.le_sup (f := fun y => (g y).length) (Finset.mem_univ x)) _ w⟩
   rintro ⟨t,p,s,rfl,eq⟩
   exact (show _ <+: p.flatMap g from ⟨t.val,eq⟩).trans ((List.prefix_append p s).flatMap g)
 
-theorem Test.half (proj : RtLetterImages) (h : Test R) :
-    Test fun p => ∃ s : Word Y, s.length = p.length ∧ R (p.map Sum.inl ++ s.map Sum.inr) := by
+theorem Test.prefixAppend (proj : RtLetterImages) (f g : X → Word Y) (a : Word Y) :
+    Test fun w => w.flatMap f ++ a <+: w.flatMap g :=
+  (Projected.prefixAppend f g a).test proj
+
+/-- A negative witness is a short right word, or a cut of the right
+word at the required length (up to one chunk) with no matching text. -/
+private theorem mismatch (f g : X → Word Y) :
+    Projected fun w => ¬ w.flatMap f <+: w.flatMap g := by
+  let units := fun {Z : Type} (h : Z → Word Y) x => (h x).map fun _ => ()
+  have short : Projected fun w => (w.flatMap g).length < (w.flatMap f).length := by
+    refine (Projected.prefixAppend (units g) (units f) [()]).congr fun w => ?_
+    unfold units
+    rw [← List.map_flatMap,← List.map_flatMap,List.map_const',List.map_const',
+      show [()] = List.replicate 1 () from rfl,List.replicate_append_replicate]
+    simp [List.prefix_replicate_iff]
+  let b := Finset.univ.sup fun x => (g x).length
+  let T := {t : Word Y // t.length ≤ b}
+  let : Fintype T := (List.finite_length_le Y b).fintype
+  let F := Sum.elim f f
+  let G := Sum.elim g (fun _ : X => [])
+  have length (t : T) : Test fun w => (w.flatMap F).length + t.val.length =
+      (w.flatMap G).length := by
+    refine (Test.equalAppend (units F) (units G) (t.val.map fun _ => ())).congr fun w => ?_
+    unfold units
+    rw [← List.map_flatMap,← List.map_flatMap,← List.map_append]
+    simp [List.map_const']
+  have wrong : Projected fun w => ∃ p s, w = p ++ s ∧
+      (∃ t : T, (w.flatMap f).length + t.val.length = (p.flatMap g).length) ∧
+      ¬ ∃ t : T, w.flatMap f ++ t.val = p.flatMap g := by
+    have eq := Test.any fun t : T => Test.equalAppend F G t.val
+    refine ((Test.any length).conj eq.neg).projectSplit.congr fun w =>
+      exists_congr fun p => exists_congr fun s => and_congr_right fun e => ?_
+    have empty : s.flatMap (fun _ => ([] : Word Y)) = [] := by simp
+    simp [e,F,G,List.flatMap_map,empty]
+  refine (short.disj wrong).congr fun w => ⟨?_,?_⟩
+  · rintro (lt|⟨p,s,rfl,⟨t,len⟩,no⟩) pre
+    · exact lt.not_ge pre.length_le
+    have left : (p ++ s).flatMap f <+: p.flatMap g := by
+      rcases List.prefix_or_prefix_of_prefix pre ((List.prefix_append p s).flatMap g) with h|h
+      · exact h
+      rw [h.eq_of_length_le (by omega)]
+    obtain ⟨z,eq⟩ := left
+    have := congrArg List.length eq
+    rw [List.length_append] at this
+    exact no ⟨⟨z,by have := t.property;omega⟩,eq⟩
+  · intro no
+    rcases lt_or_ge (w.flatMap g).length (w.flatMap f).length with lt|le
+    · exact .inl lt
+    obtain ⟨t,p,s,e,eq⟩ := roundUp g b (fun x =>
+      Finset.le_sup (f := fun y => (g y).length) (Finset.mem_univ x))
+      _ w (List.take_prefix (w.flatMap f).length _)
+    have len := congrArg List.length eq
+    rw [List.length_append,List.length_take,min_eq_left le] at len
+    refine .inr ⟨p,s,e,⟨t,len⟩,?_⟩
+    rintro ⟨z,h⟩
+    apply no
+    exact (show _ <+: p.flatMap g from ⟨z.val,h⟩).trans
+      (e.symm ▸ (List.prefix_append p s).flatMap g)
+
+theorem Test.prefixEnds (sep : RtSeparatesImages) (f g : X → Word Y) (a b : Word Y) :
+    Test fun w => w.flatMap f ++ a <+: w.flatMap g ++ b := by
+  let F := fun x : Option X => x.elim a f
+  let G := fun x : Option X => x.elim b g
+  have yes : Projected fun w => w.flatMap F <+: w.flatMap G :=
+    (Projected.prefixAppend F G []).congr fun _ => by rw [List.append_nil]
+  have t := (yes.decide sep (mismatch F G)).snoc none
+  exact (t.pull some).congr fun w => by simp [F,G,List.flatMap_map]
+
+theorem Test.projectHalf (h : Test R) :
+    Projected fun p => ∃ s : Word Y, s.length = p.length ∧ R (p.map Sum.inl ++ s.map Sum.inr) := by
   let emit := fun x : (X ⊕ Y) × (X ⊕ Y) => leftLetters x.1 ++ leftLetters x.2
   have eq (v : Word ((X ⊕ Y) × (X ⊕ Y))) :
       v.flatMap emit = (expand v).flatMap leftLetters := by
@@ -297,7 +476,7 @@ theorem Test.half (proj : RtLetterImages) (h : Test R) :
     refine (Test.equal (fun x => [x.2]) (fun x => emit x.1)).congr fun w => ?_
     rw [List.flatMap_map,List.map_eq_flatMap]
   have ok := (h.conj ordered).packed
-  refine (((ok.pull Prod.fst).conj graph).image proj Prod.snd).congr ?_
+  refine (((ok.pull Prod.fst).conj graph).project Prod.snd).congr ?_
   intro p
   constructor
   · rintro ⟨w,⟨⟨r,⟨v,s,e⟩⟩,out⟩,rfl⟩
@@ -313,10 +492,14 @@ theorem Test.half (proj : RtLetterImages) (h : Test R) :
     rw [List.map_fst_zip sz.le,List.map_snd_zip sz.ge,e,out]
     exact ⟨⟨⟨r,⟨p,s,rfl⟩⟩,rfl⟩,rfl⟩
 
-theorem Test.shortSuffix (proj : RtLetterImages) (h : Test R) :
-    Test fun p => ∃ s : Word Y, s.length ≤ p.length ∧ R (p.map Sum.inl ++ s.map Sum.inr) := by
-  have tail := (h.conj (Test.marked Sum.isRight)).somePrefix.half proj
-  refine ((h.pull Sum.inl).disj tail).congr ?_
+theorem Test.half (proj : RtLetterImages) (h : Test R) :
+    Test fun p => ∃ s : Word Y, s.length = p.length ∧ R (p.map Sum.inl ++ s.map Sum.inr) :=
+  h.projectHalf.test proj
+
+theorem Test.projectShortSuffix (h : Test R) :
+    Projected fun p => ∃ s : Word Y, s.length ≤ p.length ∧ R (p.map Sum.inl ++ s.map Sum.inr) := by
+  have tail := (h.conj (Test.marked Sum.isRight)).somePrefix.projectHalf
+  refine ((Projected.of_test (h.pull Sum.inl)).disj tail).congr ?_
   intro p
   constructor
   · rintro (r | ⟨s,len,v,pre,_,r,x,hx,h⟩)
@@ -338,29 +521,36 @@ theorem Test.shortSuffix (proj : RtLetterImages) (h : Test R) :
     rw [List.map_append,← List.append_assoc]
     exact List.prefix_append ..
 
+theorem Test.shortSuffix (proj : RtLetterImages) (h : Test R) :
+    Test fun p => ∃ s : Word Y, s.length ≤ p.length ∧ R (p.map Sum.inl ++ s.map Sum.inr) :=
+  h.projectShortSuffix.test proj
+
 end MenuTests
 
 open MenuTests in
-/-- The hypothesis used for suffix search is substantial. Even when
-the guessed half consists entirely of padding, removing it in RT
-already removes the extra time of every linear-time machine. -/
-theorem RtLetterImages.collapse (proj : RtLetterImages) (α : Type) [Alphabet α] :
+/-- Even separation removes the extra time of every LT machine: the
+padding witness is unique, so the negative answer has a witness too. -/
+theorem RtSeparatesImages.collapse (sep : RtSeparatesImages) (α : Type) [Alphabet α] :
     ℒ (CA_rt α) = ℒ (CA_lt α) := by
   refine Set.Subset.antisymm ca_rt_subset_ca_lt ?_
   rw [← ca_2n_eq_ca_lt]
   rintro L ⟨C,rfl⟩
   obtain ⟨D,ok⟩ := exists_main_ca_for_Lrev_x C
   have t : Test fun w => w ∈ D.L := ⟨D,fun _ => Iff.rfl⟩
-  have half := (t.pull (Sum.elim some (fun _ : Unit => none))).half proj
+  let read := Sum.elim some (fun _ : Unit => (none : Option α))
+  have witness {P : Word (Option α) → Prop} (h : Test P) :
+      Projected fun w => P (w.map some ++ List.replicate w.length none) := by
+    refine (h.pull read).projectHalf.congr fun w => ?_
+    simp only [read,List.map_append,List.map_map,Function.comp_def,Sum.elim_inl,Sum.elim_inr,
+      List.map_const']
+    exact ⟨fun ⟨_,eq,a⟩ => eq ▸ a,fun a => ⟨List.replicate w.length (),by simp,by simpa⟩⟩
   suffices h : Test fun w => w ∈ C.L by
     obtain ⟨E,spec⟩ := h
     exact ⟨E,Set.ext fun w => (spec w).symm⟩
-  refine half.congr fun w => ?_
-  simp only [List.map_append,List.map_map,Function.comp_def,Sum.elim_inl,Sum.elim_inr,
-    List.map_const']
-  constructor
-  · rintro ⟨s,len,accept⟩
-    exact (ok w _ len.ge).mp accept
-  · exact fun accept => ⟨List.replicate w.length (),by simp,(ok w _ (by simp)).mpr accept⟩
+  exact ((witness t).decide sep (witness t.neg)).congr fun w => ok w _ le_rfl
+
+theorem RtLetterImages.collapse (proj : RtLetterImages) (α : Type) [Alphabet α] :
+    ℒ (CA_rt α) = ℒ (CA_lt α) :=
+  RtSeparatesImages.collapse proj.separates α
 
 end CellularAutomata
