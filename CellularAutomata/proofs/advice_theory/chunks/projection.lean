@@ -199,6 +199,20 @@ private theorem ordered [Alphabet X] [Alphabet Y] : Test (Ordered (X := X) (Y :=
             cases t using List.reverseRecOn <;> simp
   exact (Test.fold step (false,true) (fun x => x.2)).congr inv
 
+theorem Test.padded [Alphabet X] : Test fun w : Word (Option X) =>
+    ∃ (p : Word X) (k : ℕ), w = p.map some ++ List.replicate k none := by
+  let tag := fun a : Option X => a.elim (Sum.inr ()) Sum.inl
+  let read := Sum.elim some (fun _ : Unit => (none : Option X))
+  have left (a : Option X) : read (tag a) = a := by cases a <;> rfl
+  refine (ordered.pull tag).congr fun w => ?_
+  constructor
+  · rintro ⟨p,s,eq⟩
+    refine ⟨p,s.length,?_⟩
+    simpa [List.map_map,Function.comp_def,left,read,List.map_const'] using
+      congrArg (List.map read) eq
+  · rintro ⟨p,k,rfl⟩
+    exact ⟨p,List.replicate k (),by simp [List.map_map,Function.comp_def,tag]⟩
+
 private def leftLetters : X ⊕ Y → Word X
   | .inl a => [a]
   | .inr _ => []

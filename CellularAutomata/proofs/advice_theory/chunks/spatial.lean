@@ -19,17 +19,21 @@ open CellAutomaton FiniteStateTransducer MarkedPrefix.LT
 variable {α β Γ : Type} [Alphabet α] [Alphabet β] [Alphabet Γ]
   {A : Advice α β} {B : Advice β Γ} {d : ℕ}
 
-def thenN (a : A.IsTimeAdvice (fun n => d*n)) (b : B.IsNTimeAdvice) :
-    (A.compose B).IsTimeAdvice (fun n => (d+1)*n) := by
+def sequence {t : ℕ → ℕ} (a : A.IsTimeAdvice (fun n => d*n)) (b : B.IsTimeAdvice t) :
+    (A.compose B).IsTimeAdvice (fun n => d*n + t n) := by
   let Q : QuiescentBorder := { C_orig := b.C }
-  let stage : B.IsNTimeAdvice := by
+  let stage : B.IsTimeAdvice t := by
     refine ⟨Q.C,fun w => ?_⟩
     rw [b.spec]
     refine List.map_congr_left fun i hi => ?_
     have := List.mem_range.mp hi
     rw [Q.spec w (by omega),ite_eq_left (by rw [WordCone_mem];omega)]
-  simp only [Nat.succ_mul]
   exact IsTimeAdvice.compose (StableTransform.timer d) a stage Q.C_border_quiescent
+
+private def thenN (a : A.IsTimeAdvice (fun n => d*n)) (b : B.IsNTimeAdvice) :
+    (A.compose B).IsTimeAdvice (fun n => (d+1)*n) := by
+  simp only [Nat.succ_mul]
+  exact sequence a b
 
 /-- For `n ≥ 2` hold the row from `d*n` through `2*d*(n-1)`.
 At the singleton deadline the input itself selects the answer. -/
