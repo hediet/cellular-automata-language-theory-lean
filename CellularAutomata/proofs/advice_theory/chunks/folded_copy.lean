@@ -1,4 +1,5 @@
 import CellularAutomata.proofs.advice_theory.chunks.packed_iff
+import CellularAutomata.proofs.advice_theory.chunks.binary_menu
 
 /-!
 # Two predictions with no slack
@@ -237,3 +238,19 @@ theorem folded_chunked_iff_lt : (folded A).IsChunked ↔ Nonempty A.IsLtAdvice :
     fun ⟨a⟩ => restartable_iff_chunked.mp (.old (folded_finite a))⟩
 
 end CellularAutomata.Chunks.PackedCopy
+
+namespace CellularAutomata.Advice
+
+open Chunks.PackedCopy
+
+/-- The two-entry binary case alone would solve the spatial LT question
+on all finite alphabets. The conclusion of the hypothesis does not
+prescribe any particular chunk width. -/
+theorem spatial_of_binary_two_converse
+    (claim : ∀ B : Advice Bool Bool, B.rt_closed → B.HasPrefixMenu 2 0 → B.IsChunked)
+    {α β : Type} [Alphabet α] [Alphabet β] {A : Advice α β} (cl : A.rt_closed) :
+    Nonempty (A.IsTimeAdvice (fun n => 7*n)) :=
+  folded_spatial ((zero_slack_converse_iff_binary 2).mpr claim _ _ _
+    (folded_closed cl).some (folded_menu A))
+
+end CellularAutomata.Advice

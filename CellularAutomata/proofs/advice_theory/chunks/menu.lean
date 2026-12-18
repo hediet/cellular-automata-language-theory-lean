@@ -75,26 +75,32 @@ theorem hasPrefixMenu_one_iff (c : ℕ) : A.HasPrefixMenu 1 c ↔ A.causal := by
     refine ⟨{A p},by simp,fun s => ⟨A p,by simp,?_,by simp⟩⟩
     rw [List.prefix_iff_eq_take,advice_len,← h.prefix, List.take_left]
 
-theorem hasPrefixMenu_zero_iff :
-    (∃ K, A.HasPrefixMenu K 0) ↔ A.finite_future_variation := by
+theorem hasPrefixMenu_zero_iff_card :
+    A.HasPrefixMenu K 0 ↔ ∀ p, (Set.univ.image (rel_repr A p)).encard ≤ K := by
   classical
   constructor
-  · rintro ⟨K,h⟩
-    choose m size hit using h
-    apply finite_future_variation_of_finset_bound K (fun p => (m p).image (List.take p.length))
-      (fun p => Finset.card_image_le.trans (size p))
-    intro p s
-    obtain ⟨u,hu,⟨t,eq⟩,len⟩ := hit p s
-    refine Finset.mem_image.mpr ⟨u,hu,?_⟩
-    rw [rel_repr,← eq,List.take_append_of_le_length (by simpa using len)]
-  · rintro ⟨K,bound⟩
-    refine ⟨K,fun p => ?_⟩
+  · intro h p
+    obtain ⟨m,size,hit⟩ := h p
+    let n := m.image (List.take p.length)
+    have card : n.card ≤ K := Finset.card_image_le.trans size
+    refine (Set.encard_mono (b := (n : Set _)) ?_).trans ?_
+    · rintro _ ⟨s,_,rfl⟩
+      obtain ⟨u,hu,⟨t,eq⟩,len⟩ := hit s
+      refine Finset.mem_image.mpr ⟨u,hu,?_⟩
+      rw [rel_repr,← eq,List.take_append_of_le_length (by simpa using len)]
+    · rw [Set.encard_coe_eq_coe_finsetCard]
+      exact_mod_cast card
+  · intro bound p
     have finite := Set.finite_of_encard_le_coe (bound p)
     refine ⟨finite.toFinset,?_,fun s => ⟨rel_repr A p s,
       finite.mem_toFinset.mpr ⟨s,Set.mem_univ _,rfl⟩,List.take_prefix ..,by simp [rel_repr]⟩⟩
     have size := bound p
     rw [← finite.coe_toFinset,Set.encard_coe_eq_coe_finsetCard] at size
     exact ENat.natCast_le_natCast.mp size
+
+theorem hasPrefixMenu_zero_iff :
+    (∃ K, A.HasPrefixMenu K 0) ↔ A.finite_future_variation :=
+  exists_congr fun _ => hasPrefixMenu_zero_iff_card
 
 namespace HasPrefixMenu
 
@@ -166,6 +172,39 @@ theorem isChunked_iff_exists_chunkedAt : A.IsChunked ↔ ∃ c, A.IsChunkedAt c 
     exact ⟨c,X,inst,T,f,fun x => (Finset.le_sup (f := fun a => (f a).length)
       (Finset.mem_univ x)).trans (Nat.le_succ c),run⟩
   · exact fun ⟨_,h⟩ => h.chunked
+
+/-- With at most one output per step, length preservation forces every
+chunk that occurs to be a singleton. -/
+theorem isChunkedAt_zero_iff : A.IsChunkedAt 0 ↔ Nonempty A.IsTwoStageAdvice := by
+  constructor
+  · rintro ⟨X,inst,T,f,width,run⟩
+    let out := fun x => (f x).headD default
+    have bound (v : Word X) : (v.flatMap f).length ≤ v.length := by
+      induction v with
+      | nil => exact le_rfl
+      | cons x v ih =>
+        rw [List.flatMap_cons,List.length_append,List.length_cons]
+        have := width x
+        omega
+    have single (v : Word X) (len : (v.flatMap f).length = v.length) :
+        v.map out = v.flatMap f := by
+      induction v with
+      | nil => rfl
+      | cons x v ih =>
+        rw [List.flatMap_cons,List.length_append,List.length_cons] at len
+        have := width x
+        have := bound v
+        obtain ⟨a,eq⟩ := List.length_eq_one_iff.mp (show (f x).length = 1 by omega)
+        rw [List.map_cons,List.flatMap_cons,ih (by omega)]
+        simp [out,eq]
+    have eq : T.advice.map out = A := by
+      apply advice_eq_iff
+      funext w
+      rw [map_apply,single _ (by rw [run];simp),run]
+    rw [← eq]
+    exact (hasPacketStages_zero_iff _).mp ((HasPacketStages.twoStage ⟨T,rfl⟩).map out)
+  · rintro ⟨⟨T,rfl⟩⟩
+    exact ⟨_,_,T,fun x => [x],fun _ => le_rfl,fun _ => List.flatMap_singleton' _⟩
 
 /-- One prediction per backward state. Only the suffix chunks are
 missing, so a maximum chunk length of `c+1` costs slope `c`. -/
