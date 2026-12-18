@@ -54,7 +54,7 @@ theorem SlopeMenu.packing {A : Advice α β} (h : SlopeMenu A) :
 
 /-- Greedily choose a shortest remaining continuation. Its required
 prefix is at least as long as every remaining requirement. -/
-private theorem greedy (A : Advice α β) (D k K : ℕ) (P : Word α → Prop)
+theorem menu_of_clash_bound (A : Advice α β) (D k K : ℕ) (P : Word α → Prop)
     (long : ∀ w, P w → k ≤ w.length)
     (bound : ∀ s : Finset (Word α), (∀ w ∈ s, P w) →
       (s : Set (Word α)).Pairwise (Clash A D k) → s.card ≤ K) :
@@ -179,7 +179,7 @@ theorem menu : SlopeMenu A := by
   let D := 2*span (cost p)
   refine ⟨D,64*p.slots+1,by unfold D;have := (gap_pos (cost p)).trans (span_ge (cost p));omega,?_⟩
   intro v
-  obtain ⟨s,size,hit⟩ := greedy A D v.length (64*p.slots)
+  obtain ⟨s,size,hit⟩ := menu_of_clash_bound A D v.length (64*p.slots)
     (fun w => v <+: w ∧ D*(w.length-v.length+1) ≤ v.length)
     (fun _ h => h.1.length_le) (pack p correct v)
   refine ⟨insert [] s,(Finset.card_insert_le _ _).trans (by omega),?_⟩

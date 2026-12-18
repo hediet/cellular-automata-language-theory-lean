@@ -50,7 +50,7 @@ import CellularAutomata.proofs.advice_theory.fuel.diagonal
 import CellularAutomata.proofs.advice_theory.fuel.separation
 import CellularAutomata.proofs.advice_theory.fuel.streams
 import CellularAutomata.proofs.advice_theory.intervals.colors
-import CellularAutomata.proofs.advice_theory.intervals.sharp
+import CellularAutomata.proofs.advice_theory.intervals.menu
 import CellularAutomata.proofs.causal_simulation
 import CellularAutomata.proofs.uniform_local
 import CellularAutomata.frontier
@@ -675,7 +675,7 @@ theorem result_colored_intervals {k : ℕ} {σ : Type} [Alphabet σ]
 
 /-- For schedules independent of the data, a *single* binary RT job
 tests the entire spatial LT class. It reverses each job, forcing the
-last bit to one. The geometric necessity is for uniform simulation. -/
+last bit to one. Semantic closure alone is tested assuming slack. -/
 theorem result_interval_schedule (S : Intervals.Schedule α) :
     let test := S.run Intervals.Schedule.markedReverse false
     (test.IsUniformlyLocallySimulatable ↔ S.tags.IsUniformlyLocallySimulatable ∧ S.Slack) ∧
@@ -685,6 +685,29 @@ theorem result_interval_schedule (S : Intervals.Schedule α) :
     (S.Slack → ((∀ {σ Θ : Type} [Alphabet σ] [Alphabet Θ] (F : Advice σ Θ), F.IsLtAdvice →
       ∀ blank, Nonempty (S.run F blank).rt_closed) ↔ Nonempty test.rt_closed)) :=
   ⟨S.marked_iff,S.all_iff_marked,S.closed_iff_marked⟩
+
+/-- The same test characterizes chunking. The plain menu converse
+holds when finitely many suffixes witness all possible flag prefixes.
+This hypothesis is on the flags, not the reversed data. -/
+theorem result_interval_chunked (S : Intervals.Schedule α) :
+    let test := S.run Intervals.Schedule.markedReverse false
+    (test.IsChunked ↔ S.tags.IsChunked ∧ S.Slack) ∧
+    ((∀ {σ Θ : Type} [Alphabet σ] [Alphabet Θ] (F : Advice σ Θ), F.IsLtAdvice →
+      ∀ blank, (S.run F blank).IsChunked) ↔ test.IsChunked) ∧
+    (S.tags.HasFiniteWitnesses →
+      (test.IsChunked ↔ Nonempty test.rt_closed ∧ ∃ K c, test.HasPrefixMenu K c)) :=
+  ⟨S.marked_chunked_iff,S.all_chunked_iff_marked,S.chunked_iff_closed_and_menu⟩
+
+/-- The combinatorial test preserves the slope, even for noncomputable
+jobs. If the flags have finite future variation, only the tail bound
+with that same coefficient matters. -/
+theorem result_interval_menus (S : Intervals.Schedule α) (c : ℕ) :
+    let test := S.run Intervals.Schedule.markedReverse false
+    ((∃ K, test.HasPrefixMenu K c) ↔ S.JobSamples c ∧ S.SlackAt c) ∧
+    ((∀ {σ Θ : Type} [Finite Θ] (F : Advice σ Θ) (b : Θ),
+      ∃ K, (S.run F b).HasPrefixMenu K c) ↔ ∃ K, test.HasPrefixMenu K c) ∧
+    (S.tags.finite_future_variation → ((∃ K, test.HasPrefixMenu K c) ↔ S.SlackAt c)) :=
+  ⟨S.marked_menu_iff c,S.all_menus_iff_marked c,fun v => S.marked_menu_iff_of_variation v c⟩
 
 /-- One locally timed packet layer escapes every finite fractional pipeline. -/
 theorem result_fieldwise_strict (band : Fractional.Band)

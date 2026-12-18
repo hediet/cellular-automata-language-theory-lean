@@ -169,6 +169,8 @@ def open_question_rt_closed_implies_lt_advice (A : Advice α Γ) :
 The forward implication is `Advice.IsChunked.closed_and_menu`. In the reverse
 direction the menu is purely combinatorial: no tests or links are supplied.
 The resulting chunk width need not equal the proposed slope plus one.
+For independent interval tests, `Intervals.Schedule.marked_converse_iff`
+reduces this question exactly to the boundary flags when there is slack.
 -/
 
 def chunkedPrefixMenu : Conjecture

@@ -1,5 +1,6 @@
 import CellularAutomata.proofs.advice_theory.intervals.closure
 import CellularAutomata.proofs.advice_theory.rev_is_rt_advice
+import CellularAutomata.proofs.advice_theory.chunks.collapse
 
 /-!
 # Running arbitrary spatial jobs on an independent data track
@@ -25,8 +26,10 @@ namespace Schedule
 
 variable {σ α Γ : Type} (S : Schedule σ)
 
-def Slack : Prop :=
-  ∃ D K : ℕ, ∀ w i l m, S.job w i = some (l,m) → m ≤ D*(w.length-(l+m))+K
+def SlackAt (D : ℕ) : Prop :=
+  ∃ K : ℕ, ∀ w i l m, S.job w i = some (l,m) → m ≤ D*(w.length-(l+m))+K
+
+def Slack : Prop := ∃ D, S.SlackAt D
 
 def tags : Advice σ (Option (Bool × Bool)) where
   f w := List.ofFn fun i : Fin w.length =>
@@ -110,6 +113,19 @@ theorem uniform (tags : S.tags.IsUniformlyLocallySimulatable) (room : S.Slack)
     (letterwise_simulatable _).comp tags
   exact Intervals.uniform hF (lift.retainInput.comp (letterwise_simulatable attach))
     (S.plan F blank slack)
+
+theorem chunked (tags : S.tags.IsChunked) (room : S.Slack)
+    {F : Advice α Γ} (hF : F.IsLtAdvice) (blank : Γ) :
+    (S.run F blank).IsChunked := by
+  obtain ⟨D,K,slack⟩ := room
+  obtain ⟨m,c,spec⟩ := packet hF blank D K
+  have prep : Advice.HasPacketStages 1 (S.prepare (α := α)) :=
+    (tags.prepared.one.retainLift Prod.fst).map attach
+  have eq : S.run F blank = S.prepare.compose c.readout :=
+    advice_eq_iff (funext fun x => (spec _ _ (by simp) (S.plan F blank slack x)).symm)
+  rw [eq]
+  exact (prep.advance ⟨m,c.restrict _ (by
+    rintro _ ⟨x,rfl⟩;exact ⟨_,by simp,S.plan F blank slack x⟩),fun _ _ => rfl⟩).chunked
 
 private def lastFlag : Advice Bool Bool where
   f w := List.ofFn fun i : Fin w.length => decide (i.val+1 = w.length)
