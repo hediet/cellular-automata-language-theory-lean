@@ -1,4 +1,3 @@
-import Mathlib.Data.Set.Finite.List
 import CellularAutomata.proofs.advice_theory.rt_closed.of_prefix_mem
 import CellularAutomata.proofs.conditional.binary
 import CellularAutomata.proofs.constructions.right_quotient_rt
@@ -137,11 +136,25 @@ theorem packed (h : Test P) : Test fun w => P (expand w) := by
   simp only [beq_iff_eq,hw,ite_false,decide_eq_true_eq]
   exact Bool.eq_iff_iff.mp (d w (List.length_pos_of_ne_nil hw))
 
-theorem equal (f g : X → Word Y) : Test fun w => w.flatMap f = w.flatMap g := by
-  have raw (k : X → Word Y) : Chunks.Guess (fun w => w.flatMap k) := by
-    refine ⟨X,_,ca_to_two_stage (ca_trace_id_word X),k,fun w => ?_⟩
-    rw [ca_to_two_stage_spec,ca_trace_id_scan_temporal];rfl
-  exact iff_rt.mpr ((raw f).equal_rt (raw g))
+omit [Alphabet Y] in
+private theorem raw (k : X → Word Y) : Chunks.Guess (fun w => w.flatMap k) := by
+  refine ⟨X,_,ca_to_two_stage (ca_trace_id_word X),k,fun w => ?_⟩
+  rw [ca_to_two_stage_spec,ca_trace_id_scan_temporal];rfl
+
+theorem equal (f g : X → Word Y) : Test fun w => w.flatMap f = w.flatMap g :=
+  iff_rt.mpr ((raw f).equal_rt (raw g))
+
+theorem isPrefix (f g : X → Word Y) : Test fun w => w.flatMap f <+: w.flatMap g :=
+  iff_rt.mpr ((raw f).prefix_rt (raw g))
+
+theorem prefixEnds (f g : X → Word Y) (a b : Word Y) :
+    Test fun w => w.flatMap f ++ a <+: w.flatMap g ++ b := by
+  have h := (isPrefix (fun x : Option X => x.elim a f) (fun x => x.elim b g)).snoc none
+  exact (h.pull some).congr fun w => by simp [List.flatMap_map]
+
+theorem prefixAppend (f g : X → Word Y) (a : Word Y) :
+    Test fun w => w.flatMap f ++ a <+: w.flatMap g :=
+  (prefixEnds f g a []).congr fun _ => by rw [List.append_nil]
 
 theorem equalEnds (f g : X → Word Y) (s t : Word Y) :
     Test fun w => w.flatMap f ++ s = w.flatMap g ++ t := by
@@ -353,117 +366,9 @@ theorem Test.splitAt (proj : RtLetterImages) {P : Word (X ⊕ X) → Prop} (h : 
     Test fun w => ∃ p s : Word X, w = p ++ s ∧ P (p.map Sum.inl ++ s.map Sum.inr) :=
   h.projectSplit.test proj
 
-omit [Alphabet X] [Alphabet Y] in
-private theorem roundUp (g : X → Word Y) (b : ℕ) (bound : ∀ x, (g x).length ≤ b)
-    (u : Word Y) (w : Word X) (pre : u <+: w.flatMap g) :
-    ∃ t : {t : Word Y // t.length ≤ b}, ∃ p s, w = p ++ s ∧ u ++ t.val = p.flatMap g := by
-  induction w using List.reverseRecOn with
-  | nil =>
-    simp at pre
-    exact ⟨⟨[],by simp⟩,[],[],rfl,by simp [pre]⟩
-  | append_singleton w x ih =>
-    rw [List.flatMap_append,List.flatMap_singleton] at pre
-    rcases List.prefix_or_prefix_of_prefix pre (List.prefix_append ..) with le | ge
-    · obtain ⟨t,p,s,rfl,eq⟩ := ih le
-      exact ⟨t,p,s ++ [x],List.append_assoc ..,eq⟩
-    obtain ⟨t,eq⟩ := pre
-    have h := congrArg List.length eq
-    rw [List.length_append,List.length_append] at h
-    have := ge.length_le
-    exact ⟨⟨t,by have := bound x;omega⟩,w ++ [x],[],by simp,by simpa using eq⟩
-
-/-- Round a cut inside a chunk up to a chunk boundary. The overshoot
-is a single bounded word, guessed from a finite alphabet. -/
 theorem Projected.prefixAppend (f g : X → Word Y) (a : Word Y) :
-    Projected fun w => w.flatMap f ++ a <+: w.flatMap g := by
-  let b := Finset.univ.sup fun x => (g x).length
-  let T := {t : Word Y // t.length ≤ b}
-  let : Fintype T := (List.finite_length_le Y b).fintype
-  have cut : Projected fun w => ∃ t : T, ∃ p s, w = p ++ s ∧
-      w.flatMap f ++ a ++ t.val = p.flatMap g := by
-    have eq := Test.any fun t : T =>
-      Test.equalAppend (Sum.elim f f) (Sum.elim g (fun _ => [])) (a ++ t.val)
-    refine eq.projectSplit.congr fun w => ?_
-    rw [exists_comm (α := T)]
-    refine exists_congr fun p => ?_
-    rw [exists_comm (α := T)]
-    refine exists_congr fun s => ?_
-    rw [← exists_and_left]
-    refine exists_congr fun _ => and_congr_right fun e => ?_
-    have empty : s.flatMap (fun _ => ([] : Word Y)) = [] := by simp
-    simp [e,List.flatMap_map,empty]
-  refine cut.congr fun w => ⟨?_,roundUp g b (fun x =>
-    Finset.le_sup (f := fun y => (g y).length) (Finset.mem_univ x)) _ w⟩
-  rintro ⟨t,p,s,rfl,eq⟩
-  exact (show _ <+: p.flatMap g from ⟨t.val,eq⟩).trans ((List.prefix_append p s).flatMap g)
-
-theorem Test.prefixAppend (proj : RtLetterImages) (f g : X → Word Y) (a : Word Y) :
-    Test fun w => w.flatMap f ++ a <+: w.flatMap g :=
-  (Projected.prefixAppend f g a).test proj
-
-/-- A negative witness is a short right word, or a cut of the right
-word at the required length (up to one chunk) with no matching text. -/
-private theorem mismatch (f g : X → Word Y) :
-    Projected fun w => ¬ w.flatMap f <+: w.flatMap g := by
-  let units := fun {Z : Type} (h : Z → Word Y) x => (h x).map fun _ => ()
-  have short : Projected fun w => (w.flatMap g).length < (w.flatMap f).length := by
-    refine (Projected.prefixAppend (units g) (units f) [()]).congr fun w => ?_
-    unfold units
-    rw [← List.map_flatMap,← List.map_flatMap,List.map_const',List.map_const',
-      show [()] = List.replicate 1 () from rfl,List.replicate_append_replicate]
-    simp [List.prefix_replicate_iff]
-  let b := Finset.univ.sup fun x => (g x).length
-  let T := {t : Word Y // t.length ≤ b}
-  let : Fintype T := (List.finite_length_le Y b).fintype
-  let F := Sum.elim f f
-  let G := Sum.elim g (fun _ : X => [])
-  have length (t : T) : Test fun w => (w.flatMap F).length + t.val.length =
-      (w.flatMap G).length := by
-    refine (Test.equalAppend (units F) (units G) (t.val.map fun _ => ())).congr fun w => ?_
-    unfold units
-    rw [← List.map_flatMap,← List.map_flatMap,← List.map_append]
-    simp [List.map_const']
-  have wrong : Projected fun w => ∃ p s, w = p ++ s ∧
-      (∃ t : T, (w.flatMap f).length + t.val.length = (p.flatMap g).length) ∧
-      ¬ ∃ t : T, w.flatMap f ++ t.val = p.flatMap g := by
-    have eq := Test.any fun t : T => Test.equalAppend F G t.val
-    refine ((Test.any length).conj eq.neg).projectSplit.congr fun w =>
-      exists_congr fun p => exists_congr fun s => and_congr_right fun e => ?_
-    have empty : s.flatMap (fun _ => ([] : Word Y)) = [] := by simp
-    simp [e,F,G,List.flatMap_map,empty]
-  refine (short.disj wrong).congr fun w => ⟨?_,?_⟩
-  · rintro (lt|⟨p,s,rfl,⟨t,len⟩,no⟩) pre
-    · exact lt.not_ge pre.length_le
-    have left : (p ++ s).flatMap f <+: p.flatMap g := by
-      rcases List.prefix_or_prefix_of_prefix pre ((List.prefix_append p s).flatMap g) with h|h
-      · exact h
-      rw [h.eq_of_length_le (by omega)]
-    obtain ⟨z,eq⟩ := left
-    have := congrArg List.length eq
-    rw [List.length_append] at this
-    exact no ⟨⟨z,by have := t.property;omega⟩,eq⟩
-  · intro no
-    rcases lt_or_ge (w.flatMap g).length (w.flatMap f).length with lt|le
-    · exact .inl lt
-    obtain ⟨t,p,s,e,eq⟩ := roundUp g b (fun x =>
-      Finset.le_sup (f := fun y => (g y).length) (Finset.mem_univ x))
-      _ w (List.take_prefix (w.flatMap f).length _)
-    have len := congrArg List.length eq
-    rw [List.length_append,List.length_take,min_eq_left le] at len
-    refine .inr ⟨p,s,e,⟨t,len⟩,?_⟩
-    rintro ⟨z,h⟩
-    apply no
-    exact (show _ <+: p.flatMap g from ⟨z.val,h⟩).trans
-      (e.symm ▸ (List.prefix_append p s).flatMap g)
-
-theorem Test.prefixEnds (sep : RtSeparatesImages) (f g : X → Word Y) (a b : Word Y) :
-    Test fun w => w.flatMap f ++ a <+: w.flatMap g ++ b := by
-  let F := fun x : Option X => x.elim a f
-  let G := fun x : Option X => x.elim b g
-  have yes : Projected fun w => w.flatMap F <+: w.flatMap G :=
-    (Projected.prefixAppend F G []).congr fun _ => by rw [List.append_nil]
-  have t := (yes.decide sep (mismatch F G)).snoc none
-  exact (t.pull some).congr fun w => by simp [F,G,List.flatMap_map]
+    Projected fun w => w.flatMap f ++ a <+: w.flatMap g :=
+  .of_test (Test.prefixAppend f g a)
 
 theorem Test.projectHalf (h : Test R) :
     Projected fun p => ∃ s : Word Y, s.length = p.length ∧ R (p.map Sum.inl ++ s.map Sum.inr) := by

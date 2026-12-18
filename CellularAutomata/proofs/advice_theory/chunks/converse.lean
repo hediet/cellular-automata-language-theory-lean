@@ -62,37 +62,36 @@ private theorem Keeps.ready {p : Word α} {a : α} {u v : I → Word β}
   obtain ⟨shape,keep⟩ := h ⟨prev.1,prev.2.1⟩
   exact ⟨shape.1,shape.2,fun s => keep s (Hits.prev p a u prev.2 s)⟩
 
-private theorem fork_test (sep : RtSeparatesImages) (z x y : X → Word β) :
+private theorem fork_test (z x y : X → Word β) :
     Test fun w => w.flatMap z = fork (w.flatMap x) (w.flatMap y) := by
-  have both (a : Word β) :=
-    (Test.prefixEnds sep z x a []).conj (Test.prefixEnds sep z y a [])
+  have both (a : Word β) := (Test.prefixAppend z x a).conj (Test.prefixAppend z y a)
   refine ((both []).conj (Test.all fun a => (both [a]).neg)).congr ?_
   exact fun w => by simp only [List.append_nil,fork_eq]
 
 omit [Alphabet β] in
-private theorem length_test (sep : RtSeparatesImages) (f : X → Word β) (r : ℕ) :
+private theorem length_test (f : X → Word β) (r : ℕ) :
     Test fun w => w.length ≤ (w.flatMap f).length + r := by
-  refine (Test.prefixEnds sep (fun _ => [()]) (fun x => (f x).map (fun _ => ())) []
+  refine (Test.prefixEnds (fun _ => [()]) (fun x => (f x).map (fun _ => ())) []
     (List.replicate r ())).congr ?_
   intro w
   rw [List.append_nil,← List.map_flatMap,← List.map_eq_flatMap]
   simp [List.map_const',List.replicate_append_replicate,List.prefix_replicate_iff]
 
-private theorem output_test (sep : RtSeparatesImages) (cl : A.rt_closed)
+private theorem output_test (cl : A.rt_closed)
     (π : X → α) (f : X → Word β) (z : Word β) :
     Test fun w => w.flatMap f ++ z <+: A (w.map π) := by
-  obtain ⟨C,ok⟩ := Test.prefixEnds sep (fun x : X × β => f x.1) (fun x => [x.2]) z []
+  obtain ⟨C,ok⟩ := Test.prefixAppend (fun x : X × β => f x.1) (fun x => [x.2]) z
   let elim := cl X π
   refine ⟨elim.map C,fun w => ?_⟩
   rw [elim.spec]
   change (A.lift π).annotate w ∈ C.L ↔ _
   rw [ok]
   dsimp only
-  rw [List.append_nil,← List.flatMap_map Prod.fst f,← List.map_eq_flatMap,annotate,
+  rw [← List.flatMap_map Prod.fst f,← List.map_eq_flatMap,annotate,
     List.map_snd_zip (by simp),List.map_fst_zip (by simp)]
   rfl
 
-private theorem hits_test (sep : RtSeparatesImages) (cl : A.rt_closed) (c r : ℕ)
+private theorem hits_test (cl : A.rt_closed) (c r : ℕ)
     (π : X → α) (f : I → X → Word β) (z : I → Word β) :
     ∃ P : Word (X ⊕ α) → Prop, Test P ∧ ∀ (w : Word X) (s : Word α),
       P (w.map Sum.inl ++ s.map Sum.inr) ↔
@@ -100,8 +99,8 @@ private theorem hits_test (sep : RtSeparatesImages) (cl : A.rt_closed) (c r : �
   let emit := fun i => Sum.elim (f i) (fun _ : α => [])
   let pad := fun _ : α => List.replicate (c+1) (default : β)
   let count := fun i => Sum.elim (f i) pad
-  have good := Test.any fun i => (output_test sep cl (Sum.elim π id) (emit i) (z i)).conj
-    (length_test sep (count i) ((z i).length+r))
+  have good := Test.any fun i => (output_test cl (Sum.elim π id) (emit i) (z i)).conj
+    (length_test (count i) ((z i).length+r))
   refine ⟨_,good,fun w s => exists_congr fun i => ?_⟩
   have empty : s.flatMap (fun _ => ([] : Word β)) = [] := by simp
   have size : (s.flatMap pad).length = (c+1)*s.length := by
@@ -114,7 +113,7 @@ private theorem hits_test (sep : RtSeparatesImages) (cl : A.rt_closed) (c r : �
     ((z i).length + r) ↔ _
   omega
 
-private theorem shape_test (sep : RtSeparatesImages) (f : I → X → Word β) (z : I → Word β) :
+private theorem shape_test (f : I → X → Word β) (z : I → Word β) :
     Test fun w => Shape (fun i => w.flatMap (f i) ++ z i) := by
   let F := fun i (x : Option X) => x.elim (z i) (f i)
   have empty : Test fun w => ∃ i, w.flatMap (F i) = [] := by
@@ -123,7 +122,7 @@ private theorem shape_test (sep : RtSeparatesImages) (f : I → X → Word β) (
     refine (Test.equal (F i) (fun _ => [])).congr fun w => ?_
     rw [show w.flatMap (fun _ => ([] : Word β)) = [] by simp]
   have closed := Test.all fun i => Test.all fun j =>
-    Test.any fun k => fork_test sep (F k) (F i) (F j)
+    Test.any fun k => fork_test (F k) (F i) (F j)
   exact (((empty.conj closed).snoc none).pull some).congr fun w => by
     simp [Shape,F,List.flatMap_map]
 
@@ -134,16 +133,16 @@ abbrev Move (I β : Type) (c : ℕ) := I → I × Piece β c
 def update (u : I → Word β) (d : Move I β c) (i : I) :=
   u (d i).1 ++ (d i).2.val
 
-private theorem failure (sep : RtSeparatesImages) (cl : A.rt_closed) (pos : 0 < c)
+private theorem failure (cl : A.rt_closed) (pos : 0 < c)
     (π : X → α) (f : I → X → Word β) (d : Move I β c) :
     Projected fun w : Word X => let u := fun i => w.flatMap (f i)
                                 ¬ Keeps A c (w.map π) u (update u d) := by
   let g := fun i => f (d i).1
   let z := fun i => (d i).2.val
-  have old := shape_test sep f (fun _ => [])
-  have new := shape_test sep g z
-  obtain ⟨P,p,prev⟩ := hits_test sep cl c (c+1) π f (fun _ => [])
-  obtain ⟨Q,q,next⟩ := hits_test sep cl c 0 π g z
+  have old := shape_test f (fun _ => [])
+  have new := shape_test g z
+  obtain ⟨P,p,prev⟩ := hits_test cl c (c+1) π f (fun _ => [])
+  obtain ⟨Q,q,next⟩ := hits_test cl c 0 π g z
   simp only [List.append_nil] at old prev
   have missed := (p.conj q.neg).projectShortSuffix
   refine ((Projected.of_test old).conj ((Projected.of_test new.neg).disj missed)).congr ?_
@@ -231,7 +230,7 @@ private theorem policy (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
   let D := Move I β c
   let X := α × (I → Piece β c)
   let emit := fun i (x : X) => (x.2 i).val
-  obtain ⟨pick,tests,ok⟩ := Projected.choose sep (failure sep cl pos Prod.fst emit)
+  obtain ⟨pick,tests,ok⟩ := Projected.choose sep (failure cl pos Prod.fst emit)
     (fun w => total h (w.map Prod.fst) (fun i => w.flatMap (emit i)))
   let M := reader α I β c
   have last (d : D) : Test fun t : Word (α × D) => (t.getLast?.map Prod.snd).getD d = d := by

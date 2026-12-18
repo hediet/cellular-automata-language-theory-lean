@@ -5,7 +5,8 @@ import CellularAutomata.proofs.uniform_local.centered.equivalence
 # Comparing two unchecked chunk outputs
 
 The two expansions need not have the input length, the same length,
-or matching chunk boundaries. Collect their packets independently.
+or matching chunk boundaries. Collect their packets independently and
+compare corresponding lanes, using `none` beyond the end of a stream.
 At time `n-p` cell `p` has seen its entire stream, so a single diagonal
 conjunction suffices. Save the extra tick only at the endpoint.
 -/
@@ -60,18 +61,12 @@ private def packet (q : ℕ) (y : Word Γ) (p : ℕ) :=
   if q*p < y.length then some (block q y (q*p)) else none
 
 omit [Alphabet Γ] in
-private theorem injective [NeZero q] {y z : Word Γ}
-    (h : ∀ p, packet q y p = packet q z p) : y = z := by
-  apply List.ext_getElem?
-  intro i
-  let j : Fin q := ⟨i%q,Nat.mod_lt _ (NeZero.pos _)⟩
-  have read (u : Word Γ) : (packet q u (i/q)).bind (· j) = u[i]? := by
-    have eq := Nat.div_add_mod i q
-    rw [packet]
-    split
-    · simp [block,j,eq]
-    · rw [List.getElem?_eq_none (by omega)];rfl
-  rw [← read,← read z,h]
+private theorem lane (u : Word Γ) (p : ℕ) (j : Fin q) :
+    (packet q u p).bind (· j) = u[q*p+j.val]? := by
+  rw [packet]
+  split
+  · rfl
+  · rw [List.getElem?_eq_none (by omega)];rfl
 
 private theorem complete [Alphabet X] [NeZero q] (f : X → Word Γ)
     (width : ∀ a, 2*(f a).length ≤ q) (x : Word X) (p : ℕ) :
@@ -89,22 +84,24 @@ private theorem complete [Alphabet X] [NeZero q] (f : X → Word Γ)
 
 private abbrev Pair (q : ℕ) (Γ : Type) := Option (Packet q Γ) × Option (Packet q Γ)
 
-private def test (q : ℕ) (Γ : Type) [Alphabet Γ] : CArtTransducer (Pair q Γ) Bool :=
+variable (R : Option Γ → Option Γ → Prop) [DecidableRel R]
+
+private def test (q : ℕ) : CArtTransducer (Pair q Γ) Bool :=
   let D := collect (Packet q Γ)
   ((D.map_embed (Option.map Prod.fst)) ⨂ (D.map_embed (Option.map Prod.snd))).map_project
-    fun a => decide (a.1 = a.2)
+    fun a => decide (∀ j, R (a.1.bind (· j)) (a.2.bind (· j)))
 
 private theorem run {Y : Type} [Alphabet X] [Alphabet Y] [NeZero q]
-    (f : X → Word Γ) (g : Y → Word Γ) (hf : ∀ a, 2*(f a).length ≤ q)
+    (empty : R none none) (f : X → Word Γ) (g : Y → Word Γ) (hf : ∀ a, 2*(f a).length ≤ q)
     (hg : ∀ b, 2*(g b).length ≤ q) (x : Word X) (y : Word Y)
     (n : ℕ) (hx : x.length = n) (hy : y.length = n) :
-    (check (test q Γ)).trace (((prepare f q).advice x) ⨂ ((prepare g q).advice y)) n = true ↔
-      x.flatMap f = y.flatMap g := by
+    (check (test R q)).trace (((prepare f q).advice x) ⨂ ((prepare g q).advice y)) n = true ↔
+      ∀ i : ℕ, R (x.flatMap f)[i]? (y.flatMap g)[i]? := by
   let v := ((prepare f q).advice x) ⨂ ((prepare g q).advice y)
   have size : ((prepare f q).advice x).length = ((prepare g q).advice y).length := by
     simp [hx,hy]
-  have entry (p : ℕ) : (test q Γ).comp v (n-p) (0+p) = true ↔
-      packet q (x.flatMap f) p = packet q (y.flatMap g) p := by
+  have entry (p : ℕ) : (test R q).comp v (n-p) (0+p) = true ↔
+      ∀ j, R ((packet q (x.flatMap f) p).bind (· j)) ((packet q (y.flatMap g) p).bind (· j)) := by
     have l := (complete f hf x p).1
     have r := (complete g hg y p).1
     rw [hx] at l
@@ -113,25 +110,31 @@ private theorem run {Y : Type} [Alphabet X] [Alphabet Y] [NeZero q]
     rw [← l,← r]
     simp only [comp_apply,map_embed_nextt_word,v,List.map_fst_zip size.le,List.map_snd_zip size.ge]
     rfl
-  have diag : (check (test q Γ)).trace v n = true ↔
-      ∀ p ≤ n, (test q Γ).comp v (n-p) (0+p) = true :=
+  have diag : (check (test R q)).trace v n = true ↔
+      ∀ p ≤ n, (test R q).comp v (n-p) (0+p) = true :=
     diagonal _ _ _ _
   rw [diag]
   simp only [entry]
   constructor
-  · intro h
-    apply injective (q := q)
-    intro p
-    rcases le_or_gt p n with le|gt
-    · exact h p le
-    · rw [(complete f hf x p).2 (by omega),(complete g hg y p).2 (by omega)]
-  · exact fun eq p _ => congrArg (packet q · p) eq
+  · intro h i
+    let j : Fin q := ⟨i%q,Nat.mod_lt _ (NeZero.pos _)⟩
+    have hit : R ((packet q (x.flatMap f) (i/q)).bind (· j))
+        ((packet q (y.flatMap g) (i/q)).bind (· j)) := by
+      rcases le_or_gt (i/q) n with le|gt
+      · exact h _ le j
+      rw [(complete f hf x _).2 (by omega),(complete g hg y _).2 (by omega)]
+      exact empty
+    simpa only [lane,j,Nat.div_add_mod] using hit
+  · intro h p _ j
+    rw [lane,lane]
+    exact h _
 
 end Compare
 
 open Compare in
-theorem Guess.equal_rt [Alphabet α] {u v : Word α → Word Γ} (h : Guess u) (k : Guess v) :
-    {w | u w = v w} ∈ ℒ (CA_rt α) := by
+theorem Guess.compare_rt [Alphabet α] {u v : Word α → Word Γ} (h : Guess u) (k : Guess v)
+    (R : Option Γ → Option Γ → Prop) [DecidableRel R] (empty : R none none) :
+    {w | ∀ i : ℕ, R (u w)[i]? (v w)[i]?} ∈ ℒ (CA_rt α) := by
   obtain ⟨X,finX,T,f,first⟩ := h
   obtain ⟨Y,finY,U,g,second⟩ := k
   let q := 1 + Finset.univ.sup (fun a => 2*(f a).length) +
@@ -145,21 +148,47 @@ theorem Guess.equal_rt [Alphabet α] {u v : Word α → Word Γ} (h : Guess u) (
       (by unfold q;omega)
   let V := zip_two_stage (compose_two_stage (prepare f q) T) (compose_two_stage (prepare g q) U)
   obtain ⟨M,_,ok⟩ := (show V.advice.IsTwoStageAdvice from ⟨V,rfl⟩).centered
-  let C := (saveOne (Pair q Γ) Bool).compile (check (test q Γ))
+  let C := (saveOne (Pair q Γ) Bool).compile (check (test R q))
   refine ℒ_CA_rt_iff.mpr ⟨fix_empty true (toRtCa (M.compile C)),?_⟩
   ext w
   rw [Set.mem_ofPred_eq]
   by_cases ne : w = []
-  · simp [ne,← first,← second]
-  have use : (M.compile C).trace w (w.length-1) = true ↔ u w = v w := by
+  · simp [ne,← first,← second,empty]
+  have use : (M.compile C).trace w (w.length-1) = true ↔ ∀ i : ℕ, R (u w)[i]? (v w)[i]? := by
     rw [ok Bool C w trivial ne]
     unfold C
     rw [saveOne_trace _ _ _ (by simp;omega),
       Nat.sub_add_cancel (List.length_pos_of_ne_nil ne)]
     simp only [V,zip_spec,compose_two_stage_spec,Function.comp_apply]
-    rw [run f g hf hg _ _ _ (advice_len ..) (advice_len ..),first,second]
+    rw [run R empty f g hf hg _ _ _ (advice_len ..) (advice_len ..),first,second]
   simp [ne]
   rw [← trace_L]
   exact use
+
+theorem Guess.equal_rt [Alphabet α] {u v : Word α → Word Γ} (h : Guess u) (k : Guess v) :
+    {w | u w = v w} ∈ ℒ (CA_rt α) := by
+  convert h.compare_rt k Eq rfl using 1
+  ext w
+  exact ⟨fun eq i => congrArg (·[i]?) eq,List.ext_getElem?⟩
+
+theorem Guess.prefix_rt [Alphabet α] {u v : Word α → Word Γ} (h : Guess u) (k : Guess v) :
+    {w | u w <+: v w} ∈ ℒ (CA_rt α) := by
+  convert h.compare_rt k (fun a b => a = none ∨ a = b) (.inl rfl) using 1
+  ext w
+  constructor
+  · intro pre i
+    by_cases hi : i < (u w).length
+    · right
+      rw [List.getElem?_eq_getElem hi,List.getElem?_eq_getElem (hi.trans_le pre.length_le),
+        pre.getElem hi]
+    exact .inl (List.getElem?_eq_none (not_lt.mp hi))
+  · intro agree
+    apply List.prefix_iff_eq_take.mpr
+    apply List.ext_getElem?
+    intro i
+    rw [List.getElem?_take]
+    split
+    next hi => exact (agree i).resolve_left (by simp [hi])
+    next hi => exact List.getElem?_eq_none (not_lt.mp hi)
 
 end CellularAutomata.Chunks
