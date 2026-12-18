@@ -53,7 +53,7 @@ def Predecessor (label : ℕ → ℤ → T.Slot → X) (t : ℕ) (p : ℤ) (x : 
   ∃ s q i, s < t ∧ arrival s q ≤ arrival t p ∧ frame s q + x.1.val + 1 = frame t p ∧
     label s q i = x.2 ∧ Stored T w s q i u
 
-def Earlier := Predecessor T w (fun s q => C.comp w s q)
+def Earlier := Predecessor T w (C.comp w)
 
 def memory (k : ℕ) (X : Type) := T.Control × Bool × (T.Slot → Summary k β (Fin 2 × X))
 
@@ -226,18 +226,19 @@ of the word, height, elapsed time, and the naming machine. -/
 theorem search_spec {t : ℕ} {p : ℤ} {i : T.Slot} {v : Word β}
     (inside : arrival t p < w.length) (hit : Stored T w t p i v) :
     Solves (Earlier T C w t p) v ((search T C).comp w t p i) := by
-  exact labelled_search T w (fun s q => C.comp w s q) (state T C w) (fun _ => rfl)
+  exact labelled_search T w (C.comp w) (state T C w) (fun _ => rfl)
     (step T C w) inside hit
 
-theorem search_center {P : T.Slot → Prop} (tracks : T.Tracks P) {i : T.Slot} (ok : P i)
-    {t : ℕ} {x : Fin 2 × X} (link : ((search T C).comp w (t+1) 0 i).1 = some x) :
-    ∃ j, P j ∧ x = (0,C.comp w t 0 j) := by
-  let f := fun d => state T C w t (move d)
+omit [Alphabet X] in
+theorem update_center {P : T.Slot → Prop} (tracks : T.Tracks P) {i : T.Slot} (ok : P i)
+    (f : Fin 3 → memory T (budget T) X) (labels : Fin 3 → T.Slot → X) {x : Fin 2 × X}
+    (link : (finish ((update T f labels).2.2 i)).1 = some x) :
+    ∃ j, P j ∧ x = (0,labels 1 j) := by
   let g := fun j : Fin 3 × T.Slot =>
     let s := (f j.1).2.2 j.2
     if j.1 = dir (f 1).2.1 then s else
-      name (skip (f 1).2.1 j.1 (f j.1).2.1,C.comp w t (move j.1) j.2) s
-  let Q := fun z : Fin 2 × X => ∃ j, P j ∧ z = (0,C.comp w t 0 j)
+      name (skip (f 1).2.1 j.1 (f j.1).2.1,labels j.1 j.2) s
+  let Q := fun z : Fin 2 × X => ∃ j, P j ∧ z = (0,labels 1 j)
   let s := fun d => (f d).1
   have marked (j : Fin 3 × T.Slot) (hj : j.1 = 1 ∧ P j.2) (b) :
       ∃ a, (g j).2.2 b = some a ∧ ∀ z, a.1 = some z → Q z := by
@@ -246,14 +247,18 @@ theorem search_center {P : T.Slot → Prop} (tracks : T.Tracks P) {i : T.Slot} (
     have diff : (1 : Fin 3) ≠ dir (f 1).2.1 := by unfold dir;split <;> decide
     simp only [g,ite_eq_right diff,name,Option.some.injEq]
     refine ⟨_,rfl,fun z eq => ⟨j,hj,?_⟩⟩
-    simpa [skip,move] using eq.symm
+    simpa [skip] using eq.symm
   obtain ⟨a,found,good⟩ := middle_first (tracks.step s i ok) g Q marked
     (Fin.last (budget T)) (middle_bound T s i)
-  change (finish ((state T C w (t+1) 0).2.2 i)).1 = some x at link
-  rw [step] at link
-  simp only [zero_add] at link
   change (finish (reduce g ((T.step s).2 i))).1 = some x at link
   rw [finish,found,Option.getD_some] at link
   exact good x link
+
+theorem search_center {P : T.Slot → Prop} (tracks : T.Tracks P) {i : T.Slot} (ok : P i)
+    {t : ℕ} {x : Fin 2 × X} (link : ((search T C).comp w (t+1) 0 i).1 = some x) :
+    ∃ j, P j ∧ x = (0,C.comp w t 0 j) := by
+  change (finish ((state T C w (t+1) 0).2.2 i)).1 = some x at link
+  rw [step] at link
+  simpa [move] using update_center T tracks ok _ _ link
 
 end CellularAutomata.UniformLocal.Diagonal
