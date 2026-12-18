@@ -17,6 +17,15 @@ def Advice.HasPrefixMenu (A : Advice α β) (K c : ℕ) : Prop :=
   ∀ p : Word α, ∃ menu : Finset (Word β), menu.card ≤ K ∧
     ∀ s : Word α, ∃ u ∈ menu, u <+: A (p ++ s) ∧ p.length - c*s.length ≤ u.length
 
+/-- Slope `c` permits at most `c+1` letters per step. A guess need
+not be length-preserving. -/
+def Chunks.GuessAt [Alphabet α] (g : Word α → Word β) (c : ℕ) : Prop :=
+  ∃ (X : Type) (_ : Alphabet X) (T : TwoStageAdvice α X) (f : X → Word β),
+    (∀ x, (f x).length ≤ c+1) ∧ ∀ w, (T.advice w).flatMap f = g w
+
+abbrev Advice.IsChunkedAt [Alphabet α] (A : Advice α β) (c : ℕ) : Prop :=
+  Chunks.GuessAt A.f c
+
 /-- The additive allowance in `depth` costs just one extra prediction
 for the empty suffix. On nonempty suffixes doubling the slope suffices. -/
 theorem UniformLocal.slopeMenu_iff_prefixMenu :
@@ -138,6 +147,18 @@ end HasPrefixMenu
 
 variable [Alphabet α] [Alphabet β]
 
+theorem IsChunkedAt.chunked (h : A.IsChunkedAt c) : A.IsChunked := by
+  obtain ⟨X,inst,T,f,_,run⟩ := h
+  exact ⟨X,inst,T,f,run⟩
+
+theorem isChunked_iff_exists_chunkedAt : A.IsChunked ↔ ∃ c, A.IsChunkedAt c := by
+  constructor
+  · rintro ⟨X,inst,T,f,run⟩
+    let c := Finset.univ.sup fun x => (f x).length
+    exact ⟨c,X,inst,T,f,fun x => (Finset.le_sup (f := fun a => (f a).length)
+      (Finset.mem_univ x)).trans (Nat.le_succ c),run⟩
+  · exact fun ⟨_,h⟩ => h.chunked
+
 /-- One prediction per backward state. Only the suffix chunks are
 missing, so a maximum chunk length of `c+1` costs slope `c`. -/
 theorem hasPrefixMenu_of_chunks [Alphabet Γ] (T : TwoStageAdvice α Γ) (f : Γ → Word β)
@@ -162,6 +183,10 @@ theorem hasPrefixMenu_of_chunks [Alphabet Γ] (T : TwoStageAdvice α Γ) (f : Γ
   rw [List.length_append,advice_len,List.length_append] at len
   rw [Nat.succ_mul] at bound
   omega
+
+theorem IsChunkedAt.prefixMenu (h : A.IsChunkedAt c) : ∃ K, A.HasPrefixMenu K c := by
+  obtain ⟨X,inst,T,f,width,run⟩ := h
+  exact ⟨_,hasPrefixMenu_of_chunks T f run width⟩
 
 theorem IsChunked.uniform (h : A.IsChunked) : A.IsUniformlyLocallySimulatable :=
   h.prepared.one.simulatable

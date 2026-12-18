@@ -199,7 +199,7 @@ private theorem advance_ready (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
   exact ⟨d,(show row = update u d from funext eq) ▸ ok⟩
 
 private theorem observable (proj : RtLetterImages) (h : A.HasPrefixMenu K c)
-    (pos : 0 < c) (cl : A.rt_closed) : A.HasObservableMenu := by
+    (pos : 0 < c) (cl : A.rt_closed) : A.HasObservableMenuAt c := by
   let I := Slot K
   let D := Move I β c
   have test := play_test (I := I) proj cl pos
@@ -219,7 +219,7 @@ private theorem observable (proj : RtLetterImages) (h : A.HasPrefixMenu K c)
         rw [tCellAutomatonWithAdvice.elem_L_iff,map_embed_L,annotate,
           List.map_fst_zip (by simp),spec] }
   refine ⟨I,inferInstance,fun w => play (log w),fun _ => by simp [first,play],fun w => ?_,
-    D,inferInstance,probe,fun d i => ⟨(d i).1,(d i).2.val,?_⟩⟩
+    D,inferInstance,probe,fun d i => ⟨(d i).1,(d i).2.val,(d i).2.property,?_⟩⟩
   · have ok := live w
     rw [input] at ok
     obtain ⟨i,pre,len⟩ := ok.2.2 []
@@ -235,6 +235,12 @@ end MenuLinks
 
 variable [Alphabet α] [Alphabet β]
 
+theorem chunkedAt_iff_closed_and_menu_of_letter_images (proj : RtLetterImages) (pos : 0 < c) :
+    A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ ∃ K, A.HasPrefixMenu K c := by
+  refine ⟨fun h => ⟨h.chunked.closed_and_menu.1,h.prefixMenu⟩,?_⟩
+  rintro ⟨⟨cl⟩,K,h⟩
+  exact (MenuLinks.observable proj h pos cl).chunked cl
+
 /-- If RT is closed under existentially forgetting a letter track, the
 purely combinatorial menu condition suffices. No effectiveness of the
 menus, compatibility of neighboring menus, or bound on the depth of a
@@ -249,6 +255,6 @@ theorem chunked_iff_closed_and_menu_of_letter_images (proj : RtLetterImages) :
     refine ⟨m,size,fun s => ?_⟩
     obtain ⟨u,mem,pre,len⟩ := hit s
     exact ⟨u,mem,pre,(Nat.sub_le_sub_left (Nat.mul_le_mul_right s.length (Nat.le_succ c)) _).trans len⟩
-  exact (MenuLinks.observable proj grow (Nat.succ_pos c) cl).chunked cl
+  exact ((MenuLinks.observable proj grow (Nat.succ_pos c) cl).chunked cl).chunked
 
 end CellularAutomata.Advice

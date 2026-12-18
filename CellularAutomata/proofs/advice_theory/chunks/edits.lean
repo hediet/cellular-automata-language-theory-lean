@@ -91,28 +91,44 @@ namespace Advice
 
 open CellAutomaton
 
-variable {α β : Type} {A : Advice α β}
+variable {α β : Type} {A : Advice α β} {c : ℕ}
+
+def HasMenuInAt (A : Advice α β) (tests : Set (Language α)) (c : ℕ) : Prop :=
+  ∃ (I : Type) (_ : Fintype I) (u : Word α → I → Word β), A.LinkedMenu c u ∧
+    ∀ i j (z : Word β), z.length ≤ c+1 → {w | u w i = u w.dropLast j ++ z} ∈ tests
 
 def HasMenuIn (A : Advice α β) (tests : Set (Language α)) : Prop :=
-  ∃ (I : Type) (_ : Fintype I) (c : ℕ) (u : Word α → I → Word β), A.LinkedMenu c u ∧
-    ∀ i j (z : Word β), z.length ≤ c+1 → {w | u w i = u w.dropLast j ++ z} ∈ tests
+  ∃ c, A.HasMenuInAt tests c
+
+theorem prefixMenu_iff_menuIn_univ_at :
+    (∃ K, A.HasPrefixMenu K c) ↔ A.HasMenuInAt Set.univ c := by
+  constructor
+  · rintro ⟨_,h⟩
+    obtain ⟨u,linked⟩ := h.link
+    exact ⟨_,inferInstance,u,linked,fun _ _ _ _ => trivial⟩
+  · rintro ⟨I,fin,u,linked,_⟩
+    exact ⟨_,linked.prefixMenu⟩
 
 theorem prefixMenu_iff_menuIn_univ :
     (∃ K c, A.HasPrefixMenu K c) ↔ A.HasMenuIn Set.univ := by
-  rw [prefixMenu_iff_linked]
-  simp [HasMenuIn]
+  rw [exists_comm]
+  exact exists_congr fun _ => prefixMenu_iff_menuIn_univ_at
 
 variable [Alphabet α] [Alphabet β]
 
-theorem IsChunked.menuIn_rt (h : A.IsChunked) : A.HasMenuIn (ℒ (CA_rt α)) := by
-  obtain ⟨cl⟩ := h.closed_and_menu.1
-  obtain ⟨I,inst,c,u,linked,g⟩ := h.observableMenu.guesses (rt_closed_implies_weak_rt_closed cl)
-  exact ⟨I,inferInstance,c,u,linked,fun i j z _ => (g i).edit_rt (g j) z⟩
+theorem IsChunkedAt.menuIn_rt (h : A.IsChunkedAt c) : A.HasMenuInAt (ℒ (CA_rt α)) c := by
+  obtain ⟨cl⟩ := h.chunked.closed_and_menu.1
+  obtain ⟨I,inst,u,linked,g⟩ := h.observableMenu.guesses (rt_closed_implies_weak_rt_closed cl)
+  exact ⟨I,inferInstance,u,linked,fun i j z _ => (g i).guess.edit_rt (g j).guess z⟩
 
-theorem LinkedMenu.guesses_of_tests {I : Type} [Fintype I] {c : ℕ} {u : Word α → I → Word β}
+theorem IsChunked.menuIn_rt (h : A.IsChunked) : A.HasMenuIn (ℒ (CA_rt α)) := by
+  obtain ⟨d,g⟩ := isChunked_iff_exists_chunkedAt.mp h
+  exact ⟨d,g.menuIn_rt⟩
+
+theorem LinkedMenu.guesses_of_tests {I : Type} [Fintype I] {u : Word α → I → Word β}
     (linked : A.LinkedMenu c u) (tests : ∀ i j (z : Word β), z.length ≤ c+1 →
       {w | u w i = u w.dropLast j ++ z} ∈ ℒ (CA_rt α)) :
-    ∀ i, Chunks.Guess (fun w => u w i) := by
+    ∀ i, Chunks.GuessAt (fun w => u w i) c := by
   classical
   obtain ⟨i0,_⟩ := linked.2.1 []
   let : Inhabited I := ⟨i0⟩
@@ -139,34 +155,43 @@ theorem LinkedMenu.guesses_of_tests {I : Type} [Fintype I] {c : ℕ} {u : Word �
     obtain ⟨j,z,len,eq⟩ := linked.2.2 p a i
     let e : E := (i,j,⟨z,len⟩)
     have yes := (check (p ++ [a]) e).mpr (by simpa [e] using eq)
-    refine ⟨j,z,fun q b same => ?_⟩
+    refine ⟨j,z,len,fun q b same => ?_⟩
     simpa [e] using (check (q ++ [b]) e).mp (by rw [same];exact yes)
-  exact ⟨i,[],fun p a eq => (occurs ⟨p,a,eq⟩).elim⟩
+  exact ⟨i,[],by simp,fun p a eq => (occurs ⟨p,a,eq⟩).elim⟩
 
 /-- For a linked family, semantic closure of an encoding per entry
 suffices to recover actual two-stage codes for **every** entry. -/
-theorem LinkedMenu.guesses_iff_closed {I : Type} [Fintype I] {c : ℕ}
+theorem LinkedMenu.guesses_iff_closed {I : Type} [Fintype I]
     {u : Word α → I → Word β} (linked : A.LinkedMenu c u) :
-    (∀ i, Chunks.Guess (fun w => u w i)) ↔
+    (∀ i, Chunks.GuessAt (fun w => u w i) c) ↔
     ∀ i, Chunks.ClosedExpansion (fun w => u w i) :=
-  ⟨fun g i => (g i).closedExpansion,
+  ⟨fun g i => (g i).guess.closedExpansion,
     fun h => linked.guesses_of_tests fun i j z _ => (h i).edit_rt (h j) z⟩
 
 theorem menuIn_rt_iff_closed_family :
-    A.HasMenuIn (ℒ (CA_rt α)) ↔
-      ∃ (I : Type) (_ : Fintype I) (c : ℕ) (u : Word α → I → Word β),
+    A.HasMenuInAt (ℒ (CA_rt α)) c ↔
+      ∃ (I : Type) (_ : Fintype I) (u : Word α → I → Word β),
         A.LinkedMenu c u ∧ ∀ i, Chunks.ClosedExpansion (fun w => u w i) := by
   constructor
-  · rintro ⟨I,fin,c,u,linked,tests⟩
-    exact ⟨I,fin,c,u,linked,linked.guesses_iff_closed.mp (linked.guesses_of_tests tests)⟩
-  rintro ⟨I,fin,c,u,linked,cl⟩
-  exact ⟨I,fin,c,u,linked,fun i j z _ => (cl i).edit_rt (cl j) z⟩
+  · rintro ⟨I,fin,u,linked,tests⟩
+    exact ⟨I,fin,u,linked,linked.guesses_iff_closed.mp (linked.guesses_of_tests tests)⟩
+  rintro ⟨I,fin,u,linked,cl⟩
+  exact ⟨I,fin,u,linked,fun i j z _ => (cl i).edit_rt (cl j) z⟩
+
+theorem HasMenuInAt.chunked (h : A.HasMenuInAt (ℒ (CA_rt α)) c)
+    (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunkedAt c := by
+  obtain ⟨I,fin,u,linked,tests⟩ := h
+  exact Chunks.of_guesses_at graph (fun i w => u w i) (linked.guesses_of_tests tests) linked.2.1
+
+theorem chunkedAt_iff_closed_and_menuIn_rt :
+    A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ A.HasMenuInAt (ℒ (CA_rt α)) c :=
+  ⟨fun h => ⟨h.chunked.closed_and_menu.1,h.menuIn_rt⟩,
+    fun ⟨⟨cl⟩,m⟩ => m.chunked (A.graph_language_in_ca_rt cl)⟩
 
 theorem HasMenuIn.chunked (h : A.HasMenuIn (ℒ (CA_rt α)))
     (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunked := by
-  obtain ⟨I,fin,c,u,linked,tests⟩ := h
-  exact Fractional.restartable_iff_chunked.mp (Chunks.of_guesses graph (fun i w => u w i)
-    (linked.guesses_of_tests tests) (fun w _ => linked.2.1 w))
+  obtain ⟨_,m⟩ := h
+  exact (m.chunked graph).chunked
 
 theorem chunked_iff_graph_and_menuIn_rt :
     A.IsChunked ↔ A.graph_language ∈ ℒ (CA_rt (α × β)) ∧ A.HasMenuIn (ℒ (CA_rt α)) :=

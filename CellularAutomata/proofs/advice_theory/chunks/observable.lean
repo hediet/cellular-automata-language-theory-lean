@@ -1,5 +1,5 @@
 import CellularAutomata.proofs.advice_theory.chunks.linked
-import CellularAutomata.proofs.advice_theory.chunks.guesses
+import CellularAutomata.proofs.uniform_local.pace.compare
 
 /-!
 # A language criterion for updating prefix menus
@@ -10,35 +10,104 @@ partition into advised RT languages. No test for which entry is correct is
 required. Incorrect entries need not even have the right length.
 -/
 
-namespace CellularAutomata.Advice
+namespace CellularAutomata
+
+namespace Chunks
+
+variable {α β I : Type} [Alphabet α] {g h : Word α → Word β} {c : ℕ}
+
+theorem GuessAt.guess (h : GuessAt g c) : Guess g := by
+  obtain ⟨X,inst,T,f,_,eq⟩ := h
+  exact ⟨X,inst,T,f,eq⟩
+
+open Classical in
+private theorem branch (x : GuessAt g c) (y : GuessAt h c) {L : Language α}
+    (test : L ∈ ℒ (CA_rt α)) : GuessAt (fun w => if w ∈ L then g w else h w) c := by
+  obtain ⟨X,instX,T,f,wf,eq⟩ := x
+  obtain ⟨Y,instY,U,k,wk,eq'⟩ := y
+  let signal := Advice.broadcastLanguage_two_stage_of_language_rt L test
+  let out := fun (b : Bool) (a : X × Y) => if b then f a.1 else k a.2
+  refine ⟨_,_,zip_two_stage (zip_two_stage T U) signal.witness,fun a => out a.2 a.1,?_,fun w => ?_⟩
+  · intro x
+    dsimp only [out]
+    split
+    · exact wf _
+    · exact wk _
+  rw [zip_spec,zip_spec,signal.spec]
+  let v := T.advice w ⨂ U.advice w
+  let b := decide (w ∈ L)
+  have run : (v ⨂ List.replicate w.length b).flatMap (fun a => out a.2 a.1) =
+      v.flatMap (out b) := by
+    conv_rhs =>
+      rw [← List.map_fst_zip (l₁ := v) (l₂ := List.replicate w.length b) (by simp [v]),
+        List.flatMap_map]
+    exact List.flatMap_congr fun a ha => congrArg (out · a.1)
+      (List.eq_of_mem_replicate (List.of_mem_zip ha).2)
+  refine run.trans ?_
+  by_cases hit : w ∈ L
+  · simp only [out,b,hit,decide_true,ite_true,v]
+    rw [← List.flatMap_map Prod.fst f,List.map_fst_zip (by simp),eq]
+  · simp only [out,b,hit,decide_false,Bool.false_eq_true,ite_false,v]
+    rw [← List.flatMap_map Prod.snd k,List.map_snd_zip (by simp),eq']
+
+/-- A finite graph-checked choice need not repack the outputs. Once
+the unrestricted construction gives a code for `A`, compare it to the
+original guesses and broadcast the test before expanding any chunks. -/
+theorem of_guesses_at [Alphabet β] [Fintype I] {A : Advice α β}
+    (graph : A.graph_language ∈ ℒ (CA_rt (α × β)))
+    (u : I → Word α → Word β) (compute : ∀ i, GuessAt (u i) c)
+    (hit : ∀ w, ∃ i, u i w = A w) : A.IsChunkedAt c := by
+  classical
+  have full : Guess A.f := Fractional.restartable_iff_chunked.mp
+    (of_guesses graph u (fun i => (compute i).guess) (fun w _ => hit w))
+  have partialCover (s : Finset I) : ∃ g, GuessAt g c ∧
+      ∀ w, (∃ i ∈ s, u i w = A w) → g w = A w := by
+    induction s using Finset.induction_on with
+    | empty =>
+      obtain ⟨i,_⟩ := hit []
+      exact ⟨_,compute i,by simp⟩
+    | @insert i s _ ih =>
+      obtain ⟨g,code,spec⟩ := ih
+      refine ⟨_,branch (compute i) code ((compute i).guess.equal_rt full),fun w h => ?_⟩
+      by_cases eq : u i w = A w
+      · exact (ite_eq_left eq).trans eq
+      obtain ⟨j,hj,e⟩ := h
+      exact (ite_eq_right eq).trans (spec w
+        ⟨j,(Finset.mem_insert.mp hj).resolve_left (by rintro rfl;contradiction),e⟩)
+  obtain ⟨g,code,ok⟩ := partialCover Finset.univ
+  have same : g = A.f := funext fun w => ok w (by simpa using hit w)
+  rwa [same] at code
+
+end Chunks
+
+namespace Advice
 
 open FiniteStateTransducer
 
-variable {α β Δ : Type} [Alphabet β] {A : Advice α β}
+variable {α β Δ : Type} [Alphabet β] {A : Advice α β} {c : ℕ}
 
-def HasObservableMenu (A : Advice α β) : Prop :=
+def HasObservableMenuAt (A : Advice α β) (c : ℕ) : Prop :=
   ∃ (I : Type) (_ : Alphabet I) (u : Word α → I → Word β),
     (∀ i, u [] i = []) ∧ (∀ w, ∃ i, u w i = A w) ∧
     ∃ (Δ : Type) (_ : Alphabet Δ) (probe : A.RtProbe Δ),
-      ∀ d i, ∃ j z, ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z
+      ∀ d i, ∃ j z, z.length ≤ c+1 ∧
+        ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z
+
+def HasObservableMenu (A : Advice α β) : Prop := ∃ c, A.HasObservableMenuAt c
 
 private theorem linked_of_updates {I : Type} [Alphabet I] [Alphabet Δ]
     {u : Word α → I → Word β} (empty : ∀ i, u [] i = []) (hit : ∀ w, ∃ i, u w i = A w)
-    (probe : A.RtProbe Δ) (step : ∀ d i, ∃ j z, ∀ p a, probe.value (p ++ [a]) = d →
-      u (p ++ [a]) i = u p j ++ z) : ∃ c, A.LinkedMenu c u := by
-  choose parent emit link using step
-  let c := Finset.univ.sup fun x : Δ × I => (emit x.1 x.2).length
-  refine ⟨c,empty,hit,fun p a i => ?_⟩
-  let d := probe.value (p ++ [a])
-  refine ⟨parent d i,emit d i,?_,link d i p a rfl⟩
-  exact (Finset.le_sup (f := fun x : Δ × I => (emit x.1 x.2).length)
-    (Finset.mem_univ (d,i))).trans (Nat.le_succ _)
+    (probe : A.RtProbe Δ) (step : ∀ d i, ∃ j z, z.length ≤ c+1 ∧
+      ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z) :
+    A.LinkedMenu c u := by
+  refine ⟨empty,hit,fun p a i => ?_⟩
+  obtain ⟨j,z,len,eq⟩ := step (probe.value (p ++ [a])) i
+  exact ⟨j,z,len,eq p a rfl⟩
 
 theorem HasObservableMenu.prefixMenu (h : A.HasObservableMenu) :
     ∃ K c, A.HasPrefixMenu K c := by
-  obtain ⟨I,inst,u,empty,hit,X,fin,probe,step⟩ := h
-  obtain ⟨c,linked⟩ := linked_of_updates empty hit probe step
-  exact ⟨_,c,linked.prefixMenu⟩
+  obtain ⟨d,I,inst,u,empty,hit,X,fin,probe,step⟩ := h
+  exact ⟨_,d,(linked_of_updates empty hit probe step).prefixMenu⟩
 
 private theorem diary_snoc [Alphabet Δ] (probe : A.RtProbe Δ) (p : Word α) (a : α) :
     probe.disclosure (p ++ [a]) = probe.disclosure p ++ [probe.value (p ++ [a])] := by
@@ -51,12 +120,12 @@ private theorem diary_snoc [Alphabet Δ] (probe : A.RtProbe Δ) (p : Word α) (a
 
 variable [Alphabet α]
 
-theorem IsChunked.observableMenu (h : A.IsChunked) : A.HasObservableMenu := by
-  obtain ⟨X,inst,T,f,run⟩ := h
+theorem IsChunkedAt.observableMenu (h : A.IsChunkedAt c) : A.HasObservableMenuAt c := by
+  obtain ⟨X,inst,T,f,width,run⟩ := h
   let probe := T.C.final_output_probe A
   let u := fun w i => (T.M.scanr_q i (probe.disclosure w)).flatMap f
   refine ⟨T.M.Q,inferInstance,u,fun _ => rfl,fun w => ⟨T.M.q0,?_⟩,
-    T.β,inferInstance,probe,fun d i => ⟨T.M.δ i d,f (T.M.f (T.M.δ i d)),?_⟩⟩
+    T.β,inferInstance,probe,fun d i => ⟨T.M.δ i d,f (T.M.f (T.M.δ i d)),width _,?_⟩⟩
   · unfold u probe
     rw [CArtTransducer.final_output_probe_disclosure]
     exact run w
@@ -65,19 +134,24 @@ theorem IsChunked.observableMenu (h : A.IsChunked) : A.HasObservableMenu := by
     rw [diary_snoc,scanr_q_append,List.flatMap_append]
     exact congrArg (_ ++ ·) (List.flatMap_singleton f _)
 
+theorem IsChunked.observableMenu (h : A.IsChunked) : A.HasObservableMenu := by
+  obtain ⟨d,g⟩ := isChunked_iff_exists_chunkedAt.mp h
+  exact ⟨d,g.observableMenu⟩
+
 theorem guesses_of_updates {I X : Type} [Alphabet I] [Alphabet X]
     {u : Word α → I → Word β} (empty : ∀ i, u [] i = [])
     (probe : A.RtProbe X) (C : CArtTransducer α X) (trace : ∀ w, C.trace_rt w = probe.disclosure w)
-    (step : ∀ d i, ∃ j z, ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z)
-    (i : I) : Chunks.Guess (fun w => u w i) := by
-  choose parent emit link using step
+    (step : ∀ d i, ∃ j z, z.length ≤ c+1 ∧
+      ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z)
+    (i : I) : Chunks.GuessAt (fun w => u w i) c := by
+  choose parent emit width link using step
   let M (i : I) : FiniteStateTransducer X (I × X) :=
     { Q := I × I × X
       q0 := (i,default)
       δ q d := (parent d q.1,q.1,d)
       f := Prod.snd }
   let out := fun z : I × X => emit z.2 z.1
-  refine ⟨_,inferInstance,⟨_,C,M i⟩,out,fun w => ?_⟩
+  refine ⟨_,inferInstance,⟨_,C,M i⟩,out,fun z => width z.2 z.1,fun w => ?_⟩
   change ((M i).scanr (C.trace_rt w)).flatMap out = _
   rw [trace]
   suffices ∀ q : (M i).Q, ((M i).scanr_q q (probe.disclosure w)).flatMap out = u w q.1 from
@@ -89,20 +163,22 @@ theorem guesses_of_updates {I X : Type} [Alphabet I] [Alphabet X]
     rw [diary_snoc,scanr_q_append,List.flatMap_append,ih,link _ q.1 p a rfl]
     exact congrArg (_ ++ ·) (List.flatMap_singleton out _)
 
-theorem HasObservableMenu.guesses (h : A.HasObservableMenu) (cl : A.weak_rt_closed) :
-    ∃ (I : Type) (_ : Alphabet I) (c : ℕ) (u : Word α → I → Word β),
-      A.LinkedMenu c u ∧ ∀ i, Chunks.Guess (fun w => u w i) := by
+theorem HasObservableMenuAt.guesses (h : A.HasObservableMenuAt c) (cl : A.weak_rt_closed) :
+    ∃ (I : Type) (_ : Alphabet I) (u : Word α → I → Word β),
+      A.LinkedMenu c u ∧ ∀ i, Chunks.GuessAt (fun w => u w i) c := by
   obtain ⟨I,inst,u,empty,hit,X,fin,probe,step⟩ := h
-  obtain ⟨c,linked⟩ := linked_of_updates empty hit probe step
-  exact ⟨I,inst,c,u,linked,guesses_of_updates empty probe (probe.cart cl)
+  exact ⟨I,inst,u,linked_of_updates empty hit probe step,guesses_of_updates empty probe (probe.cart cl)
     (probe.cart_trace_spec cl) step⟩
+
+theorem HasObservableMenuAt.chunked (h : A.HasObservableMenuAt c) (closed : A.rt_closed) :
+    A.IsChunkedAt c := by
+  obtain ⟨I,inst,u,linked,g⟩ := h.guesses (rt_closed_implies_weak_rt_closed closed)
+  exact Chunks.of_guesses_at (A.graph_language_in_ca_rt closed) (fun i w => u w i) g linked.2.1
 
 theorem HasObservableMenu.chunked (h : A.HasObservableMenu) (closed : A.rt_closed) :
     A.IsChunked := by
-  obtain ⟨I,inst,c,u,linked,g⟩ := h.guesses (rt_closed_implies_weak_rt_closed closed)
-  exact Fractional.restartable_iff_chunked.mp
-    (Chunks.of_guesses (A.graph_language_in_ca_rt closed) (fun i w => u w i) g
-      (fun w _ => linked.2.1 w))
+  obtain ⟨_,m⟩ := h
+  exact (m.chunked closed).chunked
 
 theorem chunked_iff_closed_and_observableMenu :
     A.IsChunked ↔ Nonempty A.rt_closed ∧ A.HasObservableMenu :=
@@ -133,4 +209,5 @@ theorem BoundedAnticipation.chunked_iff_closed_and_menu (h : A.BoundedAnticipati
   obtain ⟨t⟩ := h.weak_iff_twoStage.mp ⟨rt_closed_implies_weak_rt_closed cl⟩
   exact (HasPacketStages.twoStage t).chunked
 
-end CellularAutomata.Advice
+end Advice
+end CellularAutomata
