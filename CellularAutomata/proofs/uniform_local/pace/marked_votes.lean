@@ -37,9 +37,10 @@ private def pulse (D : CArtTransducer X Y) (flag : X → Bool) : CArtTransducer 
 private def save (D : CArtTransducer X Y) (flag : X → Bool) : CArtTransducer X Y :=
   (hold (pulse D flag)).map_project (·.getD default)
 
-private theorem saved (D : CArtTransducer X Y) (flag : X → Bool) (w : Word X) {k : ℕ}
+private theorem held (D : CArtTransducer X Y) (flag : X → Bool) (w : Word X) {k : ℕ}
     (pos : 0 < k) (le : k ≤ w.length) (tag : w.map flag = marker_list w.length k) :
-    (save D flag).trace w (w.length-1) = D.trace w (k-1) := by
+    ∀ t, (hold (pulse D flag)).trace w t =
+      if k-1 ≤ t then some (D.trace w (k-1)) else none := by
   have one (t : ℕ) : (pulse D flag).comp w t ↑(0 : ℕ) =
       if t = k-1 then some (D.trace w (k-1)) else none := by
     change (pulse D flag).trace w t = _
@@ -56,8 +57,40 @@ private theorem saved (D : CArtTransducer X Y) (flag : X → Bool) (w : Word X) 
       next eq => rw [eq]
       · rfl
     · simp [word_to_config,inWord,show t ≠ k-1 by omega]
-  rw [save,trace_eq_comp,comp_of_map_project,← Int.natCast_zero,hold_at _ w _ _ _ one,
-    ite_eq_left (by omega),Option.getD_some]
+  intro t
+  rw [trace_eq_comp,← Int.natCast_zero,hold_at _ w _ _ _ one]
+
+def gate (α : Type) [Alphabet α] : CArtTransducer (α × Bool) Bool :=
+  (hold (pulse (ca_trace_id_word (α × Bool)) Prod.snd)).map_project Option.isSome
+
+theorem gate_at [Alphabet α] (p : Word α) {k : ℕ} (pos : 0 < k) (le : k ≤ p.length) (t : ℕ) :
+    (gate α).trace (mark p k) t = decide (k-1 ≤ t) := by
+  rw [gate,trace_of_map_project,Function.comp_apply,
+    held _ _ _ pos (by simpa) (by simp)]
+  split <;> simp_all
+
+def marked (D : CArtTransducer (α × β) Y) (π : X → α) (flag : X → Bool)
+    [Alphabet β] : CArtTransducer (X × β) Y :=
+  save (D.map_embed (Option.map fun z => (π z.1,z.2))) (flag ∘ Prod.fst)
+
+theorem marked_at [Alphabet β] (A : Advice α β) (D : CArtTransducer (α × β) Y)
+    (π : X → α) (flag : X → Bool) (w : Word X) {k r : ℕ}
+    (pos : 0 < k) (low : k ≤ r) (high : r ≤ w.length)
+    (tag : (w.map flag).take r = marker_list r k) :
+    (marked D π flag).trace (((A.lift π).retainInput w).take r) (r-1) =
+      D.trace (A.retainInput (w.map π)) (k-1) := by
+  let v := (A.lift π).retainInput w
+  have cut : (v.take r).length = r := List.length_take_of_le (by simpa [v] using high)
+  have tags : (v.take r).map (flag ∘ Prod.fst) = marker_list (v.take r).length k := by
+    rw [cut,List.map_take,← List.map_map,show v.map Prod.fst = w from Advice.retainInput_fst ..,tag]
+  have erase : v.map (fun z => (π z.1,z.2)) = A.retainInput (w.map π) := by
+    apply List.ext_getElem (by simp [v])
+    intro i _ _
+    simp only [v,Advice.retainInput_apply,Advice.lift,List.getElem_map,List.getElem_zip]
+  rw [marked,save,trace_of_map_project,Function.comp_apply,
+    held _ _ _ pos (by rw [cut];exact low) tags,ite_eq_left (by omega),Option.getD_some,
+    map_embed_trace,List.map_take,erase,trace_eq_comp,trace_eq_comp,← Int.natCast_zero]
+  exact (LocalHorizon.comp_eq_take_of_cone _ _ (k-1) 0 r (by omega)).symm
 
 end Votes
 
@@ -80,41 +113,20 @@ theorem marked_lists (h : A.IsUniformlyLocallySimulatable) :
     (letterwise_simulatable (Prod.fst : α × Bool → α)).comp h
   obtain ⟨c,pos,K,all⟩ := frequent_lists uniform
   refine ⟨c,pos,K,fun b Y _ D => ?_⟩
-  let strip := fun z : (α × Bool) × β => (z.1.1,z.2)
-  let flag := fun z : (α × Bool) × β => z.1.2
-  let E := save (D.map_embed (Option.map strip)) flag
-  obtain ⟨M,out⟩ := all b Y E
+  obtain ⟨M,out⟩ := all b Y (marked D Prod.fst Prod.snd)
   refine ⟨M,fun p k hk le => ?_⟩
   have ready := out (mark p k) (List.ne_nil_of_length_pos (by simp;omega))
   rw [length_mark] at ready
   refine ⟨ready.1,fun s room => ready.2 (mark s 0) _ ?_⟩
-  let w := mark p k ++ mark s 0
-  let v := B.retainInput w
-  have len : v.length = p.length+s.length := by simp [v,w]
-  have letters : w.map Prod.fst = p ++ s := by simp [w]
-  have erase : v.map strip = A.retainInput (p ++ s) := by
-    rw [← letters]
-    apply List.ext_getElem (by simp [v])
-    intro i _ _
-    simp only [v,B,Advice.retainInput_apply,Advice.lift,List.getElem_map,List.getElem_zip,strip]
   refine ⟨Finset.Icc k (p.length-c*s.length),?_,fun r hr => ?_⟩
   · rw [Nat.card_Icc,length_mark,show p.length-c*s.length+1-k =
       p.length+1-(k+c*s.length) by omega]
     exact room
   obtain ⟨lower,higher⟩ := Finset.mem_Icc.mp hr
-  have cut : (v.take r).length = r := List.length_take_of_le (by omega)
-  have tags : (v.take r).map flag = marker_list (v.take r).length k := by
-    rw [cut,List.map_take,show flag = Prod.snd ∘ Prod.fst from rfl,← List.map_map,
-      show v.map Prod.fst = w from Advice.retainInput_fst ..]
-    unfold w
-    rw [List.map_append,bits,List.take_append_of_le_length (by rw [marker_list_len];omega),
-      marker_list_take (by omega)]
   refine ⟨by omega,by simp;omega,?_⟩
-  change E.trace (v.take r) (r-1) = _
-  unfold E
-  rw [← show (v.take r).length-1 = r-1 by rw [cut],
-    saved _ _ _ hk (by omega) tags,map_embed_trace,List.map_take,erase,
-    trace_eq_comp,trace_eq_comp,← Int.natCast_zero]
-  exact (LocalHorizon.comp_eq_take_of_cone _ _ (k-1) 0 r (by omega)).symm
+  rw [marked_at A _ _ _ _ hk lower (by simp;omega)]
+  · simp
+  rw [List.map_append,bits,List.take_append_of_le_length (by rw [marker_list_len];omega),
+    marker_list_take (by omega)]
 
 end CellularAutomata.UniformLocal.Pace
