@@ -12,6 +12,7 @@ import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
+import CellularAutomata.proofs.advice_theory.fractional.collapse
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
 import CellularAutomata.proofs.advice_theory.fractional.strict
 import CellularAutomata.proofs.advice_theory.fuel.diagonal
@@ -34,8 +35,8 @@ open Conjecture (conjectured)
 def singleStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
     Conjecture (singleStageAdvices α Γ = Advice.rtClosedAdvices α Γ) := conjectured
 
-/-- The weaker completeness question allows bands to differ between stages.
-`singleStage_eq_rtClosed_iff` separates this question from iteration collapse. -/
+/-- Allow bands to differ between stages. `singleStage_eq_finiteStage`
+shows that even this freedom does not enlarge the class. -/
 def finiteStageMaximality (α Γ : Type) [Alphabet α] [Alphabet Γ] :
     Conjecture (finiteStageAdvices α Γ = Advice.rtClosedAdvices α Γ) := conjectured
 
@@ -69,13 +70,12 @@ theorem finiteStageMaximality_iff (α Γ : Type) [Alphabet α] [Alphabet Γ] :
   · exact fun h => Set.Subset.antisymm finiteStage_subset_rtClosed
       ((single_of_subsingleton h).trans singleStage_subset_finiteStage)
 
-/-- Collapse of finite iteration to one stage remains a separate question. -/
+/-- Iteration collapses, so both maximality questions have the same answer. -/
 theorem singleStageMaximality_iff (α Γ : Type) [Alphabet α] [Alphabet Γ] :
     (singleStageMaximality α Γ).statement ↔ Subsingleton Γ := by
   change singleStageAdvices α Γ = Advice.rtClosedAdvices α Γ ↔ _
-  exact ⟨fun eq => (finiteStageMaximality_iff α Γ).mp (singleStage_eq_rtClosed_iff.mp eq).2,
-    fun h => Set.Subset.antisymm (singleStage_subset_finiteStage.trans finiteStage_subset_rtClosed)
-      (single_of_subsingleton h)⟩
+  rw [singleStage_eq_finiteStage]
+  exact finiteStageMaximality_iff α Γ
 
 theorem finiteStageMaximality_refuted : ¬(finiteStageMaximality Bool Bool).statement :=
   finiteStage_ssubset_rtClosed.ne

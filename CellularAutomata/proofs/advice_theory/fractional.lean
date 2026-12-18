@@ -1,4 +1,5 @@
 import CellularAutomata.proofs.advice_theory.fractional.unaligned
+import CellularAutomata.proofs.advice_theory.fractional.collapse
 import CellularAutomata.proofs.advice_theory.fractional.separation
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
 import CellularAutomata.proofs.advice_theory.fractional.strict
@@ -14,6 +15,9 @@ of that prefix. `Bent.rt_closed` eliminates any such producer and its marker.
 for an externally specified eliminable selector, without requiring exact packing.
 `singleStageAdvicesAt` postprocesses a bent readout by one right-to-left scan;
 `finiteStageAdvices` permits fixed finite compositions and parallel pairs.
+`singleStage_eq_finiteStage` collapses these pipelines to one stage, possibly
+in a different band. Equivalently, require an RT graph and an exact finite
+forecast bank on sufficiently short continuations (`HasNearCover`).
 Two-stage advice is strictly below even one layer on nontrivial alphabets.
 The logarithmic marker separates the classes even on unary inputs with
 Boolean output. It is also spatially computable in linear time.

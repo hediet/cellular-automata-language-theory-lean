@@ -685,8 +685,7 @@ theorem result_interval_schedule (S : Intervals.Schedule α) :
       ∀ blank, Nonempty (S.run F blank).rt_closed) ↔ Nonempty test.rt_closed)) :=
   ⟨S.marked_iff,S.all_iff_marked,S.closed_iff_marked⟩
 
-/-- One locally timed packet layer escapes every finite fractional pipeline.
-This is a non-inclusion, not a collapse of either stage syntax. -/
+/-- One locally timed packet layer escapes every finite fractional pipeline. -/
 theorem result_fieldwise_strict (band : Fractional.Band)
     (hα : 2 ≤ Fintype.card α) (hΓ : 2 ≤ Fintype.card Γ) :
     (∃ (a : α) (code : α → Γ) (blank : Γ),
@@ -707,6 +706,22 @@ theorem result_fractional_advice_hierarchy (hα : 2 ≤ Fintype.card α) (hΓ : 
     Fractional.finiteStageAdvices α Γ ⊆ Advice.rtClosedAdvices α Γ :=
   ⟨Fractional.twoStage_ssubset_singleStage hα hΓ,
     Fractional.singleStage_subset_finiteStage, Fractional.finiteStage_subset_rtClosed⟩
+
+/-- Finite iteration and parallelism cost no additional ordinary fractional
+stages. One may change the band, but cannot restart it at field boundaries. -/
+theorem result_fractional_collapse :
+    Fractional.singleStageAdvices α Γ = Fractional.finiteStageAdvices α Γ :=
+  Fractional.singleStage_eq_finiteStage
+
+/-- Exact predictions for short continuations. The forecasts have spatial
+LT implementations; only their one-letter edits have to be RT tests. -/
+theorem result_fractional_forecasts (A : Advice α Γ) :
+    A ∈ Fractional.singleStageAdvices α Γ ↔ A.graph_language ∈ ℒ (CA_rt (α × Γ)) ∧
+      ∃ (D : ℕ) (I : Type) (_ : Alphabet I) (B : I → Advice α Γ),
+        Fractional.Reader.Edits B ∧ (∀ i, Nonempty (B i).IsLtAdvice) ∧
+        Fractional.CoversNear A D B :=
+  Fractional.singleStage_iff_graph_and_nearCover.trans
+    (and_congr_right fun _ => Fractional.nearCover_iff_edits)
 
 /-- A single binary advice violates the late-prefix bound for all finite
 fractional pipelines, even allowing different bands on parallel branches. -/

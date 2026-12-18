@@ -1,7 +1,7 @@
 # Time and advice in one-dimensional cellular automata
 
 [![Build and axiom audit](https://github.com/hediet/cellular-automata-language-theory-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/hediet/cellular-automata-language-theory-lean/actions/workflows/ci.yml)
-**97 KLOC across 463 Lean files** · [Papers](papers/) · [Formal statements](CellularAutomata/Challenge.lean) · [Proof guide](CellularAutomata/README.md)
+**97 KLOC across 465 Lean files** · [Papers](papers/) · [Formal statements](CellularAutomata/Challenge.lean) · [Proof guide](CellularAutomata/README.md)
 
 A line of identical cells updates in parallel. Each cell sees only itself and its two neighbors. After *n* − 1 rounds, the leftmost cell can first hear from the rightmost letter of an *n*-letter input.
 
@@ -75,6 +75,7 @@ In other words, instead of reversing every real-time language, it suffices to re
 | [Two-stage advice](papers/advice.pdf) | **Two-stage ⇔ weakly RT-closed ∧ finite RT disclosure**<br>Two-stage means a trace followed by a right-to-left finite-state scan. Finite RT disclosure means such a scan can recover the advice from the answers to a fixed finite set of advised real-time tests on each prefix. |
 | [Fractional prefixes](papers/fractional.pdf) | **For every rational 0 ≤ *a* < *b* < 1, there is a cut ℓ with *an* < ℓ(*n*) < *bn* eventually, such that every linear-time transformation of the selected prefix is RT-closed.**<br>The same cut works for every transformation. Pad its output to length *n* with blanks. The result holds even alongside a full real-time trace. |
 | [Strict hierarchy](papers/fractional.pdf) | **Two-stage advice ⊊ one fractional stage**<br>A fractional stage allows a computation on the selected prefix alongside the trace before the backward scan. It can mark position ⌊log₂ *n*⌋. No two-stage machine can do this, even on unary input. |
+| [Fractional composition](CellularAutomata/proofs/advice_theory/fractional/collapse.lean) | **One fractional stage = finitely many fractional stages.** Compositions and parallel branches may each choose their own band. A single stage in a possibly different band suffices. |
 | [Fieldwise prefixes](CellularAutomata/proofs/advice_theory/fields/prefix.lean) | **One fractional cut works independently on arbitrarily many fields.** Only starts are needed, not lengths or cuts. Each isolated linear-time transformation is padded within its field. One locally clocked packet layer suffices. |
 | [Overlapping jobs](CellularAutomata/proofs/advice_theory/intervals/colors.lean) | **Fixed finite colors permit overlapping linear-time jobs.** Within each color jobs are disjoint, tags must be RT-closed, and job length is bounded by a constant times the remaining global tail plus a constant. |
 | [Uniform simulation](papers/uniform.pdf) | **Finite stages ⊆ uniformly simulatable ⊆ RT-closed**<br>Both finite-stage constructions admit a local simulation chosen before seeing the machine that uses the advice, without inspecting its states. |

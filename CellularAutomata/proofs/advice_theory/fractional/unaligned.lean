@@ -159,6 +159,32 @@ private theorem masked_prefix {F : Advice α Γ} (hF : F.IsLtAdvice) (blank : Γ
       List.getElem?_eq_none (by simpa only [advice_len] using Nat.le_of_not_gt hi :
         (prefixTransform l F blank w).length ≤ i)]
 
+/-- If the work prefix fits inside `p`, only the restriction of the mask
+to `p` is needed, even when the inner cut was selected on `p ++ s`. -/
+theorem masked_prefix_take {F : Advice α Γ} (hF : F.IsLtAdvice) (blank : Γ) :
+    ∃ G : Advice (α × Bool) Γ, Nonempty G.IsLtAdvice ∧
+      ∀ (l outer : BoundedSelector) (p s : Word α), 2 ≤ outer p.length →
+        l (p ++ s).length ≤ outer p.length →
+        prefixTransform outer G blank (p ⨂ (mask l α (p ++ s)).take p.length) =
+          (prefixTransform l F blank (p ++ s)).take p.length := by
+  refine ⟨_,⟨maskedLT hF blank⟩,fun l outer p s hm fit => ?_⟩
+  have le := fit.trans (outer.bound _)
+  let inner : BoundedSelector := ⟨fun n => min (l (p ++ s).length) n,fun _ => min_le_right ..⟩
+  have len : inner p.length = l (p ++ s).length := min_eq_left le
+  have visible : (mask l α (p ++ s)).take p.length = mask inner α p := by
+    apply List.ext_getElem (by simp)
+    intro i _ hi
+    have hp : i < p.length := by simpa using hi
+    rw [List.getElem_take,mask_entry l _ _ (by simp;omega),mask_entry inner _ _ hp,len]
+  rw [visible]
+  change prefixTransform outer _ _ ((mask inner α).annotate p) = _
+  rw [masked_prefix hF blank inner outer p hm (len.trans_le fit),prefixTransform_apply,len,
+    prefixTransform_apply,List.take_append_of_le_length le,List.take_append]
+  have size : (F (p.take (l (p ++ s).length))).length = l (p ++ s).length := by
+    rw [advice_len,List.length_take,min_eq_left le]
+  rw [List.take_of_length_le (size.trans_le le),size,List.take_replicate,
+    min_eq_left (Nat.sub_le_sub_right (by simp) _)]
+
 private noncomputable def closed_of_eventual {A B : Advice α Γ} (hB : B.rt_closed)
     (N : ℕ) (same : ∀ w : Word α, N ≤ w.length → A w = B w) : A.rt_closed := by
   intro β _ π
