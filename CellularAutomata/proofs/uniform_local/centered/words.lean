@@ -22,7 +22,7 @@ def close : Term (β ⊕ Empty) → Term β
   | .leaf (.inr i) => i.elim
   | .node l m r => .node l.close m.close r.close
 
-theorem eval_close (C : CellAutomaton β Bool) (t : Term (β ⊕ Empty)) :
+theorem eval_close (C : CellAutomaton β α) (t : Term (β ⊕ Empty)) :
     t.close.eval C = t.plug C Empty.elim := by
   induction t with
   | leaf a => cases a with

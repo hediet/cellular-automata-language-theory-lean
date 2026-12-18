@@ -19,8 +19,8 @@ variable {α β σ γ : Type}
 def endpoint (T : Table (Option σ) (Option γ)) (w : Word σ) :=
   (T.finish (T.run w (w.length-1) 0)).close
 
-theorem endpoint_eval (T : Table (Option σ) (Option γ)) (w : Word σ)
-    (C : CArtTransducer γ Bool) :
+theorem endpoint_eval {δ : Type} (T : Table (Option σ) (Option γ)) (w : Word σ)
+    (C : CArtTransducer γ δ) :
     C.project ((endpoint T w).eval C) = (T.compile C).trace w (w.length-1) := by
   rw [endpoint,Term.eval_close,Table.interpret_finish,trace_eq_comp,comp_apply,
     ← Table.interpret_run];rfl
