@@ -43,7 +43,7 @@ import CellularAutomata.proofs.advice_theory.chunks.lists
 import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
-import CellularAutomata.proofs.advice_theory.chunks.witnesses
+import CellularAutomata.proofs.advice_theory.chunks.two
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
 import CellularAutomata.proofs.advice_theory.fields.delimiter
@@ -1565,6 +1565,20 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+/-- At each RT cut commit the still unwritten part of the answer on the
+whole prefix. No increase in the number of letters per step is needed. -/
+theorem result_chunked_splice {c : ℕ} (h : A.IsChunkedAt c)
+    {L : Language α} (rt : L ∈ ℒ (CA_rt α)) : (A.splice L).IsChunkedAt c :=
+  h.splice rt
+
+/-- Two exact histories reduce to a single history on nonblank answers
+and a single possible marked position inside each input prefix. -/
+theorem result_chunked_two_histories :
+    (∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu 2 0 → A.IsChunked) ↔
+    (∀ A : Advice Bool Bool, A.rt_closed → A.HasLiveMenu false 0 → A.IsChunked) ∧
+    (∀ M : Advice Bool Bool, M.rt_closed → M.OneSite → M.IsChunked) :=
+  Advice.two_converse_iff_live_and_oneSite
 
 /-- Forecast the sequence of piece labels only for short continuations.
 Plain menus allow arbitrary forecasts. For chunks require spatial LT

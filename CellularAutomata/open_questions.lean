@@ -12,6 +12,7 @@ import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
+import CellularAutomata.proofs.advice_theory.chunks.two
 import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
 import CellularAutomata.proofs.advice_theory.fractional.collapse
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
@@ -336,6 +337,14 @@ theorem chunkedPrefixMenu_of_separation (sep : RtSeparatesImages) :
 theorem chunkedPrefixMenu_of_letter_images (proj : RtLetterImages) :
     chunkedPrefixMenu.statement :=
   chunkedPrefixMenu_of_separation proj.separates
+
+/-- Without a collapse premise, the two-history part of the conjecture
+splits into the live case and the isolated-marker case. -/
+theorem chunkedPrefixMenu_two (h : chunkedPrefixMenu.statement) :
+    (∀ A : Advice Bool Bool, A.rt_closed → A.HasLiveMenu false 0 → A.IsChunked) ∧
+    (∀ M : Advice Bool Bool, M.rt_closed → M.OneSite → M.IsChunked) :=
+  Advice.two_converse_iff_live_and_oneSite.mp fun A cl =>
+    chunkedPrefixMenu_iff_binary.mp h A cl 2 0
 
 theorem RtSeparatesImages.bounded (sep : RtSeparatesImages) (K : ℕ) : RtBoundedImages K :=
   (sep.listCover K).images
