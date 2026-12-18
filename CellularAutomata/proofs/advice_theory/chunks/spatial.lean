@@ -122,18 +122,27 @@ private theorem gathered (C : CArtTransducer α β) (w : Word α) (i : ℕ) (hi 
     rw [(sim _ _).2,show (↑(i+1:ℕ):ℤ)-1 = i by omega,word_to_config_natcast_eq (by omega)]
     exact ih (by omega)
 
+/-- At time `t n`, the last `n` origin samples are in reverse order. -/
+def fromTrace {t : ℕ → ℕ} (C : CArtTransducer α β) (enough : ∀ n, n ≤ t n)
+    (read : ∀ w : Word α, ∀ i, ∀ hi : i < w.length,
+      C.trace w (t w.length-1-i) = (A w)[i]'(by simpa using hi)) :
+    A.IsTimeAdvice t := by
+  refine ⟨gather C,fun w => ?_⟩
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  have inside : i < w.length := by simpa using hi
+  have := enough w.length
+  rw [List.getElem_map,List.getElem_range,← read w i inside]
+  simpa only [show t w.length-1-i+i+1 = t w.length by omega] using
+    (gathered C w i inside (t w.length-1-i)).symm
+
 private def traceRow (C : CArtTransducer α β) : C.advice.IsTimeAdvice (fun n => 2*n) := by
   let R := C.advice.compose (Advice.rev β)
   have rev : R.IsNTimeAdvice := by
-    refine ⟨gather C,fun w => ?_⟩
-    change (C.trace_rt w).reverse = _
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    have inside : i < w.length := by simpa using hi
-    simp only [List.getElem_reverse,trace_rt,List.length_map,List.length_range,
-      List.getElem_map,List.getElem_range]
-    simpa only [show w.length-1-i+i+1 = w.length by omega] using
-      (gathered C w i inside (w.length-1-i)).symm
+    refine fromTrace C (fun _ => le_rfl) fun w i hi => ?_
+    simp only [R,Advice.compose,Advice.rev,CArtTransducer.advice,Function.comp_apply,
+      List.getElem_reverse,trace_rt,List.length_map,List.length_range,List.getElem_map,
+      List.getElem_range]
   have e : R.compose (Advice.rev β) = C.advice :=
     advice_eq_iff (funext fun w => List.reverse_reverse _)
   have h := thenN (d := 1) (A := R) (by simpa using rev) Separation.reverseAtN
