@@ -39,6 +39,7 @@ import CellularAutomata.proofs.advice_theory.three_stage
 import CellularAutomata.proofs.advice_theory.chunks.bounded_images
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.lists
+import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.witnesses
@@ -1540,6 +1541,16 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+/-- Forecast the sequence of piece labels only for short continuations.
+Plain menus allow arbitrary forecasts. For chunks require spatial LT
+forecasts with RT one-letter edit tests, not a graph test for the labels. -/
+theorem result_chunked_near_forecasts (A : Advice α Γ) :
+    ((∃ K c, A.HasPrefixMenu K c) ↔
+      ∃ (X : Type) (_ : Alphabet X) (B : Advice α X), A.IsExpansionOf B ∧ Fractional.Near B) ∧
+    (A.IsChunked ↔ Nonempty A.rt_closed ∧
+      ∃ (X : Type) (_ : Alphabet X) (B : Advice α X), A.IsExpansionOf B ∧ Fractional.HasNearCover B) :=
+  ⟨Advice.prefixMenu_iff_near_expansion, Advice.chunked_iff_closed_and_near_expansion⟩
 
 /-- The hypothesis here is just the proposed converse for binary advice
 with two exact predictions. Even without it, bounded projection implies

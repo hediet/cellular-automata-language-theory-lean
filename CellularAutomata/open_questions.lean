@@ -10,6 +10,7 @@ import CellularAutomata.defs
 import CellularAutomata.proofs.advice_theory.chunks.bounded_images
 import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
+import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
 import CellularAutomata.proofs.advice_theory.fractional.collapse
@@ -208,6 +209,23 @@ theorem chunkedPrefixMenu_iff_edit_upgrade :
   · intro h A cl K c menu
     exact Advice.chunked_iff_closed_and_menuIn_rt.mpr
       ⟨⟨cl⟩,h A cl ((Advice.prefixMenu_iff_primitiveEdits cl).mp ⟨K,c,menu⟩)⟩
+
+/-- The split into bounded pieces may change. Only short continuations
+need exact forecasts of the labels of these pieces. -/
+theorem chunkedPrefixMenu_iff_near_upgrade :
+    chunkedPrefixMenu.statement ↔
+    ∀ A : Advice Bool Bool, A.rt_closed →
+      (∃ (X : Type) (_ : Alphabet X) (B : Advice Bool X), A.IsExpansionOf B ∧ Fractional.Near B) →
+      ∃ (X : Type) (_ : Alphabet X) (B : Advice Bool X),
+        A.IsExpansionOf B ∧ Fractional.HasNearCover B := by
+  rw [chunkedPrefixMenu_iff_binary]
+  constructor
+  · intro h A cl split
+    obtain ⟨K,c,m⟩ := Advice.prefixMenu_iff_near_expansion.mpr split
+    exact (h A cl K c m).near_expansion
+  · intro h A cl K c m
+    exact Advice.chunked_iff_closed_and_near_expansion.mpr
+      ⟨⟨cl⟩,h A cl (Advice.prefixMenu_iff_near_expansion.mp ⟨K,c,m⟩)⟩
 
 /-- A second factorization: spatial production, followed by recovery
 only for binary advice already equipped with a spatial producer. -/
