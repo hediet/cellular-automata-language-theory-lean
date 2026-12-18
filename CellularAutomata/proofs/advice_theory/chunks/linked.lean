@@ -73,13 +73,13 @@ theorem prefix_fork {x y z : Word β} : z <+: fork x y ↔ z <+: x ∧ z <+: y :
     | cons b y =>
       by_cases e : a = b <;> cases z <;> simp [fork,e,ih] <;> grind
 
-private theorem sides (x y : Word β) : fork x y <+: x ∧ fork x y <+: y :=
+theorem sides (x y : Word β) : fork x y <+: x ∧ fork x y <+: y :=
   prefix_fork.mp List.prefix_rfl
 
-private theorem fork_comm (x y : Word β) : fork x y = fork y x :=
+theorem fork_comm (x y : Word β) : fork x y = fork y x :=
   antisymm_of List.IsPrefix (prefix_fork.mpr (sides x y).symm) (prefix_fork.mpr (sides y x).symm)
 
-private theorem fork_split (x y z : Word β) :
+theorem fork_split (x y z : Word β) :
     fork x (fork y z) = fork x y ∨ fork x (fork y z) = fork x z := by
   have h := sides x (fork y z)
   obtain ⟨left,right⟩ := prefix_fork.mp h.2
@@ -105,7 +105,7 @@ private theorem pairs_closed (u : I → Word β) (i j : I × I) :
 def Reach (c : ℕ) (u : I → Word β) (x : Word β) :=
   ∃ i, u i <+: x ∧ x.length ≤ (u i).length + (c+1)
 
-private theorem reach_closed {u : I → Word β}
+theorem reach_closed {u : I → Word β}
     (closed : ∀ i j, ∃ k, u k = fork (u i) (u j)) {x y : Word β}
     (hx : Reach c u x) (hy : Reach c u y) : Reach c u (fork x y) := by
   obtain ⟨i,ix,bx⟩ := hx
