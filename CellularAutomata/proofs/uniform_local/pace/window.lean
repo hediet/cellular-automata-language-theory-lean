@@ -113,21 +113,16 @@ def LocalLists (A : Advice α β) (C K : ℕ) (fee : Word α → ℕ) (q : ℕ) 
 
 variable [Alphabet α] [Alphabet β]
 
-/-- One charge schedule works for every continuation, precision and
-observer. The list machine is given just the stem and first mark. -/
-theorem local_lists (h : A.IsUniformlyLocallySimulatable) :
-    ∃ C > 0, ∃ (K : ℕ) (fee : Word α → ℕ),
-      (∀ p : Word α, ∑ i ∈ Finset.range p.length, fee (p.take i) ≤ K*p.length) ∧
-      ∀ q > 0, LocalLists A C K fee q := by
+theorem charged_lists (h : A.IsUniformlyLocallySimulatable) :
+    ∃ C > 0, ∃ (K : ℕ) (I : Type) (_ : Alphabet I) (F : I → Reader α β),
+      2*Fintype.card I ≤ K ∧ ∀ q > 0, LocalLists A C K (charge F) q := by
   have lifted : (A.lift underlying).IsUniformlyLocallySimulatable :=
     (letterwise_simulatable underlying).comp h
   obtain ⟨c,_,I,_,F,read⟩ := archive lifted 2
   obtain ⟨B,d,menu⟩ := h.closed_and_menu.2
   let C := d+4*(c+1)
   let K := B+2*Fintype.card I
-  refine ⟨C,by unfold C;omega,K,charge F,fun p => ?_,fun q hq Y _ D => ?_⟩
-  · rw [mul_comm]
-    exact (total_charge F p).trans (Nat.mul_le_mul_left _ (by unfold K;omega))
+  refine ⟨C,by unfold C;omega,K,I,inferInstance,F,by unfold K;omega,fun q hq Y _ D => ?_⟩
   let _ : NeZero q := ⟨hq.ne'⟩
   obtain ⟨S,small⟩ := short_lists h.toRtClosed menu (4*q) Y D
   obtain ⟨V,votes⟩ := gated (2*q) 1 (by omega) (gate α) (bank F (4*q) D)
@@ -146,5 +141,16 @@ theorem local_lists (h : A.IsUniformlyLocallySimulatable) :
   apply (big.2 _).mpr
   rw [one_mul]
   exact bank_mass read D p s pos (by omega) le (ok.resolve_left short)
+
+/-- One charge schedule works for every continuation, precision and
+observer. The list machine is given just the stem and first mark. -/
+theorem local_lists (h : A.IsUniformlyLocallySimulatable) :
+    ∃ C > 0, ∃ (K : ℕ) (fee : Word α → ℕ),
+      (∀ p : Word α, ∑ i ∈ Finset.range p.length, fee (p.take i) ≤ K*p.length) ∧
+      ∀ q > 0, LocalLists A C K fee q := by
+  obtain ⟨C,pos,K,I,_,F,bound,lists⟩ := charged_lists h
+  refine ⟨C,pos,K,charge F,fun p => ?_,lists⟩
+  rw [mul_comm]
+  exact (total_charge F p).trans (Nat.mul_le_mul_left _ (by omega))
 
 end CellularAutomata.UniformLocal.Pace

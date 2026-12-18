@@ -9,6 +9,11 @@ track through the requested length. In particular it is a prediction
 by the *unmarked* bank. Guarding that bank suffices for every possible
 mark, continuation and consumer, without multiplying the error by the
 number of queries.
+
+On the original alphabet we can instead count exceptional *inputs*.
+This works on any binary subtree, even when the two available letters
+depend on all previous choices. The list machine uses neither these
+choices nor the description of the subtree.
 -/
 
 namespace CellularAutomata.UniformLocal.Pace
@@ -88,6 +93,51 @@ private theorem mass_after (read : Archives (A.lift underlying) 2 c F)
 
 end Guards
 
+namespace Votes
+
+variable [Alphabet α] [Alphabet I] (F : I → Reader α β)
+
+private theorem recent (p : Word α) {j a : ℕ} (le : j ≤ p.length)
+    (safe : ∀ t i, prediction F (p.take t) i = p.take j → j ≤ t+a) :
+    charge F (p.take j) ≤ (a+1)*Fintype.card I := by
+  have sub : claims F (p.take j) ⊆ Finset.Ico (j-(a+1)) j ×ˢ Finset.univ := by
+    intro z hz
+    obtain ⟨mem,hit⟩ := Finset.mem_filter.mp hz
+    have lt := Finset.mem_range.mp (Finset.mem_product.mp mem).1
+    rw [List.length_take_of_le le] at lt
+    rw [List.take_take,min_eq_left (show z.1+1 ≤ j from lt)] at hit
+    have := safe _ _ hit
+    exact Finset.mem_product.mpr ⟨Finset.mem_Ico.mpr ⟨by omega,lt⟩,Finset.mem_univ _⟩
+  apply (Finset.card_le_card sub).trans
+  rw [Finset.card_product,Nat.card_Ico,Finset.card_univ]
+  exact Nat.mul_le_mul_right _ (by omega)
+
+theorem rare_charge (B : Advice Bool α) (causal : B.causal) (inj : Function.Injective B.f)
+    (r d n : ℕ) :
+    ∃ E : Finset (Word Bool), E.card * 2^(r*d) ≤ 2*Fintype.card I * 2^n ∧
+      ∀ x, x.length = n → x ∉ E → ∀ j < n, d ≤ n-j →
+        charge F ((B x).take j) ≤ (r+2)*Fintype.card I*(n-j) := by
+  let f := fun (v : Word (Unit × Bool)) i =>
+    Function.invFun B.f (prediction F (B (v.map Prod.snd)) i)
+  let u := List.replicate n ()
+  obtain ⟨E,size,safe⟩ := Guards.random f u (r*d)
+  refine ⟨E,by simpa only [u,List.length_replicate] using size,fun x len clean j lt gap => ?_⟩
+  have eq : x.length = u.length := len.trans (List.length_replicate ..).symm
+  have known := safe x eq clean j (by simp [u,len];omega)
+  have bound : r*d+(u.length-j)+1 ≤ (r+2)*(n-j) := by
+    have := Nat.mul_le_mul_left r gap
+    rw [Nat.add_mul,show u.length = n from List.length_replicate ..]
+    omega
+  rw [mul_right_comm]
+  apply le_trans _ (Nat.mul_le_mul_right _ bound)
+  apply recent F _ (by simp [len];omega)
+  intro t i hit
+  apply known t i
+  simp only [f,List.map_take,List.map_snd_zip eq.le,(causal x).2]
+  rw [hit,← (causal x).2 j,Function.leftInverse_invFun inj]
+
+end Votes
+
 def GuardedLists (A : Advice α β) (C K : ℕ) (good : Word (α × Bool) → Prop) :=
   ∀ (Y : Type) [Alphabet Y] (D : CArtTransducer (α × β) Y),
     ∃ M : CArtTransducer (Tagged α) (Finset Y), ∀ (v : Word (α × Bool)) (k : ℕ),
@@ -97,6 +147,35 @@ def GuardedLists (A : Advice α β) (C K : ℕ) (good : Word (α × Bool) → Pr
         D.trace (A.retainInput (v.map Prod.fst ++ s)) (k-1) ∈ answers)
 
 variable [Alphabet α] [Alphabet β]
+
+/-- No guard track. For any precision `r`, one machine per observer
+works at *every* distance scale `d`. At most a fraction `K/2^(r*d)`
+of inputs on each binary subtree can miss any affordable observation
+at least `d` ticks from the end, counting the marked tick itself. -/
+theorem typical_lists (h : A.IsUniformlyLocallySimulatable) :
+    ∃ C > 0, ∃ K : ℕ, ∀ r : ℕ, ∃ good : Word α → ℕ → Prop,
+      (∀ B : Advice Bool α, B.causal → Function.Injective B.f → ∀ d n : ℕ,
+        ∃ E : Finset (Word Bool), E.card * 2^(r*d) ≤ K * 2^n ∧
+          ∀ x, x.length = n → x ∉ E → ∀ j < n, d ≤ n-j → good (B x) j) ∧
+      ∀ (Y : Type) [Alphabet Y] (D : CArtTransducer (α × β) Y),
+        ∃ M : CArtTransducer (α × Bool) (Finset Y), ∀ (p : Word α) (k : ℕ),
+          0 < k → k ≤ p.length →
+          let answers := M.trace (mark p k) (p.length-1)
+          answers.card ≤ K ∧ ∀ s : Word α, k+C*s.length ≤ p.length →
+            (s.length ≤ r ∨ good p (k-1)) →
+              D.trace (A.retainInput (p ++ s)) (k-1) ∈ answers := by
+  obtain ⟨C,pos,K,I,_,F,bound,lists⟩ := charged_lists h
+  refine ⟨C,pos,K,fun r => ?_⟩
+  let q := (r+2)*Fintype.card I
+  have large : r+2 ≤ q := Nat.le_mul_of_pos_right _ Fintype.card_pos
+  refine ⟨fun p j => charge F (p.take j) ≤ q*(p.length-j),fun B causal inj d n => ?_,
+    fun Y _ D => ?_⟩
+  · obtain ⟨E,size,ok⟩ := rare_charge F B causal inj r d n
+    refine ⟨E,size.trans (Nat.mul_le_mul_right _ bound),fun x len clean j lt gap => ?_⟩
+    simpa only [advice_len,len] using ok x len clean j lt gap
+  obtain ⟨M,run⟩ := lists q (by omega) Y D
+  refine ⟨M,fun p k pos le => ⟨(run p k pos le).1,fun s room ok => ?_⟩⟩
+  exact (run p k pos le).2 s room (ok.imp_left (by omega))
 
 open Guards in
 /-- One causal colouring works for all precision parameters. Alternatively,

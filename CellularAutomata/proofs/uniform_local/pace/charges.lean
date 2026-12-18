@@ -6,8 +6,8 @@ import CellularAutomata.proofs.advice_theory.marker_future_variation
 
 Mark the requested tick, and put a second mark at an arbitrary fixed
 distance after it. Before either mark is visible, all these inputs share
-one run. A table/tick pair in that run can predict at most one first
-mark and, if it predicts both marks, at most one distance.
+one run. A table/tick pair in that run predicts just one raw word
+before the first mark and, if it predicts both marks, just one distance.
 
 The charge is a function of the input *strictly before* the first mark.
 It is fixed before choosing the observer or the number of distances.
@@ -71,15 +71,18 @@ private theorem early {p : Word α} {m k : ℕ} (le : m ≤ p.length) (lt : m < 
     marker_list_of_out_of_range m k (.inr lt),List.length_take_of_le le]
   rfl
 
-variable [Alphabet I] (F : I → Reader α β)
+variable [Alphabet α] [Alphabet I] (F : I → Reader α β)
 
 private def guessed (p : Word α) (z : ℕ × I) :=
   (endpoint (F z.2) (tagged (p.take (z.1+1)) 0 0)).payload
 
+def prediction (p : Word α) (i : I) :=
+  let v := (endpoint (F i) (tagged p 0 0)).payload.map Prod.fst
+  (v.map underlying).take ((v.map first).idxOf true)
+
 def claims (u : Word α) :=
   (Finset.range u.length ×ˢ (Finset.univ : Finset I)).filter fun z =>
-    let v := guessed F u z
-    u.length+1 ≤ v.length ∧ (v.map Prod.fst).map first = marker_list v.length (u.length+1)
+    prediction F (u.take (z.1+1)) z.2 = u
 
 def charge (u : Word α) := (claims F u).card
 
@@ -92,22 +95,17 @@ theorem total_charge (p : Word α) :
     ∑ i ∈ Finset.range p.length, charge F (p.take i) ≤ p.length * Fintype.card I := by
   let sites := fun i => claims F (p.take i)
   have reads (i) (hi : i ∈ Finset.range p.length) (z) (hz : z ∈ sites i) :
-      z.1 < p.length ∧ i+1 ≤ (guessed F p z).length ∧
-        ((guessed F p z).map Prod.fst).map first = marker_list (guessed F p z).length (i+1) := by
+      z.1 < p.length ∧ (prediction F (p.take (z.1+1)) z.2).length = i := by
     obtain ⟨mem,hit⟩ := Finset.mem_filter.mp hz
     have lt := Finset.mem_range.mp (Finset.mem_product.mp mem).1
     have le := (Finset.mem_range.mp hi).le
     rw [List.length_take_of_le le] at lt
-    refine ⟨lt.trans_le le,?_⟩
-    simpa only [guessed,List.length_take_of_le le,List.take_take,
-      min_eq_left (show z.1+1 ≤ i from lt)] using hit
+    rw [List.take_take,min_eq_left (show z.1+1 ≤ i from lt)] at hit
+    exact ⟨lt.trans_le le,by rw [hit,List.length_take_of_le le]⟩
   have apart : (Finset.range p.length : Set ℕ).PairwiseDisjoint sites := by
     intro i hi j hj ne
-    apply Finset.disjoint_left.mpr
-    intro z left right
-    obtain ⟨_,len,one⟩ := reads _ hi _ left
-    exact ne (Nat.succ.inj (marker_list_inj len (by omega)
-      (one.symm.trans (reads _ hj _ right).2.2)))
+    exact Finset.disjoint_left.mpr fun z left right =>
+      ne ((reads _ hi z left).2.symm.trans (reads _ hj z right).2)
   unfold charge
   rw [← Finset.card_biUnion apart,← Finset.card_univ,← Finset.card_range p.length,
     ← Finset.card_product,Finset.card_range]
@@ -129,7 +127,15 @@ theorem colors_charge (u : Word α) (g : ℕ) :
   rw [← Finset.card_biUnion apart]
   exact Finset.card_le_card (Finset.biUnion_subset.mpr fun _ _ => Finset.filter_subset ..)
 
-theorem early_hit [Alphabet α] (A : Advice α β) (p : Word α) (s : Word (Tagged α))
+private theorem marker_index {k r : ℕ} (pos : 0 < k) (le : k ≤ r) :
+    (marker_list r k).idxOf true = k-1 := by
+  have mem : true ∈ marker_list r k := List.mem_map.mpr
+    ⟨k-1,List.mem_range.mpr (by omega),by simp [Nat.sub_add_cancel pos]⟩
+  have loc := List.getElem_idxOf (List.idxOf_lt_length_of_mem mem)
+  simp only [marker_list,List.getElem_map,List.getElem_range,beq_iff_eq] at loc ⊢
+  omega
+
+theorem early_hit (A : Advice α β) (p : Word α) (s : Word (Tagged α))
     {k j r : ℕ} {z : ℕ × I} (before : z.1 < k-1) (low : k+j ≤ r) (high : r ≤ p.length)
     (hit : endpoint (F z.2) ((tagged p k j).take (z.1+1)) =
       root (((A.lift underlying).retainInput (tagged p k j ++ s)).take r)) :
@@ -149,9 +155,12 @@ theorem early_hit [Alphabet α] (A : Advice α β) (p : Word α) (s : Word (Tagg
   have eq : guessed F (p.take (k-1)) z = v := by
     rw [guessed,hit,root,tip_payload _ _ (by omega)]
   rw [earlySites,Finset.mem_filter,claims,Finset.mem_filter]
-  simp only [eq,len,raw,List.map_take,tagged_first,tagged_second,marker_list_take high,
+  change (_ ∧ (((guessed F (p.take (k-1)) z).map Prod.fst).map underlying).take
+    ((((guessed F (p.take (k-1)) z).map Prod.fst).map first).idxOf true) = _) ∧ _
+  simp only [eq,len,raw,List.map_take,tagged_raw,tagged_first,tagged_second,marker_list_take high,
+    marker_index (by omega : 0 < k) (by omega : k ≤ r),List.take_take,min_eq_left (by omega : k-1 ≤ r),
     List.length_take_of_le (show k-1 ≤ p.length by omega),Nat.sub_add_cancel (show 1 ≤ k by omega)]
   exact ⟨⟨Finset.mem_product.mpr ⟨Finset.mem_range.mpr before,Finset.mem_univ _⟩,
-    by omega,trivial⟩,low,trivial⟩
+    trivial⟩,low,trivial⟩
 
 end CellularAutomata.UniformLocal.Pace.Votes

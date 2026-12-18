@@ -61,6 +61,8 @@ time as the input cut. A single synchronized transcript together with an
 RT graph test is equivalent to chunking (`chunked_iff_synchronized`).
 `unlifted.archive` shows why coverage of individual prefixes alone does
 not suffice. `local_lists` gives a linear total charge for marked readings;
-`guarded_lists` covers every mark using one extra bit track. The causal
-choice of bits is not asserted to be computable in real time.
+`typical_lists` gives an exponential bound on exceptional words on any
+binary subtree, without an extra track. `guarded_lists` covers every
+mark using one extra bit track. The causal choice of bits is not
+asserted to be computable in real time.
 -/
