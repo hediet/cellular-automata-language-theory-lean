@@ -22,18 +22,18 @@ theorem descend_right [Alphabet σ] [Alphabet γ] {U : Table (Option σ) (Option
     {w : Word σ} {v : Word γ}
     {i : U.Slot} (cost : Bounds U D) (hit : Holds U w t p i h v)
     (d : ℕ) (tall : D*d < h) :
-    ∃ s q j e, s+d = t ∧ p-d ≤ q ∧ q ≤ p+d ∧ h ≤ e+D*d ∧ Holds U w s q j e v := by
+    ∃ s q j e, s+d = t ∧ p-d ≤ q ∧ q ≤ p+d ∧ h ≤ e+D*d ∧ e ≤ h ∧ Holds U w s q j e v := by
   induction d generalizing t p i h with
-  | zero => exact ⟨t,p,i,h,by simp,by simp,by simp,by simp,hit⟩
+  | zero => exact ⟨t,p,i,h,by simp,by simp,by simp,by simp,le_rfl,hit⟩
   | succ d ih =>
     rw [Nat.mul_succ] at tall ⊢
     cases t with
     | zero => have := initial cost hit;omega
     | succ t =>
       obtain ⟨j,k,le,prev,_⟩ := descend cost hit (by omega) false
-      obtain ⟨s,q,r,e,eq,lo,hi,depth,atSite⟩ := ih prev (by omega)
+      obtain ⟨s,q,r,e,eq,lo,hi,depth,upper,atSite⟩ := ih prev (by omega)
       have := bounds j.1
-      exact ⟨s,q,r,e,by omega,by omega,by omega,by omega,atSite⟩
+      exact ⟨s,q,r,e,by omega,by omega,by omega,by omega,by omega,atSite⟩
 
 namespace Visibility
 
@@ -122,7 +122,7 @@ private theorem charges {g m : ℕ} (cost : Bounds U D) (space : 8*(D*m)+2 ≤ w
   obtain ⟨t,p,i,h,inside,miss,tall,hit⟩ := bad
   refine ⟨t,fun d => ?_⟩
   have room := Nat.mul_le_mul_left D d.isLt.le
-  obtain ⟨s,q,j,e,eq,lo,hi,depth,atSite⟩ := descend_right cost hit d (by omega)
+  obtain ⟨s,q,j,e,eq,lo,hi,depth,_,atSite⟩ := descend_right cost hit d (by omega)
   obtain ⟨b,side,size⟩ := small (t := s) (p := q) (g := g) len (by unfold blind at *;omega)
   refine ⟨s,q,j,b,eq,by omega,side,Finset.mem_biUnion.mpr
     ⟨_,Finset.mem_range.mpr (Nat.lt_succ_of_le size),mem_labels.mpr rfl⟩,?_⟩
