@@ -1,5 +1,6 @@
 import CellularAutomata.proofs.uniform_local.pace.selection
 import CellularAutomata.proofs.uniform_local.pace.votes
+import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
 # Charging even incorrect answers for a split
@@ -128,6 +129,63 @@ theorem Quorum.depth (h : Quorum π D tests b I) :
     have total := (Nat.mul_le_mul_left b left).trans (budget p a z ok eq)
     rw [Nat.mul_add,Nat.succ_mul] at total
     omega
+
+omit [Alphabet α] in
+/-- A positive fraction of the entire trace cannot serve *all* probes at
+every cut, even on a single long word. A capped clock separates the cuts,
+and by causality no earlier table/tick pair can serve two different ages. -/
+theorem Quorum.chain_bound [Alphabet X] (h : Quorum π D (fun _ => View) b I)
+    (v : Word X) (ne : v ≠ []) (valid : ∀ p a, p ++ [a] <+: v → D p a) :
+    v.length+1 ≤ 2*b*Fintype.card I := by
+  let n := v.length
+  let age (p : Word X) : Fin (n+1) := ⟨min p.length n,by omega⟩
+  have clock : View (fun p (_ : X) => age p) := by
+    apply View.letter.previous age (fun i _ => ⟨min (i.val+1) n,by omega⟩)
+    intro p a
+    apply Fin.ext
+    simp only [age,List.length_append,List.length_singleton]
+    omega
+  obtain ⟨S,many,probes⟩ := h
+  obtain ⟨V,answers⟩ := probes _ _ clock
+  let group := fun i => S (v.take i) (v[i]?.getD default)
+  have atCut (i : ℕ) (inside : i ∈ Finset.range n) :
+      i+1 ≤ b*(group i).card ∧ ∀ j ∈ group i, j.1 ≤ i ∧
+        (V.trace (v.map π) j.1 j.2).val = i := by
+    have lt : i < v.length := Finset.mem_range.mp inside
+    have len : (v.take i).length = i := List.length_take_of_le lt.le
+    have ok := valid (v.take i) v[i] (by rw [← List.take_succ_eq_append_getElem lt]; exact List.take_prefix ..)
+    simp only [group,List.getElem?_eq_getElem lt,Option.getD_some]
+    have mass := many _ _ ok
+    rw [len] at mass
+    refine ⟨mass.1,fun j hj => ⟨mass.2 _ hj,?_⟩⟩
+    have hit := answers _ _ ok j hj
+    rw [← List.map_singleton,← List.map_append,← List.take_succ_eq_append_getElem lt,
+      List.map_take] at hit
+    have same : V.trace (v.map π) j.1 = V.trace ((v.map π).take (i+1)) j.1 := by
+      rw [trace_eq_comp,trace_eq_comp,← Int.natCast_zero]
+      exact LocalHorizon.comp_eq_take_of_cone _ _ _ _ _ (by have := mass.2 _ hj;omega)
+    rw [same,hit]
+    exact (congrArg (min · n) len).trans (min_eq_left lt.le)
+  have apart : (Finset.range n : Set ℕ).PairwiseDisjoint group := by
+    intro i hi k hk diff
+    exact Finset.disjoint_left.mpr fun j u w =>
+      diff (((atCut i hi).2 j u).2.symm.trans ((atCut k hk).2 j w).2)
+  have count : ((Finset.range n).biUnion group).card ≤ n*Fintype.card I := by
+    rw [← Finset.card_univ,← Finset.card_range n,← Finset.card_product,Finset.card_range]
+    apply Finset.card_le_card
+    intro j hj
+    obtain ⟨i,hi,mem⟩ := Finset.mem_biUnion.mp hj
+    exact Finset.mem_product.mpr ⟨Finset.mem_range.mpr
+      (((atCut i hi).2 j mem).1.trans_lt (Finset.mem_range.mp hi)),Finset.mem_univ _⟩
+  have total : (∑ i ∈ Finset.range (n+1), i) ≤ b*(n*Fintype.card I) := by
+    rw [Finset.sum_range_succ',add_zero]
+    apply (Finset.sum_le_sum fun i hi => (atCut i hi).1).trans
+    rw [← Finset.mul_sum,← Finset.card_biUnion apart]
+    exact Nat.mul_le_mul_left _ count
+  have twice := Nat.mul_le_mul_right 2 total
+  rw [Finset.sum_range_id_mul_two,Nat.add_sub_cancel] at twice
+  apply Nat.le_of_mul_le_mul_right _ (List.length_pos_of_ne_nil ne)
+  exact twice.trans_eq (by unfold n;ring)
 
 end Votes
 
