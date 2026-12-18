@@ -1572,6 +1572,19 @@ theorem result_chunked_splice {c : ℕ} (h : A.IsChunkedAt c)
     {L : Language α} (rt : L ∈ ℒ (CA_rt α)) : (A.splice L).IsChunkedAt c :=
   h.splice rt
 
+/-- Append a fixed suffix and keep only the original number of output letters. -/
+theorem result_chunked_fixed_future {c : ℕ} (h : A.IsChunkedAt c) (z : Word α) :
+    (A.fixedFuture z).IsChunkedAt c :=
+  h.fixedFuture z
+
+open Advice.TwoHistories in
+/-- For each advice with two exact predictions, the two first-change
+markers and the checked reader are necessary as well as sufficient. -/
+theorem result_chunked_two_histories_pointwise {B : Advice Bool Γ}
+    (cl : B.rt_closed) (m : B.HasPrefixMenu 2 0) (blank : Γ) :
+    B.IsChunked ↔ (∀ a, (jump B a).IsChunked) ∧ (checked B blank).IsChunked :=
+  Advice.chunked_iff_jumps_and_checked cl m blank
+
 /-- Two exact histories reduce to a single history on nonblank answers
 and a single possible marked position inside each input prefix. -/
 theorem result_chunked_two_histories :

@@ -14,6 +14,8 @@ points for a backward parity scan.
 The scan tells, at every prefix, whether the final answer disagrees with
 stopping there. On input annotated with these bits there is just one live
 history. Both subproblems are strongly RT-closed if the original advice is.
+The split is exact for each advice, not just for the universal conjecture:
+the disagreement bits themselves have precisely the original jumps.
 -/
 
 namespace CellularAutomata.Advice
@@ -158,13 +160,22 @@ theorem oneSite (m : A.HasPrefixMenu 2 0) (a : α) : (jump A a).OneSite := by
   have r := (jump_at A a y (hj.trans_le py.length_le)).mp right
   exact le_antisymm (order py px hi r l) (order px py hj l r)
 
-theorem jump_closed [Alphabet α] [Alphabet β] (cl : A.rt_closed) (a : α) :
-    Nonempty (jump A a).rt_closed := by
+private theorem first_two [Alphabet β] :
+    Nonempty (flags fun v : Word (β × β) => ¬different v.dropLast ∧ different v).IsTwoStageAdvice := by
   have d : Test (different (β := β)) := by
     have same := Test.equal (fun x : β × β => [x.1]) (fun x => [x.2])
     exact same.neg.congr fun _ => by rw [← List.map_eq_flatMap,← List.map_eq_flatMap];rfl
+  exact flags_two ((Chunks.prior d).neg.conj d)
+
+theorem jump_closed [Alphabet α] [Alphabet β] (cl : A.rt_closed) (a : α) :
+    Nonempty (jump A a).rt_closed := by
   exact ⟨rt_closed_compose_rt_closed _ _ (rt_closed_zip _ _ cl (fixedFuture_rt_closed cl [a]))
-    (flags_two ((Chunks.prior d).neg.conj d)).some.rt_closed⟩
+    first_two.some.rt_closed⟩
+
+theorem jump_chunked [Alphabet α] [Alphabet β] (h : A.IsChunked) (a : α) :
+    (jump A a).IsChunked :=
+  restartable_iff_chunked.mp (((restartable_iff_chunked.mpr h).zip
+    (restartable_iff_chunked.mpr (h.fixedFuture [a]))).comp (.twoStage first_two.some))
 
 /-- At every nonempty prefix, compare its stopping answer with the
 corresponding part of the final answer. -/
@@ -307,6 +318,39 @@ private theorem unique (m : A.HasPrefixMenu 2 0) (px : p <+: x) (py : p <+: y)
   · exact (of_not_not fun ne => same.mpr ne e).symm.trans e
   exact e
 
+omit [Alphabet β] in
+private theorem same_history (m : A.HasPrefixMenu 2 0) (w : Word α) (a : α)
+    (k : ℕ) (le : k ≤ w.length) :
+    (signs A w).take k = (signs A (w ++ [a])).take k ↔
+      (A w).take k = (A (w ++ [a])).take k := by
+  have pre := List.take_prefix k w
+  constructor
+  · simpa only [List.length_take_of_le le] using
+      unique m pre (pre.trans (List.prefix_append w [a]))
+  intro eq
+  apply List.ext_getElem (by simp [le];omega)
+  intro j hj _
+  have lt : j < k := hj.trans_le (List.length_take_le ..)
+  rw [List.getElem_take,List.getElem_take]
+  apply Bool.eq_iff_iff.mpr
+  rw [signs_at _ _ (lt.trans_le le),signs_at _ _ (by simp;omega),
+    List.take_append_of_le_length (lt.trans_le le),shorter lt eq]
+
+omit [Alphabet β] in
+theorem jump_signs (m : A.HasPrefixMenu 2 0) (a : α) : jump (signs A) a = jump A a := by
+  apply advice_eq_iff
+  funext w
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  have lt : i < w.length := by simpa using hi
+  apply Bool.eq_iff_iff.mpr
+  rw [List.getElem_eq_iff,List.getElem_eq_iff,jump_at _ _ _ lt,jump_at _ _ _ lt]
+  exact and_congr (same_history m w a i lt.le) (not_congr (same_history m w a _ lt))
+
+theorem signs_chunked_iff {B : Advice Bool β} (cl : B.rt_closed) (m : B.HasPrefixMenu 2 0) :
+    (signs B).IsChunked ↔ ∀ a, (jump B a).IsChunked :=
+  ⟨fun h a => jump_signs m a ▸ jump_chunked h a,signs_of_jumps cl m⟩
+
 variable [Alphabet α]
 
 /-- Check the proposed history bits, returning blanks on failure. -/
@@ -323,15 +367,22 @@ private theorem checked_apply (A : Advice α β) (b : β) (w : Word (α × Bool)
   split <;> rename_i h <;> apply List.ext_getElem (by simp) <;>
     intro i _ _ <;> simp [checked,broadcastLanguage,lift,test,h]
 
-theorem checked_closed (cl : A.rt_closed) (b : β) : Nonempty (checked A b).rt_closed := by
+private theorem checking (cl : A.rt_closed) :
+    Nonempty (broadcastLanguage (signs A).graph_language).IsTwoStageAdvice := by
   have test : Test fun v => v ∈ A.graph_language := Test.iff_rt.mpr (A.graph_language_in_ca_rt cl)
   have read : (signs A).rt_closed := rt_closed_compose_rt_closed _ _
     (A.rt_closed_retainInput cl) (flags_two test.neg).some.rt_closed
-  have signal := broadcastLanguage_two_stage_of_language_rt _ ((signs A).graph_language_in_ca_rt read)
+  exact ⟨broadcastLanguage_two_stage_of_language_rt _ ((signs A).graph_language_in_ca_rt read)⟩
+
+theorem checked_closed (cl : A.rt_closed) (b : β) : Nonempty (checked A b).rt_closed := by
   have lifted : (A.lift (Prod.fst : α × Bool → α)).rt_closed :=
     rt_closed_compose_rt_closed _ _ (UniformLocal.letterwise_simulatable Prod.fst).toRtClosed cl
-  exact ⟨rt_closed_compose_rt_closed _ _ (rt_closed_zip _ _ signal.rt_closed lifted)
+  exact ⟨rt_closed_compose_rt_closed _ _ (rt_closed_zip _ _ (checking cl).some.rt_closed lifted)
     (UniformLocal.letterwise_simulatable _).toRtClosed⟩
+
+theorem checked_chunked (h : A.IsChunked) (b : β) : (checked A b).IsChunked :=
+  restartable_iff_chunked.mp (((WithRestarts.twoStage
+    (checking h.closed_and_menu.1.some).some).zip ((restartable_iff_chunked.mpr h).lift Prod.fst)).map _)
 
 omit [Alphabet β] in
 theorem checked_live (m : A.HasPrefixMenu 2 0) (b : β) : (checked A b).HasLiveMenu b 0 := by
@@ -369,6 +420,15 @@ theorem recover (b : β) (code : (signs A).IsChunked) (reader : (checked A b).Is
     ((raw.zip (restartable_iff_chunked.mpr code)).comp (restartable_iff_chunked.mpr reader))
 
 end TwoHistories
+
+open TwoHistories in
+/-- Split a particular two-history advice into two one-site markers and
+one live advice. All three readers are necessary as well as sufficient. -/
+theorem chunked_iff_jumps_and_checked {β : Type} [Alphabet β] {A : Advice Bool β}
+    (cl : A.rt_closed) (m : A.HasPrefixMenu 2 0) (b : β) :
+    A.IsChunked ↔ (∀ a, (jump A a).IsChunked) ∧ (checked A b).IsChunked :=
+  ⟨fun h => ⟨jump_chunked h,checked_chunked h b⟩,
+    fun ⟨jumps,reader⟩ => recover b ((signs_chunked_iff cl m).mpr jumps) reader⟩
 
 open TwoHistories in
 /-- No language collapse is needed for this split. In particular the

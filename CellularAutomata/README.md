@@ -87,6 +87,8 @@ Without assuming RT = LT, the [two-prediction converse](proofs/advice_theory/chu
 
 Compare stopping at each prefix with trying one more input letter. The first disagreement gives a [one-site marker](proofs/advice_theory/chunks/visits.lean). If it is chunked, [splicing](proofs/advice_theory/chunks/splice.lean) at prefixes with a mark collects every visited site at the same width. These sites reset a backward parity scan that tells which stopping answers differ from the final one. Checking that bit track leaves just one live prediction. Neither claim follows from this split alone.
 
+The split also works for **each individual** strongly RT-closed advice with binary input and two exact predictions. It is chunked if and only if both markers (one per next letter) and the checked reader are chunked. For necessity, [appending a fixed suffix and trimming the answer](proofs/advice_theory/chunks/witnesses.lean) preserves chunk width, so a chunked advice can compare its own answers before and after either letter.
+
 #### Can three output letters per step be reduced to two?
 
 This gives an [equivalent question without assuming RT = LT](open_questions.lean#L306). For binary strongly RT-closed $A$, encode $w$ in a spaced header, then give a certificate of $A(w)$ and filler. A [fixed binary reader](proofs/advice_theory/chunks/binary_guard.lean) emits at most three bits per step. An RT guard checks the graph and the lengths. On success it outputs $A(w)$ followed by a one and zeros; invalid inputs and all-zero answers give only zeros.
