@@ -150,6 +150,29 @@ theorem train [Alphabet X] [Alphabet Γ] [NeZero q]
     have := Nat.mul_le_mul_left q (Nat.le_of_lt_succ lt)
     omega
 
+theorem train_exact [Alphabet X] [Alphabet Γ] [NeZero q]
+    (width : ∀ a, 2*(f a).length ≤ q) :
+    ∃ s : Train ((prepare f q).advice x) (x.flatMap f),
+      ∀ j, ((prepare f q).advice x)[j]?.join ≠ none →
+        ∃ r, q*r < (x.flatMap f).length ∧ s.pos r = j := by
+  obtain ⟨s,ok⟩ := train f x width
+  refine ⟨s,fun j on => ?_⟩
+  have hj : j < x.length := by
+    by_contra h
+    rw [List.getElem?_eq_none (by simpa using le_of_not_gt h)] at on
+    exact on rfl
+  rw [List.getElem?_eq_getElem (by simpa using hj)] at on
+  rcases prepare_at (q := q) f x hj with ⟨off,_⟩|⟨i,_,hi,mod⟩
+  · rw [off] at on;exact (on rfl).elim
+  obtain ⟨r,hr⟩ := Nat.dvd_of_mod_eq_zero mod
+  have lo : start f x j ≤ q*r := by omega
+  have up : q*r < start f x (j+1) := by rw [start_succ f x hj];omega
+  have hit := up.trans_le ((increasing f x hj).trans_eq (total f x))
+  obtain ⟨a,b⟩ := ok r hit
+  refine ⟨r,hit,le_antisymm (le_of_not_gt fun h => ?_) (le_of_not_gt fun h => ?_)⟩
+  · exact (up.trans_le ((increasing f x h).trans a)).false
+  · exact (b.trans_le ((increasing f x h).trans lo)).false
+
 theorem train_last [Alphabet X] [Alphabet Γ] [NeZero q]
     (width : ∀ a, 2*(f a).length ≤ q) (last : X) (b : ℕ)
     (len : (x.flatMap f).length = q*b) (one : (f last).length = 1) :

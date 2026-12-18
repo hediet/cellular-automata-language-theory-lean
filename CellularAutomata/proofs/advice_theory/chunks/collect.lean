@@ -141,27 +141,64 @@ theorem Train.collected (s : Train v y) (p : ℕ) (hp : q*p < y.length) :
     split <;> simp <;> omega
 
 private theorem silent (p : ℕ)
-    (closed : ∀ t, p+1+t < v.length → (collect (Packet q Γ)).comp v t p = none) (t : ℕ) :
+    (closed : ∀ t, p+1+t < v.length → v[p+1+t]?.join ≠ none →
+      (collect (Packet q Γ)).comp v t p = none) (t : ℕ) :
     (collect (Packet q Γ)).comp v t (↑(p+1:ℕ)) = none := by
   induction t with
   | zero => rfl
   | succ t ih =>
     rw [advance,ih]
-    by_cases seen : p+1+t < v.length
-    · rw [gate,show (↑(p+1:ℕ):ℤ)-1 = p by omega]
-      simp only [(tracks v t _).1,word_to_config_natcast_eq (show p < v.length by omega),
-        Option.isSome_some,Bool.not_true,Bool.false_or]
-      change none.or (if ((collect (Packet q Γ)).comp v t p).isSome then _ else _) = _
-      rw [closed t seen]
-      rfl
-    · simp [List.getElem?_eq_none (not_lt.mp seen)]
+    by_cases off : v[p+1+t]?.join = none
+    · rw [off,ite_self];rfl
+    have seen : p+1+t < v.length := by
+      by_contra h
+      rw [List.getElem?_eq_none (by omega)] at off
+      exact off rfl
+    rw [gate,show (↑(p+1:ℕ):ℤ)-1 = p by omega]
+    simp only [(tracks v t _).1,word_to_config_natcast_eq (show p < v.length by omega),
+      Option.isSome_some,Bool.not_true,Bool.false_or]
+    change none.or (if ((collect (Packet q Γ)).comp v t p).isSome then _ else _) = _
+    rw [closed t seen off]
+    rfl
 
 theorem Train.after_last (s : Train v y) {b : ℕ} (last : s.pos b + 1 = v.length)
     (hit : q*b < y.length) (p : ℕ) (past : b < p) (t : ℕ) :
     (collect (Packet q Γ)).comp v t p = none := by
   induction p, past using Nat.le_induction generalizing t with
   | base =>
-    exact silent b (fun u hu => by rw [s.collected b hit,ite_eq_right (by omega)]) t
-  | succ p _ ih => exact silent p (fun u _ => ih u) t
+    exact silent b (fun u hu _ => by rw [s.collected b hit,ite_eq_right (by omega)]) t
+  | succ p _ ih => exact silent p (fun u _ _ => ih u) t
+
+/-- No extra packet is collected, even if there is a silent suffix or
+the whole expansion is empty. -/
+theorem Train.exhausted (s : Train v y)
+    (only : ∀ j, v[j]?.join ≠ none → ∃ r, q*r < y.length ∧ s.pos r = j)
+    (p : ℕ) (past : y.length ≤ q*p) (t : ℕ) :
+    (collect (Packet q Γ)).comp v t p = none := by
+  have early (r p : ℕ) (le : r ≤ p) (hit : q*p < y.length) : s.pos r ≤ s.pos p := by
+    induction p, le using Nat.le_induction with
+    | base => exact le_rfl
+    | succ i _ ih =>
+      exact (ih ((Nat.mul_le_mul_left q (Nat.le_succ i)).trans_lt hit)).trans
+        (le_trans (Nat.le_add_right ..) (s.gap i hit))
+  induction p generalizing t with
+  | zero =>
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      have off : v[0+t]?.join = none := by
+        by_contra h
+        obtain ⟨r,hr,_⟩ := only _ h
+        rw [Nat.mul_zero] at past;omega
+      rw [advance,ih,off,ite_self];rfl
+  | succ p ih =>
+    apply silent
+    intro u _ hu
+    by_cases hit : q*p < y.length
+    · obtain ⟨r,hr,eq⟩ := only _ hu
+      have le : r ≤ p := Nat.le_of_lt_succ (Nat.lt_of_mul_lt_mul_left (hr.trans_le past))
+      have := early r p le hit
+      rw [s.collected p hit,ite_eq_right (by omega)]
+    · exact ih (by omega) u
 
 end CellularAutomata.Chunks
