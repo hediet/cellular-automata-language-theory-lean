@@ -163,7 +163,7 @@ theorem RtBoundedImages.closed_of_graph (unique : RtBoundedImages 1)
 
 namespace MenuLanguage.Certificate
 
-variable {X Y : Type} {π : X → Y} {L : Language X}
+variable {X Y Z : Type} {π : X → Y} {L : Language X}
 
 abbrev Input (X Y : Type) := Option Y × Option X
 
@@ -284,29 +284,36 @@ theorem replay [Inhabited Y] (π : X → Y) (L : Language X) :
   change rel_repr (answer π L) p t = _
   simp only [rel_repr,answer,same,ite_eq_left ok]
 
-theorem menu {K : ℕ} (bound : BoundedFibers π L K) :
-    (answer π L).HasPrefixMenu (K+1) 0 := by
+private theorem displayed (f : X → Z) (p : Word Y) (v : Word X) (n : ℕ) :
+    ((code p v n).map out).map (Option.map f) =
+      List.replicate p.length none ++ ((v.map f).map some ++ List.replicate n none) := by
+  simp [spelled,List.map_map,Function.comp_def]
+
+/-- Bound the visible answers, not the number of certificates giving them. -/
+theorem menu_map {K : ℕ} (f : X → Z)
+    (bound : ∀ p, ∃ t : Finset (Word Z), t.card ≤ K ∧ ∀ v ∈ L, v.map π = p → v.map f ∈ t) :
+    ((answer π L).map (Option.map f)).HasPrefixMenu (K+1) 0 := by
   classical
   intro w
   let p := erase (w.map Prod.fst)
-  let blank := List.replicate w.length (none : Option X)
-  let showWord := fun v : Word X =>
+  let blank := List.replicate w.length (none : Option Z)
+  let showWord := fun v : Word Z =>
     (List.replicate p.length none ++ (v.map some ++ blank)).take w.length
   obtain ⟨t,size,hit⟩ := bound p
   let m := insert blank (t.image showWord)
   refine ⟨m,(Finset.card_insert_le ..).trans (Nat.succ_le_succ
     (Finset.card_image_le.trans size)),fun s => ?_⟩
-  suffices (answer π L (w ++ s)).take w.length ∈ m from
+  suffices (((answer π L).map (Option.map f)) (w ++ s)).take w.length ∈ m from
     ⟨_,this,List.take_prefix ..,by simp⟩
   rw [Finset.mem_insert]
   by_cases ok : Good π L (arrange X Y (w ++ s))
-  · simp only [answer,ite_eq_left ok]
+  · simp only [Advice.map_apply,answer,ite_eq_left ok]
     obtain ⟨u,v,n,eq,hv,proj⟩ := ok
-    rw [eq,spelled]
+    rw [eq,displayed]
     by_cases le : w.length ≤ u.length
     · left
       simp [List.take_append_of_le_length (by simpa using le :
-        w.length ≤ (List.replicate u.length (none : Option X)).length),
+        w.length ≤ (List.replicate u.length (none : Option Z)).length),
         blank,List.take_replicate,min_eq_left le]
     have first := raw eq
     have base : p = u := by
@@ -318,7 +325,7 @@ theorem menu {K : ℕ} (bound : BoundedFibers π L K) :
     have total := congrArg List.length eq
     simp only [advice_len,List.length_append,code,List.length_map,List.length_replicate] at total
     right
-    refine Finset.mem_image.mpr ⟨v,hit _ hv (proj.trans base.symm),?_⟩
+    refine Finset.mem_image.mpr ⟨v.map f,hit _ hv (proj.trans base.symm),?_⟩
     simp only [showWord,base,blank,List.take_append,List.take_replicate,
       List.length_replicate,List.length_map]
     rw [min_eq_left (by omega : w.length-u.length-v.length ≤ w.length),
@@ -326,10 +333,20 @@ theorem menu {K : ℕ} (bound : BoundedFibers π L K) :
   left
   simp [answer,ok,blank,List.take_replicate]
 
-private def front (X : Type) (p : Word Y) (k : ℕ) : Word (Input X Y) :=
+theorem menu {K : ℕ} (bound : BoundedFibers π L K) :
+    (answer π L).HasPrefixMenu (K+1) 0 := by
+  have eq : (answer π L).map (Option.map id) = answer π L := by
+    apply advice_eq_iff
+    funext w
+    simp
+  rw [← eq]
+  apply menu_map
+  simpa [BoundedFibers] using bound
+
+def front (X : Type) (p : Word Y) (k : ℕ) : Word (Input X Y) :=
   (p.map some ++ List.replicate k none).map (·,none)
 
-private def suffix (Y : Type) (v : Word X) : Word (Input X Y) :=
+def suffix (Y : Type) (v : Word X) : Word (Input X Y) :=
   (v.reverse.map some ++ List.replicate v.length none).map (none,·)
 
 private theorem arranged (p : Word Y) (k : ℕ) (v : Word X) (len : v.length = p.length) :
@@ -358,17 +375,18 @@ private theorem arranged (p : Word Y) (k : ℕ) (v : Word X) (len : v.length = p
   rw [b]
   rfl
 
-private theorem recover (v : Word X) (p : Word Y) (k : ℕ) (hv : v ∈ L) (proj : v.map π = p)
-    {u : Word (Option X)} (pre : u <+: answer π L (front X p k ++ suffix Y v))
-    (long : p.length + v.length ≤ u.length) : erase u = v := by
+theorem recover_map (f : X → Z) (v : Word X) (p : Word Y) (k : ℕ) (hv : v ∈ L)
+    (proj : v.map π = p) {u : Word (Option Z)}
+    (pre : u <+: (answer π L).map (Option.map f) (front X p k ++ suffix Y v))
+    (long : p.length + v.length ≤ u.length) : erase u = v.map f := by
   classical
   have len : v.length = p.length := by simpa using congrArg List.length proj
   have eq := arranged p k v len
   have ok : Good π L (arrange X Y (front X p k ++ suffix Y v)) := ⟨p,v,_,eq,hv,proj⟩
-  simp only [answer,ite_eq_left ok] at pre
-  rw [eq,spelled] at pre
-  have empty (n : ℕ) : (List.replicate n (none : Option X)).flatMap Option.toList = [] :=
-    erase_padded ([] : Word X) n
+  simp only [Advice.map_apply,answer,ite_eq_left ok] at pre
+  rw [eq,displayed] at pre
+  have empty (n : ℕ) : (List.replicate n (none : Option Z)).flatMap Option.toList = [] :=
+    erase_padded ([] : Word Z) n
   rw [List.prefix_iff_eq_take.mp pre,List.take_append,List.length_replicate,
     List.take_of_length_le (by simp;omega),List.take_append,List.length_map,
     List.take_of_length_le (by simp;omega),List.take_replicate]
@@ -428,7 +446,7 @@ theorem closed (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (rt : L ∈ ℒ 
   (Chunks.Spatial.linear (spatial rt).some).closed_of_collapse collapse
 
 omit [Alphabet X] in
-private theorem unpad (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
+theorem unpad (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
     {R : Word (Input X Y) → Prop} (test : Test R) (k : ℕ) :
     Test fun p => R (front X p (k*p.length)) := by
   let expand := fun a : Option Y => a.elim (List.replicate k none) fun y => [some y]
@@ -486,7 +504,9 @@ theorem image_of_chunked (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
     simp only [w,s,front,suffix,List.length_append,List.length_map,List.length_replicate,
       List.length_reverse,same,k,add_mul,one_mul,mul_add,mul_assoc]
     omega
-  have cert := recover v p k hv proj pre (enough.trans long)
+  have cert : erase ((z.take w.length).flatMap emit) = v := by
+    simpa using recover_map id v p k hv proj (u := (z.take w.length).flatMap emit)
+      (by simpa using pre) (enough.trans long)
   have first : (z.take w.length).map Prod.fst = w := by
     rw [List.map_take,raw,List.take_left]
   refine ⟨_,⟨closed _ hz _ (List.take_prefix w.length z),?_⟩,first⟩

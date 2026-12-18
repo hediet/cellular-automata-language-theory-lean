@@ -22,11 +22,9 @@ def LinkedMenu (A : Advice α β) (c : ℕ) (u : Word α → I → Word β) : Pr
   (∀ i, u [] i = []) ∧ (∀ w, ∃ i, u w i = A w) ∧
   ∀ p a i, ∃ j z, z.length ≤ c+1 ∧ u (p ++ [a]) i = u p j ++ z
 
-theorem LinkedMenu.prefixMenu [Fintype I] {u : Word α → I → Word β}
-    (h : A.LinkedMenu c u) : A.HasPrefixMenu (Fintype.card I) c := by
-  classical
-  intro p
-  refine ⟨Finset.univ.image (u p),Finset.card_image_le.trans_eq Finset.card_univ,fun s => ?_⟩
+theorem LinkedMenu.cover {u : Word α → I → Word β}
+    (h : A.LinkedMenu c u) (p s : Word α) :
+    ∃ j, u p j <+: A (p ++ s) ∧ p.length - c*s.length ≤ (u p j).length := by
   have walk (t : Word α) (i : I) : ∃ j, u p j <+: u (p ++ t) i ∧
       (u (p ++ t) i).length ≤ (u p j).length + (c+1)*t.length := by
     induction t using List.reverseRecOn generalizing i with
@@ -42,7 +40,15 @@ theorem LinkedMenu.prefixMenu [Fintype I] {u : Word α → I → Word β}
   obtain ⟨j,pre,len⟩ := walk s i
   rw [eq] at pre len
   rw [advice_len,List.length_append,Nat.succ_mul] at len
-  exact ⟨_,Finset.mem_image_of_mem _ (Finset.mem_univ j),pre,by omega⟩
+  exact ⟨j,pre,by omega⟩
+
+theorem LinkedMenu.prefixMenu [Fintype I] {u : Word α → I → Word β}
+    (h : A.LinkedMenu c u) : A.HasPrefixMenu (Fintype.card I) c := by
+  classical
+  intro p
+  refine ⟨Finset.univ.image (u p),Finset.card_image_le.trans_eq Finset.card_univ,fun s => ?_⟩
+  obtain ⟨j,pre,long⟩ := h.cover p s
+  exact ⟨_,Finset.mem_image_of_mem _ (Finset.mem_univ j),pre,long⟩
 
 namespace MenuLinks
 
