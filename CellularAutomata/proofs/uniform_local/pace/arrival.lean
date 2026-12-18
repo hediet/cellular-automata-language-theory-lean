@@ -104,6 +104,52 @@ private theorem step (t : ℕ) (p : ℤ) :
   · funext d
     fin_cases d <;> simp [near,move,source,a,comp_apply,sub_eq_add_neg]
 
+theorem same_slot {i j : T.Slot} (start : ∀ a, (T.start a).2 i = (T.start a).2 j)
+    (tick : ∀ d, (T.step d).2 i = (T.step d).2 j) (t : ℕ) (p : ℤ) :
+    (search T C).comp w t p i = (search T C).comp w t p j := by
+  change finish ((state T C w t p).2.2 i) = finish ((state T C w t p).2.2 j)
+  cases t with
+  | zero =>
+    change finish (reduce Empty.elim ((T.start _).2 i)) = finish (reduce Empty.elim ((T.start _).2 j))
+    rw [start]
+  | succ t => rw [step];simp only [update,tick]
+
+/-- Slot reindexing commutes with the diagonal search. In particular
+the result can be projected to a coarser set of names after the search. -/
+theorem reindex {Y : Type} [Alphabet Y] (D : CArtTransducer α (T.Slot → Y))
+    (σ : T.Slot → T.Slot) (g : X → Y)
+    (start : ∀ a i, (T.start a).2 (σ i) = (T.start a).2 i)
+    (tick : ∀ d i, (T.step d).2 (σ i) =
+      ((T.step d).2 i).fill (fun j => .leaf (.inr (j.1,σ j.2))))
+    (keys : ∀ t p i, g (C.comp w t p i) = D.comp w t p (σ i)) (t : ℕ) (p : ℤ) (i : T.Slot) :
+    rename (Prod.map id g) ((search T C).comp w t p i) = (search T D).comp w t p (σ i) := by
+  let G := Prod.map (id : Fin 2 → Fin 2) g
+  suffices ∀ t p, (state T C w t p).1 = (state T D w t p).1 ∧
+      (state T C w t p).2.1 = (state T D w t p).2.1 ∧
+      ∀ i, relabel G ((state T C w t p).2.2 i) = (state T D w t p).2.2 (σ i) by
+    exact (relabel_finish G _).trans (congrArg finish ((this t p).2.2 i))
+  intro t p
+  induction t generalizing p with
+  | zero =>
+    refine ⟨rfl,rfl,fun i => ?_⟩
+    change relabel G (reduce Empty.elim ((T.start _).2 i)) = reduce Empty.elim ((T.start _).2 (σ i))
+    rw [start]
+    exact relabel_reduce G (fun j => j.elim) _
+  | succ t ih =>
+    have left (q) := (ih q).1
+    have side (q) := (ih q).2.1
+    rw [step,step]
+    simp only [update,left,side]
+    refine ⟨trivial,trivial,fun i => ?_⟩
+    rw [tick,reduce_fill]
+    apply relabel_reduce
+    intro j
+    simp only [Function.comp_apply]
+    split
+    · exact (ih _).2.2 _
+    · rw [relabel_name,(ih _).2.2]
+      simp only [G,Prod.map_apply,id_eq,keys]
+
 private def ok (t : ℕ) (p : ℤ) :=
   let a := state T C w t p
   a.1 = (T.run w t p).1 ∧ a.2.1 = decide (0 ≤ p) ∧

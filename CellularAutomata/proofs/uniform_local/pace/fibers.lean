@@ -24,6 +24,17 @@ def Spells (f : ℕ → Page k β X) (n : ℕ) (x : X) (v : Word β) :=
 def Fiber (f : ℕ → Page k β X) (n : ℕ) (x : X) (latest : Bool) (v : Word β) :=
   ∃ m ≤ n, Spells f m x v ∧ (latest = true → later f x m n = 0)
 
+theorem Spells.map {Y : Type} [Alphabet Y] {f : ℕ → Page k β X} {g : ℕ → Page k β Y}
+    {n : ℕ} {x : X} {v : Word β} (h : Spells f n x v) (φ : X → Y)
+    (push : ∀ r < n, ∀ i a, a ∈ offer (f r) i → rename (Prod.map id φ) a ∈ offer (g r) (φ i)) :
+    Spells g n (φ x) v := by
+  obtain ⟨b,p⟩ := h
+  induction p with
+  | stop here => exact ⟨_,.stop (push _ (by omega) _ _ here)⟩
+  | @link m x z d y u b here prev ih =>
+    obtain ⟨c,q⟩ := ih (fun r lt => push r (by omega))
+    exact ⟨_,.link (d := d) (push _ (by omega) _ _ here) q⟩
+
 namespace Fiber
 
 private inductive Pos (X : Type) where
@@ -143,7 +154,7 @@ private theorem only {e : Page k β X} {x : X} {a c : Command k β X}
     (zero : conflict e x = 0) (ha : a ∈ offer e x) (hc : c ∈ offer e x) : a = c :=
   Finset.card_le_one.mp (by unfold conflict at zero;split at zero <;> omega) a ha c hc
 
-private theorem unique {n : ℕ} {x : X} {v : Word β} {b : ℕ}
+theorem unique {n : ℕ} {x : X} {v : Word β} {b : ℕ}
     (path : Path f n x v b) (free : b = 0) {u : Word β} (other : Spells f n x u) : v = u := by
   induction path generalizing u with
   | stop here =>
@@ -168,6 +179,11 @@ private theorem earlier {m n : ℕ} {x : X} (off : later f x m n = 0)
       by_contra! small
       simp [Nat.le_of_lt_succ small,show (offer (f n) x).Nonempty from ⟨a,ha⟩] at off
     · exact ih (by omega) (by omega) other
+
+theorem last {n : ℕ} {x : X} {u v : Word β} (now : Spells f n x u)
+    (h : Fiber f n x true v) : Spells f n x v := by
+  obtain ⟨m,le,read,last⟩ := h
+  rwa [Nat.le_antisymm (earlier f (last rfl) le_rfl now) le]
 
 theorem singleton {n : ℕ} {v : Word β} (free : Reads f n v 0) :
     ∃ x, ∀ u, Fiber f n x true u ↔ u = v := by

@@ -72,15 +72,15 @@ private theorem watch_tracks {P : T.Slot → Prop} (track : T.Tracks P) :
     | some j => exact track.step d j hi
   exact Term.follows_fill mid (fun _ h => h)
 
-private def home (t : ℕ) (i : T.Slot) := some (decide (t = 0),i)
+def home (t : ℕ) (i : T.Slot) := some (decide (t = 0),i)
 
-private def tags : CArtTransducer α (T.Slot → Option (Bool × T.Slot)) where
+def tags : CArtTransducer α (T.Slot → Option (Bool × T.Slot)) where
   Q := Bool × Bool × Bool
   embed a := (a.isSome,true,a.isSome)
   δ l m _ := (m.1,false,!l.1 && m.1)
   project s i := if s.2.2 then some (s.2.1,i) else none
 
-private theorem tag_at (t : ℕ) (p : ℤ) (i : T.Slot) (inside : arrival t p < w.length) :
+theorem tag_at (t : ℕ) (p : ℤ) (i : T.Slot) (inside : arrival t p < w.length) :
     (tags T).comp w t p i =
       if p = 0 ∨ (t = 0 ∧ 0 ≤ p) then home T t i else none := by
   have raw (s : ℕ) (q : ℤ) : ((tags T).nextt w s q).1 = (word_to_config w q).isSome := by
@@ -115,7 +115,7 @@ variable [Alphabet α] [Alphabet β]
 
 set_option synthInstance.maxSize 1024
 
-private theorem centered_path {P : T.Slot → Prop} (track : T.Tracks P)
+theorem centered_path {P : T.Slot → Prop} (track : T.Tracks P)
     {t : ℕ} {i : T.Slot} {v : Word β} (hi : P i) (le : t < w.length)
     (hit : Stored T w t 0 i v) :
     Path (log T (tags T) w) (t+1) (home T t i) v 0 := by
@@ -160,22 +160,26 @@ private theorem centered_path {P : T.Slot → Prop} (track : T.Tracks P)
       unfold f at clean
       simpa only [Fin.val_zero,Nat.add_zero,Nat.zero_add,clean] using full
 
+theorem centered_root {A : Advice α β} (chunk : A.IsChunked) :
+    ∃ (U : Table (Option α) (Option β)) (P : U.Slot → Prop) (i : U.Slot),
+      U.Tracks P ∧ P i ∧ ∀ w, w ≠ [] → ((U.run w (w.length-1) 0).2 i).close = root (A w) := by
+  obtain ⟨V,⟨P,track⟩,ok⟩ := Fractional.restartable_iff_centered_bool.mp
+    (Fractional.restartable_iff_chunked.mpr chunk)
+  refine ⟨watch V,_,none,watch_tracks V track,trivial,fun w ne => ?_⟩
+  rw [(watch_run V w _ _).2]
+  exact V.exact_term w ok ne
+
 theorem centered {A : Advice α β} (chunk : A.IsChunked) :
     ∃ U : Table (Option α) (Option β), U.Covers A ∧
       ∃ (X : Type) (_ : Alphabet X) (C : CArtTransducer α (U.Slot → X)),
         ∀ w, w ≠ [] → Reads (log U C w) w.length (A w) 0 := by
-  obtain ⟨V,⟨P,track⟩,ok⟩ := Fractional.restartable_iff_centered_bool.mp
-    (Fractional.restartable_iff_chunked.mpr chunk)
-  have full (w : Word α) (ne : w ≠ []) :
-      (((watch V).run w (w.length-1) 0).2 none).close = root (A w) := by
-    rw [(watch_run V w _ _).2]
-    exact V.exact_term w ok ne
-  refine ⟨watch V,fun w ne => ⟨w.length-1,0,by
-    simp;exact List.length_pos_of_ne_nil ne,none,full w ne⟩,
-    _,inferInstance,tags (watch V),fun w ne => ?_⟩
+  obtain ⟨U,P,i,track,hi,full⟩ := centered_root chunk
+  refine ⟨U,fun w ne => ⟨w.length-1,0,by
+    simp;exact List.length_pos_of_ne_nil ne,i,full w ne⟩,
+    _,inferInstance,tags U,fun w ne => ?_⟩
   have pos := List.length_pos_of_ne_nil ne
-  have good := centered_path (watch V) w (watch_tracks V track) (t := w.length-1)
-    (i := none) (v := A w) trivial (by omega) ⟨_,full w ne,by omega⟩
+  have good := centered_path U w track (t := w.length-1)
+    (i := i) (v := A w) hi (by omega) ⟨_,full w ne,by omega⟩
   rw [Nat.sub_add_cancel pos] at good
   exact ⟨_,le_rfl,_,0,good,le_rfl,(Script.later_zero _ _ _ _ le_rfl).le⟩
 

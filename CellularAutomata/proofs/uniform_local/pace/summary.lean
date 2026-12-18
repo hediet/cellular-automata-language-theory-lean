@@ -79,6 +79,49 @@ def reduce (f : R → Summary k β X) : Term (Option β ⊕ R) → Summary k β 
   | .leaf (.inr i) => f i
   | .node l m r => join (reduce f l) (reduce f m) (reduce f r)
 
+section Rename
+
+variable {Y : Type} (g : X → Y)
+
+def rename (a : Answer k β X) : Answer k β Y := (a.1.map g,a.2)
+
+def relabel (s : Summary k β X) : Summary k β Y :=
+  (s.1,s.2.1,fun b => (s.2.2 b).map (rename g))
+
+theorem relabel_finish (s : Summary k β X) : rename g (finish s) = finish (relabel g s) := by
+  unfold finish relabel
+  dsimp only
+  cases s.2.2 (Fin.last k) <;> rfl
+
+theorem relabel_name (x : X) (s : Summary k β X) :
+    relabel g (name x s) = name (g x) (relabel g s) := rfl
+
+private theorem relabel_join (l m r : Summary k β X) :
+    relabel g (join l m r) = join (relabel g l) (relabel g m) (relabel g r) := by
+  refine Prod.ext rfl (Prod.ext rfl ?_)
+  funext b
+  simp only [relabel,join]
+  split
+  · rfl
+  · cases m.2.2 ⟨b.val-1,by omega⟩ <;> cases l.2.2 ⟨b.val-1,by omega⟩ <;> rfl
+
+theorem relabel_reduce {f : R → Summary k β X} {h : R → Summary k β Y}
+    (eq : ∀ i, relabel g (f i) = h i) (t : Term (Option β ⊕ R)) :
+    relabel g (reduce f t) = reduce h t := by
+  induction t with
+  | leaf a => cases a with
+    | inl => rfl
+    | inr i => exact eq i
+  | node l m r hl hm hr => rw [reduce,relabel_join,hl,hm,hr,reduce]
+
+theorem reduce_fill (h : R → Summary k β Y) (σ : R → R) (t : Term (Option β ⊕ R)) :
+    reduce h (t.fill (fun j => .leaf (.inr (σ j)))) = reduce (h ∘ σ) t := by
+  induction t with
+  | leaf a => cases a <;> rfl
+  | node l m r hl hm hr => rw [Term.fill,reduce,hl,hm,hr,reduce]
+
+end Rename
+
 theorem middle_first {F : R → Prop} {u : Term (Option β ⊕ R)} (h : u.follows F)
     (g : R → Summary k β X) (Q : X → Prop)
     (ok : ∀ i, F i → ∀ b, ∃ a, (g i).2.2 b = some a ∧ ∀ x, a.1 = some x → Q x)
