@@ -23,9 +23,9 @@ abbrev Tape (α : Type) := α × Option α × Option α
 def Valid (v : Word (Tape α)) :=
   expand (v.map Prod.snd) = (v.map Prod.fst).map some ++ List.replicate v.length none
 
-private def erase (v : Word (Option α)) := v.flatMap Option.toList
+def erase (v : Word (Option α)) := v.flatMap Option.toList
 
-private theorem erase_padded (w : Word α) (k : ℕ) :
+theorem erase_padded (w : Word α) (k : ℕ) :
     erase (w.map some ++ List.replicate k none) = w := by
   have blank : (List.replicate k (none : Option α)).flatMap Option.toList = [] := by
     induction k with

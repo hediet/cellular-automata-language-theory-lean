@@ -255,10 +255,10 @@ theorem Projected.decide [Alphabet X] (sep : RtSeparatesImages)
   obtain ⟨R,t,l,r⟩ := sep yes no fun _ h n => n h
   exact t.congr fun w => ⟨fun ok => by_contra fun n => r w n ok,l w⟩
 
-private def Ordered (w : Word (X ⊕ Y)) :=
+def Ordered (w : Word (X ⊕ Y)) :=
   ∃ (p : Word X) (s : Word Y), w = p.map Sum.inl ++ s.map Sum.inr
 
-private theorem ordered [Alphabet X] [Alphabet Y] : Test (Ordered (X := X) (Y := Y)) := by
+theorem ordered [Alphabet X] [Alphabet Y] : Test (Ordered (X := X) (Y := Y)) := by
   let step := fun s : Bool × Bool => fun x : X ⊕ Y =>
     (x.isRight,s.2 && (!s.1 || x.isRight))
   have inv (w : Word (X ⊕ Y)) : (w.foldl step (false,true)).2 = true ↔ Ordered w := by
@@ -314,11 +314,11 @@ theorem Test.padded [Alphabet X] : Test fun w : Word (Option X) =>
   · rintro ⟨p,k,rfl⟩
     exact ⟨p,List.replicate k (),by simp [List.map_map,Function.comp_def,tag]⟩
 
-private def leftLetters : X ⊕ Y → Word X
+def leftLetters : X ⊕ Y → Word X
   | .inl a => [a]
   | .inr _ => []
 
-private theorem left_eq (p : Word X) (s : Word Y) :
+theorem left_eq (p : Word X) (s : Word Y) :
     (p.map Sum.inl ++ s.map Sum.inr).flatMap leftLetters = p := by
   rw [List.flatMap_append,List.flatMap_map,List.flatMap_map]
   have r : s.flatMap (fun _ => ([] : Word X)) = [] := by simp
