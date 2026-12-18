@@ -53,7 +53,7 @@ variable [Alphabet α] [Alphabet β] [Alphabet X] [Alphabet I]
 def Shape (u : I → Word β) :=
   (∃ i, u i = []) ∧ ∀ i j, ∃ k, u k = fork (u i) (u j)
 
-private def Keeps (A : Advice α β) (c : ℕ) (w : Word α) (u v : I → Word β) :=
+def Keeps (A : Advice α β) (c : ℕ) (w : Word α) (u v : I → Word β) :=
   Shape u → Shape v ∧ ∀ s, Hits A c w u (c+1) s → Hits A c w v 0 s
 
 omit [Alphabet α] [Alphabet I] in
@@ -251,18 +251,21 @@ theorem advance_ready (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
   obtain ⟨d,keep⟩ := total h (p ++ [a]) u
   exact ⟨d,keep.ready prev⟩
 
+def Policy (A : Advice α β) (c : ℕ) (I : Type) :=
+  ∀ {X : Type} [Alphabet X] (π : X → α) (f : I → X → Word β),
+    ∃ pick : Word X → Move I β c, (∀ d, Test fun w => pick w = d) ∧
+      ∀ w, let u := fun i => w.flatMap (f i)
+           Keeps A c (w.map π) u (update u (pick w))
+
 open FiniteStateTransducer in
-private theorem policy (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
-    (pos : 0 < c) (cl : A.rt_closed) :
-    ∃ P : Word (α × Move (Slot K) β c) → Prop, Test P ∧ P [] ∧
+private theorem policy (moves : Policy A c I) :
+    ∃ P : Word (α × Move I β c) → Prop, Test P ∧ P [] ∧
       ∀ t a, (∃ d, P (t ++ [(a,d)])) ∧ ∀ d, P (t ++ [(a,d)]) →
         Keeps A c (t.map Prod.fst ++ [a]) (play t) (update (play t) d) := by
-  let I := Slot K
   let D := Move I β c
   let X := α × (I → Piece β c)
   let emit := fun i (x : X) => (x.2 i).val
-  obtain ⟨pick,tests,ok⟩ := Projected.choose sep (failure cl pos Prod.fst emit)
-    (fun w => total h (w.map Prod.fst) (fun i => w.flatMap (emit i)))
+  obtain ⟨pick,tests,ok⟩ := moves Prod.fst emit
   let M := reader α I β c
   have last (d : D) : Test fun t : Word (α × D) => (t.getLast?.map Prod.snd).getD d = d := by
     refine (Test.fold (fun _ x => x.2) d (· = d)).congr fun t => ?_
@@ -318,16 +321,18 @@ theorem observable_of_log (log : Word α → Word (α × Move I β c))
     rw [step,eq,play_snoc]
     rfl
 
-private theorem observable (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
-    (pos : 0 < c) (cl : A.rt_closed) : A.HasObservableMenuAt c := by
-  obtain ⟨P,test,nil,extend⟩ := policy sep h pos cl
+theorem Policy.observable (moves : Policy A c I)
+    (read : ∀ log : Word α → Word (α × Move I β c), (∀ w, (log w).map Prod.fst = w) →
+      Test (fun t => log (t.map Prod.fst) = t) →
+      ∀ Q, Test Q → Test fun w => Q (log w)) : A.HasObservableMenuAt c := by
+  obtain ⟨P,test,nil,extend⟩ := policy moves
   obtain ⟨log,key,first,pass,input,step,tests⟩ :=
-    test.select_of_separation sep nil (fun t _ a => (extend t a).1)
+    test.select_with read nil (fun t _ a => (extend t a).1)
   refine observable_of_log log key first step tests fun w => ?_
   induction w using List.reverseRecOn with
   | nil =>
     rw [first]
-    exact ⟨⟨none,rfl⟩,fun _ _ => ⟨none,rfl⟩,fun _ => ⟨none,List.nil_prefix,by simp⟩⟩
+    exact ⟨⟨default,rfl⟩,fun _ _ => ⟨default,rfl⟩,fun _ => ⟨default,List.nil_prefix,by simp⟩⟩
   | append_singleton p a ih =>
     have accepted := pass (p ++ [a])
     rw [step] at accepted
@@ -335,6 +340,13 @@ private theorem observable (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
     rw [input] at keep
     rw [step,play_snoc]
     exact keep.ready ih
+
+private theorem observable (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
+    (pos : 0 < c) (cl : A.rt_closed) : A.HasObservableMenuAt c := by
+  refine Policy.observable (I := Slot K) ?_ (Test.read_of_separation sep)
+  intro X _ π f
+  exact Projected.choose sep (failure cl pos π f)
+    (fun w => total h (w.map π) (fun i => w.flatMap (f i)))
 
 end MenuLinks
 

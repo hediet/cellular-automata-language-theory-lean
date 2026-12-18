@@ -178,14 +178,9 @@ theorem Test.select_with (h : Test P)
       exact fun eq => eq ▸ run _
     exact fun d => read log letters graph _ (last_test (· = d))
 
-theorem Test.select_of_separation (sep : RtSeparatesImages) (h : Test P)
-    (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :
-    ∃ (log : Word X → Word (X × D)) (key : Word X → D),
-      log [] = [] ∧ (∀ w, P (log w)) ∧ (∀ w, (log w).map Prod.fst = w) ∧
-      (∀ p x, log (p ++ [x]) = log p ++ [(x,key (p ++ [x]))]) ∧
-      ∀ d, Test fun w => key w = d := by
-  refine h.select_with ?_ nil extend
-  intro log letters graph Q test
+theorem Test.read_of_separation (sep : RtSeparatesImages) (log : Word X → Word (X × D))
+    (letters : ∀ w, (log w).map Prod.fst = w) (graph : Test fun t => log (t.map Prod.fst) = t)
+    (Q : Word (X × D) → Prop) (test : Test Q) : Test fun w => Q (log w) := by
   have read {R} (t : Test R) : Projected fun w => R (log w) := by
     refine ((graph.conj t).project Prod.fst).congr fun w => ?_
     constructor
@@ -193,6 +188,14 @@ theorem Test.select_of_separation (sep : RtSeparatesImages) (h : Test P)
       rwa [eq]
     · exact fun hit => ⟨_,⟨by rw [letters],hit⟩,letters w⟩
   exact (read test).decide sep (read test.neg)
+
+theorem Test.select_of_separation (sep : RtSeparatesImages) (h : Test P)
+    (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :
+    ∃ (log : Word X → Word (X × D)) (key : Word X → D),
+      log [] = [] ∧ (∀ w, P (log w)) ∧ (∀ w, (log w).map Prod.fst = w) ∧
+      (∀ p x, log (p ++ [x]) = log p ++ [(x,key (p ++ [x]))]) ∧
+      ∀ d, Test fun w => key w = d :=
+  h.select_with (read_of_separation sep) nil extend
 
 theorem Test.select (proj : RtLetterImages) (h : Test P)
     (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :
