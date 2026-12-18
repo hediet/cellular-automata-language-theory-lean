@@ -15,7 +15,7 @@ import CellularAutomata.proofs.uniform_local.pace.aliases
 import CellularAutomata.proofs.uniform_local.pace.quorum
 import CellularAutomata.proofs.uniform_local.pace.guarded
 import CellularAutomata.proofs.uniform_local.pace.punctual
-import CellularAutomata.proofs.uniform_local.pace.trajectory
+import CellularAutomata.proofs.uniform_local.pace.band
 import CellularAutomata.proofs.uniform_local.unlifted.archive
 
 /-!
@@ -70,6 +70,9 @@ that kind of lift between the requested length and the cut, inclusive.
 `trajectory` controls the cuts of one register history: its emitted
 length never leads the input by more than a constant, and each nonempty
 past has high copies at a whole interval of physical times.
+`band_trajectory` samples these copies on a grid. At a fixed cut,
+all short extensions draw the *whole* emitted word of their chosen
+histories from one bank of size linear in the allowed lag.
 The causal choice of bits is not asserted to be computable in real time.
 `Diagonal.History.chunked_iff_narrow` uses a different criterion:
 a bounded number of intact histories per frame, with a late hit and
