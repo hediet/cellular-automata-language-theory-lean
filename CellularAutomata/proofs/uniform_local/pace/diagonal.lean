@@ -44,7 +44,7 @@ section Board
 
 variable [DecidableEq β] [DecidableEq R]
 
-private def expressions (u : T.Slot → Term (Option β ⊕ R)) :=
+def expressions (u : T.Slot → Term (Option β ⊕ R)) :=
   Finset.univ.biUnion fun i => (u i).nodes
 
 private def boardOf (u : T.Slot → Term (Option β ⊕ R)) (f : R → Term (Option β ⊕ Empty))
@@ -117,16 +117,20 @@ def width : ℕ :=
   (Finset.univ.sup fun a => (expressions T (T.start a).2).card) +
     (Finset.univ.sup fun s => (expressions T (T.step s).2).card)
 
+theorem start_width (a : Option α) :
+    (expressions T (T.start a).2).card ≤ width T :=
+  Nat.le_add_right_of_le (Finset.le_sup
+    (f := fun b => (expressions T (T.start b).2).card) (Finset.mem_univ a))
+
+theorem step_width (s : Fin 3 → T.Control) :
+    (expressions T (T.step s).2).card ≤ width T :=
+  Nat.le_add_left_of_le (Finset.le_sup
+    (f := fun d => (expressions T (T.step d).2).card) (Finset.mem_univ s))
+
 private theorem size (t : ℕ) (p : ℤ) : (board T d w t p).card ≤ width T := by
   cases t with
-  | zero =>
-    apply Finset.card_image_le.trans
-    exact Nat.le_add_right_of_le (Finset.le_sup
-      (f := fun a => (expressions T (T.start a).2).card) (Finset.mem_univ _))
-  | succ t =>
-    apply Finset.card_image_le.trans
-    exact Nat.le_add_left_of_le (Finset.le_sup
-      (f := fun s => (expressions T (T.step s).2).card) (Finset.mem_univ _))
+  | zero => exact Finset.card_image_le.trans (start_width T _)
+  | succ t => exact Finset.card_image_le.trans (step_width T _)
 
 def budget := 2 * width T
 
@@ -149,11 +153,9 @@ theorem middle_bound (s : Fin 3 → T.Control) (i : T.Slot) :
     intro j hj
     obtain ⟨y,mem,h⟩ := sub u j (Nat.le_of_lt_succ (Finset.mem_range.mp hj))
     exact Finset.mem_image.mpr ⟨y,Finset.mem_biUnion.mpr ⟨i,Finset.mem_univ _,mem⟩,h⟩
-  have small := (Finset.card_le_card inc).trans Finset.card_image_le
+  have small := ((Finset.card_le_card inc).trans Finset.card_image_le).trans (step_width T s)
   rw [Finset.card_range] at small
-  have le := Finset.le_sup (f := fun d => (expressions T (T.step d).2).card)
-    (Finset.mem_univ s)
-  unfold budget width
+  unfold budget
   unfold u at small
   omega
 

@@ -16,6 +16,7 @@ import CellularAutomata.proofs.uniform_local.pace.quorum
 import CellularAutomata.proofs.uniform_local.pace.guarded
 import CellularAutomata.proofs.uniform_local.pace.punctual
 import CellularAutomata.proofs.uniform_local.pace.band
+import CellularAutomata.proofs.uniform_local.pace.frame
 import CellularAutomata.proofs.uniform_local.unlifted.archive
 
 /-!
@@ -74,6 +75,8 @@ past has high copies at a whole interval of physical times.
 all short extensions draw the *whole* emitted word of their chosen
 histories from one bank of size linear in the allowed lag.
 The causal choice of bits is not asserted to be computable in real time.
+`Frame.cut` follows a target path through a table: it reaches a register
+on the two frames before the cut or its base is evaluated after the cut.
 `Diagonal.History.chunked_iff_narrow` uses a different criterion:
 a bounded number of intact histories per frame, with a late hit and
 an RT graph test, suffices. A general compiler gives a tracked hit
