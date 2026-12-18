@@ -36,7 +36,7 @@ def paint (a b : Ink α m) (w : Word α) : Word (Input α) :=
   intro i _ _
   simp [paint]
 
-private theorem local_run {σ β : Type} (T : Table (Option σ) (Option β))
+theorem local_run {σ β : Type} (T : Table (Option σ) (Option β))
     (u v : Word σ) (t : ℕ) (p q : ℤ)
     (same : ∀ i : ℤ, 0 ≤ i → i ≤ 2*(t:ℤ) →
       word_to_config u (p-t+i) = word_to_config v (q-t+i)) :
