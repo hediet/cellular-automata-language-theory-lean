@@ -118,16 +118,6 @@ namespace Witnesses
 
 variable [Alphabet α] [Alphabet β] [Alphabet I]
 
-omit [Alphabet α] in
-private theorem trace_snoc {X : Type} [Alphabet X] (C : CArtTransducer α X)
-    (p : Word α) (a : α) :
-    C.trace_rt (p ++ [a]) = C.trace_rt p ++ [C.trace (p ++ [a]) p.length] := by
-  have size : (C.trace_rt (p ++ [a])).length = p.length+1 := by simp
-  have split := List.take_succ_eq_append_getElem
-    (show p.length < (C.trace_rt (p ++ [a])).length by omega)
-  rw [List.take_of_length_le size.le,LCellAutomaton.scan_temporal_independence] at split
-  simpa only [trace_rt,List.getElem_map,List.getElem_range] using split
-
 theorem twoStage (B : I → Advice α β) (cl : ∀ i, (B i).rt_closed)
     (prev : ∀ p a i, ∃ j, B j p = ((B i).fixedFuture [a]) p) (i : I) :
     Nonempty (B i).IsTwoStageAdvice := by
@@ -162,7 +152,7 @@ theorem twoStage_iff_closed_family :
     refine ⟨j,?_⟩
     change T.M.scanr_q j (T.C.trace_rt p) =
       (T.M.scanr_q i (T.C.trace_rt (p ++ [a]))).take p.length
-    rw [trace_snoc,scanr_q_append,List.take_left' (by simp)]
+    rw [CArtTransducer.trace_rt_snoc,scanr_q_append,List.take_left' (by simp)]
     rfl
   · rintro ⟨I,inst,B,⟨i,rfl⟩,cl,prev⟩
     exact twoStage B (fun j => (cl j).some) prev i

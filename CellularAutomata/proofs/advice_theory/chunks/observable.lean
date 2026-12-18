@@ -80,6 +80,15 @@ theorem of_guesses_at [Alphabet β] [Fintype I] {A : Advice α β}
 
 end Chunks
 
+theorem CArtTransducer.trace_rt_snoc {α X : Type} [Alphabet X] (C : CArtTransducer α X)
+    (p : Word α) (a : α) :
+    C.trace_rt (p ++ [a]) = C.trace_rt p ++ [C.trace (p ++ [a]) p.length] := by
+  have size : (C.trace_rt (p ++ [a])).length = p.length+1 := by simp
+  have split := List.take_succ_eq_append_getElem
+    (show p.length < (C.trace_rt (p ++ [a])).length by omega)
+  rw [List.take_of_length_le size.le,LCellAutomaton.scan_temporal_independence] at split
+  simpa only [CellAutomaton.trace_rt,List.getElem_map,List.getElem_range] using split
+
 namespace Advice
 
 open FiniteStateTransducer
