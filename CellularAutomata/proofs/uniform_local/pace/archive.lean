@@ -152,4 +152,40 @@ theorem archive {A : Advice α β} [Alphabet α] [Alphabet β]
   refine ⟨x+1,lt,time,.inr (⟨i,k⟩,j,late),?_⟩
   exact Retime.remove _ _ (same.trans ok) (shift A p s i a r late tag (by omega))
 
+theorem endpoint_comp {σ : Type} [Alphabet β] {T : Table (Option σ) (Option α)}
+    {w : Word σ} {v : Word α} (hit : endpoint T w = root v)
+    (U : Table (Option α) (Option β)) : endpoint (T.comp U) w = endpoint U v := by
+  apply Probe.identify
+  intro C
+  rw [endpoint_eval,← (Table.comp_hom U C T).some.trace_eq,← endpoint_eval,hit,endpoint_eval]
+  by_cases ne : v = []
+  · subst v
+    rfl
+  exact eval_root _ _ ne
+
+/-- Moving readings arbitrarily close to the cut needs no extra suffix
+slack. Apply the archive theorem just to the identity, with empty suffix,
+then replay the original table on its exact input. -/
+theorem Archives.late [Alphabet α] [Alphabet β] [Alphabet I] {A : Advice α β} {C : ℕ}
+    {F : I → Table (Option α) (Option (α × β))} (h : Archives A 0 C F) (rate : ℕ) :
+    ∃ (J : Type) (_ : Alphabet J) (G : J → Table (Option α) (Option (α × β))),
+      Archives A rate C G := by
+  obtain ⟨_,_,J,inst,T,copy⟩ := archive (letterwise_simulatable (id : α → α)) rate
+  let strip := Retime.unpad (some ∘ (Prod.fst : α × α → α))
+  refine ⟨J × I,inferInstance,fun z => ((T z.1).comp strip).comp (F z.2),fun p s r paid => ?_⟩
+  obtain ⟨x,le,_,i,hit⟩ := h p s r paid
+  obtain ⟨y,bound,time,j,raw⟩ := copy p [] x (by simpa using le)
+  have atX : endpoint ((T j).comp strip) (p.take y) = root (p.take x) := by
+    apply Retime.remove (d := 0) _ _ raw
+    rw [← List.map_map, List.map_take, Advice.retainInput_fst, List.append_nil]
+    rfl
+  exact ⟨y,bound,time,(j,i),(endpoint_comp atX (F i)).trans hit⟩
+
+theorem archive_fixed_slope [Alphabet α] [Alphabet β] {A : Advice α β}
+    (h : A.IsUniformlyLocallySimulatable) :
+    ∃ C > 0, ∀ rate, ∃ (I : Type) (_ : Alphabet I)
+      (F : I → Table (Option α) (Option (α × β))), Archives A rate C F := by
+  obtain ⟨C,pos,_,_,_,read⟩ := archive h 0
+  exact ⟨C,pos,read.late⟩
+
 end CellularAutomata.UniformLocal.Pace
