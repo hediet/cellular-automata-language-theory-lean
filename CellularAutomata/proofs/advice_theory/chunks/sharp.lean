@@ -1,4 +1,4 @@
-import CellularAutomata.proofs.advice_theory.chunks.edits
+import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.fuel.diagonal
 
 /-!
@@ -189,13 +189,30 @@ theorem sharp (c : ℕ) :
     let ⟨K,m⟩ := h.prefixMenu
     Stretch.lower c K m⟩
 
+open Advice in
+/-- The jump from zero slack to one in the effective linking theorem
+is necessary, even if the separators have no time bound at all. -/
+theorem zero_slack_not_computable :
+    ∃ A : Advice Bool Bool, A.IsChunked ∧ Nonempty A.rt_closed ∧ A.HasPrefixMenu 2 0 ∧
+      A.HasSeparatedCutsAt (primitiveTests Bool) 1 ∧
+      ¬ A.HasSeparatedCutsAt (computableTests Bool) 0 := by
+  obtain ⟨A,h,stage,_,uniform,bound,_⟩ := Fuel.universal_advice ⟨1,2,4,by decide,by decide⟩
+  have menu : A.HasPrefixMenu 2 0 := hasPrefixMenu_zero_iff_card.mpr (by simpa using bound)
+  refine ⟨A,Fractional.restartable_iff_chunked.mp (.old
+    (Fractional.prefixLT_subset_finiteStage _ stage)),⟨uniform.toRtClosed⟩,menu,
+    (prefixMenu_iff_primitiveCutsAt (A.primrec_of_rt_closed uniform.toRtClosed)
+      (by decide : 0 < 1)).mp ⟨2,menu.slack (by decide)⟩,?_⟩
+  intro cuts
+  obtain ⟨d,inst,code⟩ := computableCuts_zero_iff.mp cuts
+  exact h.no_computable_disclosure d code
+
 theorem zero_slack_not_unit_width :
     ∃ A : Advice Bool Bool, A.IsChunked ∧ Nonempty A.rt_closed ∧
       A.HasPrefixMenu 2 0 ∧ ¬ A.IsChunkedAt 0 := by
-  obtain ⟨A,h,stage,_,uniform,bound,_⟩ := Fuel.universal_advice ⟨1,2,4,by decide,by decide⟩
-  refine ⟨A,Fractional.restartable_iff_chunked.mp (.old
-    (Fractional.prefixLT_subset_finiteStage _ stage)),⟨uniform.toRtClosed⟩,
-    Advice.hasPrefixMenu_zero_iff_card.mpr (by simpa using bound),?_⟩
-  exact fun unit => h.not_twoStage (Advice.isChunkedAt_zero_iff.mp unit)
+  obtain ⟨A,chunked,cl,menu,_,no⟩ := zero_slack_not_computable
+  refine ⟨A,chunked,cl,menu,fun unit => no ((Advice.chunkedAt_iff_separatedCuts.mp unit).mono ?_)⟩
+  intro L rt
+  obtain ⟨C,rfl⟩ := ℒ_CA_rt_iff.mp rt
+  exact (Primrec.eq.comp C.primrec_accepts (.const true)).computablePred
 
 end CellularAutomata.Chunks

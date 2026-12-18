@@ -180,34 +180,36 @@ theorem isChunked_iff_exists_chunkedAt : A.IsChunked ↔ ∃ c, A.IsChunkedAt c 
       (Finset.mem_univ x)).trans (Nat.le_succ c),run⟩
   · exact fun ⟨_,h⟩ => h.chunked
 
+theorem map_eq_of_unit_chunks {f : Γ → Word β} (width : ∀ x, (f x).length ≤ 1)
+    (v : Word Γ) (len : (v.flatMap f).length = v.length) :
+    v.map (fun x => (f x).headD default) = v.flatMap f := by
+  have bound (w : Word Γ) : (w.flatMap f).length ≤ w.length := by
+    induction w with
+    | nil => exact le_rfl
+    | cons x w ih =>
+      rw [List.flatMap_cons,List.length_append,List.length_cons]
+      have := width x
+      omega
+  induction v with
+  | nil => rfl
+  | cons x v ih =>
+    rw [List.flatMap_cons,List.length_append,List.length_cons] at len
+    have := width x
+    have := bound v
+    obtain ⟨a,eq⟩ := List.length_eq_one_iff.mp (show (f x).length = 1 by omega)
+    rw [List.map_cons,List.flatMap_cons,ih (by omega)]
+    simp [eq]
+
 /-- With at most one output per step, length preservation forces every
 chunk that occurs to be a singleton. -/
 theorem isChunkedAt_zero_iff : A.IsChunkedAt 0 ↔ Nonempty A.IsTwoStageAdvice := by
   constructor
   · rintro ⟨X,inst,T,f,width,run⟩
     let out := fun x => (f x).headD default
-    have bound (v : Word X) : (v.flatMap f).length ≤ v.length := by
-      induction v with
-      | nil => exact le_rfl
-      | cons x v ih =>
-        rw [List.flatMap_cons,List.length_append,List.length_cons]
-        have := width x
-        omega
-    have single (v : Word X) (len : (v.flatMap f).length = v.length) :
-        v.map out = v.flatMap f := by
-      induction v with
-      | nil => rfl
-      | cons x v ih =>
-        rw [List.flatMap_cons,List.length_append,List.length_cons] at len
-        have := width x
-        have := bound v
-        obtain ⟨a,eq⟩ := List.length_eq_one_iff.mp (show (f x).length = 1 by omega)
-        rw [List.map_cons,List.flatMap_cons,ih (by omega)]
-        simp [out,eq]
     have eq : T.advice.map out = A := by
       apply advice_eq_iff
       funext w
-      rw [map_apply,single _ (by rw [run];simp),run]
+      rw [map_apply,map_eq_of_unit_chunks width _ (by rw [run];simp),run]
     rw [← eq]
     exact (hasPacketStages_zero_iff _).mp ((HasPacketStages.twoStage ⟨T,rfl⟩).map out)
   · rintro ⟨⟨T,rfl⟩⟩

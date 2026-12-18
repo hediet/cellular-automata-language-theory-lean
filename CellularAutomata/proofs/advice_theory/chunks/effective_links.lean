@@ -1,3 +1,4 @@
+import Mathlib.Computability.RE
 import CellularAutomata.proofs.advice_theory.chunks.effective
 import CellularAutomata.proofs.advice_theory.chunks.converse
 import CellularAutomata.proofs.advice_theory.chunks.cuts
@@ -20,6 +21,9 @@ variable {α β X Y I : Type} {A : Advice α β} {K c : ℕ}
 
 def primitiveTests (α : Type) [Primcodable α] : Set (Language α) :=
   {L | PrimrecPred fun w => w ∈ L}
+
+def computableTests (α : Type) [Primcodable α] : Set (Language α) :=
+  {L | ComputablePred fun w => w ∈ L}
 
 namespace MenuSearch
 
@@ -206,6 +210,41 @@ end MenuSearch
 
 variable [Alphabet α] [Alphabet β] [Primcodable α] [Primcodable β]
 
+attribute [local instance] MenuLinks.pieceAlphabet
+
+omit [Alphabet α] in
+theorem HasSeparatedCutsAt.primrec (h : A.HasSeparatedCutsAt (primitiveTests α) c) :
+    Primrec A.f := by
+  obtain ⟨I,fin,D,sep⟩ := h
+  classical
+  let : Inhabited I := ⟨D.last⟩
+  let _ : Primcodable I := Primcodable.ofEquiv _ (Fintype.equivFin I)
+  let M := Move I β c
+  let _ : Primcodable M := Primcodable.ofEquiv _ (Fintype.equivFin M)
+  obtain ⟨n,pos,b,test,reads⟩ := sep.probes
+    ⟨{_w : Word α | true = true},Primrec.eq.comp (.const true) (.const true)⟩
+  have hb : Primrec b := by
+    apply Primrec.fin_curry.mpr
+    apply MenuSearch.table
+    intro i
+    have hi : PrimrecPred fun w => b w i = true := test i
+    simpa using hi.decide
+  obtain ⟨u,empty,done,step⟩ := reads.rows
+  choose parent emit small run using step
+  let move := fun x i => (parent x i,(⟨emit x i,small x i⟩ : Piece β c))
+  have next : Primrec₂ fun (t : Word (α × M)) a => move (b (t.map Prod.fst ++ [a])) :=
+    ((Primrec.dom_finite move).comp (hb.comp (Primrec.list_concat.comp
+      (Primrec.list_map .fst (Primrec.fst.comp .snd).to₂) .snd))).to₂
+  obtain ⟨log,coded,start,input,advance⟩ := MenuSearch.log_of next
+  have value (w : Word α) (i : I) : play (log w) i = u w i := by
+    induction w using List.reverseRecOn generalizing i with
+    | nil => rw [start,empty];rfl
+    | append_singleton p a ih =>
+      rw [advance,input,play_snoc,run _ i p a rfl]
+      exact congrArg (· ++ _) (ih _)
+  exact (MenuSearch.play_primrec.comp coded (.const D.last)).of_eq fun w =>
+    (value w _).trans (done w)
+
 theorem prefixMenu_iff_primitiveEditsAt (ha : Primrec A.f) (pos : 0 < c) :
     (∃ K, A.HasPrefixMenu K c) ↔ A.HasMenuInAt (primitiveTests α) c := by
   constructor
@@ -224,6 +263,14 @@ theorem prefixMenu_iff_primitiveCutsAt (ha : Primrec A.f) (pos : 0 < c) :
     exact MenuSearch.cuts linked hu ha
   exact fun h => prefixMenu_iff_separatedCutsAt.mpr (h.mono (Set.subset_univ _))
 
+theorem primitiveCuts_iff :
+    A.HasSeparatedCuts (primitiveTests α) ↔ Primrec A.f ∧ ∃ K c, A.HasPrefixMenu K c := by
+  constructor
+  · rintro ⟨c,h⟩
+    exact ⟨h.primrec,prefixMenu_iff_separatedCuts.mpr ⟨c,h.mono (Set.subset_univ _)⟩⟩
+  · rintro ⟨ha,K,c,h⟩
+    exact ⟨c+1,(prefixMenu_iff_primitiveCutsAt ha (Nat.succ_pos c)).mp ⟨K,h.slack (Nat.le_succ c)⟩⟩
+
 theorem prefixMenu_iff_primitiveEdits (cl : A.rt_closed) :
     (∃ K c, A.HasPrefixMenu K c) ↔ A.HasMenuIn (primitiveTests α) := by
   constructor
@@ -236,12 +283,46 @@ theorem prefixMenu_iff_primitiveEdits (cl : A.rt_closed) :
 /-- Raising zero slack to one is enough. No extra slack is needed at
 any positive slope, even for a primitive recursive choice of all links. -/
 theorem prefixMenu_iff_primitiveCuts (cl : A.rt_closed) :
-    (∃ K c, A.HasPrefixMenu K c) ↔ A.HasSeparatedCuts (primitiveTests α) := by
+    (∃ K c, A.HasPrefixMenu K c) ↔ A.HasSeparatedCuts (primitiveTests α) :=
+  (and_iff_right (A.primrec_of_rt_closed cl)).symm.trans primitiveCuts_iff.symm
+
+omit [Alphabet α] [Primcodable β] in
+theorem computableCuts_zero_iff :
+    A.HasSeparatedCutsAt (computableTests α) 0 ↔
+    ∃ (d : A.finite_free_disclosure) (_ : Primcodable d.Δ), Computable d.probe.value := by
+  classical
   constructor
-  · rintro ⟨K,c,h⟩
-    exact ⟨c+1,(prefixMenu_iff_primitiveCutsAt (A.primrec_of_rt_closed cl)
-      (Nat.succ_pos c)).mp ⟨K,h.slack (Nat.le_succ c)⟩⟩
-  · rintro ⟨c,h⟩
-    exact prefixMenu_iff_separatedCuts.mpr ⟨c,h.mono (Set.subset_univ _)⟩
+  · rintro ⟨I,fin,D,sep⟩
+    let : Inhabited I := ⟨D.last⟩
+    obtain ⟨n,pos,b,test,reads⟩ := sep.probes
+      ⟨{_w : Word α | true = true},(Primrec.eq.comp (.const true) (.const true)).computablePred⟩
+    have code : Computable b := by
+      have bit (i : Fin n) : Computable fun w => b w i := by
+        have hi : ComputablePred fun w => b w i = true := test i
+        simpa using hi.decide
+      exact (Primrec.vector_get'.to_comp.comp (Computable.vector_ofFn bit)).of_eq
+        fun w => by funext i;simp
+    obtain ⟨u,empty,done,step⟩ := reads.rows
+    let probe : A.FreeProbe (Fin n → Bool) := ⟨b⟩
+    obtain ⟨M,f,width,run⟩ := scan_of_updates empty probe step D.last
+    let N := M.map_output (fun x => (f x).headD default)
+    have spec (w) : N.scanr (probe.disclosure w) = A w := by
+      unfold N
+      rw [FiniteStateTransducer.map_output_spec,Function.comp_apply,
+        map_eq_of_unit_chunks width _ (by rw [run,done];simp),run,done]
+    exact ⟨⟨_,probe,N,spec⟩,inferInstance,code⟩
+  · rintro ⟨d,inst,code⟩
+    let u := fun w q => d.M.scanr_q q (d.probe.disclosure w)
+    let move := fun x q =>
+      let j := d.M.δ q x
+      (j,(⟨[d.M.f j],le_rfl⟩ : Piece β 0))
+    refine CutColoring.of_rows d.M.q0 u (fun w => move (d.probe.value w)) (fun _ => rfl)
+      d.spec ?_ ?_
+    · intro p a i
+      dsimp only [u]
+      rw [FreeProbe.disclosure_snoc,FiniteStateTransducer.scanr_q_append]
+      rfl
+    · intro i r
+      exact ((Primrec.dom_finite (fun x => decide (move x i = r))).to_comp.comp code).computablePred
 
 end CellularAutomata.Advice

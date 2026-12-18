@@ -95,6 +95,36 @@ def Reads (D : A.CutColoring c I) (signal : Word α → X) :=
   ∀ w v, signal w = signal v → ∀ i r t,
     w ∈ D.requests i r → v ∈ D.requests i t → r = t
 
+attribute [local instance] MenuLinks.pieceAlphabet
+
+theorem Separated.probes [Alphabet β] [Fintype I] {tests : Set (Language α)}
+    (h : D.Separated tests) (nonempty : tests.Nonempty) :
+    ∃ (n : ℕ) (_ : NeZero n) (b : Word α → Fin n → Bool),
+      (∀ i, {w | b w i = true} ∈ tests) ∧ D.Reads b := by
+  classical
+  let : Inhabited I := ⟨D.last⟩
+  let R := I × Piece β c
+  let E := I × R × R
+  let e := Fintype.equivFin E
+  have test (x : E) : ∃ L ∈ tests, x.2.1 ≠ x.2.2 →
+      (∀ w, w ∈ D.requests x.1 x.2.1 → w ∈ L) ∧
+      ∀ w, w ∈ D.requests x.1 x.2.2 → w ∉ L := by
+    by_cases ne : x.2.1 ≠ x.2.2
+    · obtain ⟨L,mem,sep⟩ := h x.1 _ _ ne
+      exact ⟨L,mem,fun _ => sep⟩
+    exact ⟨_,nonempty.choose_spec,fun bad => (ne bad).elim⟩
+  choose L mem sep using test
+  refine ⟨_,⟨(Fintype.card_pos (α := E)).ne'⟩,fun w i => decide (w ∈ L (e.symm i)),?_,?_⟩
+  · intro i
+    simp only [decide_eq_true_eq]
+    exact mem (e.symm i)
+  intro w v same i r t hw hv
+  by_contra ne
+  obtain ⟨yes,no⟩ := sep (i,r,t) ne
+  have eq := congrFun same (e (i,r,t))
+  simp only [Equiv.symm_apply_apply,decide_eq_decide] at eq
+  exact no v hv (eq.mp (yes w hw))
+
 /-- Fill in arbitrary instructions for unused colors. Every actual
 split is reconstructed, regardless of these extra instructions. -/
 theorem Reads.rows {signal : Word α → X} (h : D.Reads signal) :
@@ -199,31 +229,20 @@ theorem chunkedAt_iff_separatedCuts :
   rintro ⟨I,fin,D,h⟩
   classical
   let : Inhabited I := ⟨D.last⟩
-  let R := I × Piece β c
-  let E := I × R × R
-  have test (e : E) : ∃ C : CA_rt α, e.2.1 ≠ e.2.2 →
-      (∀ w, w ∈ D.requests e.1 e.2.1 → w ∈ C.L) ∧
-      ∀ w, w ∈ D.requests e.1 e.2.2 → w ∉ C.L := by
-    by_cases ne : e.2.1 ≠ e.2.2
-    · obtain ⟨L,rt,yes,no⟩ := h e.1 _ _ ne
-      obtain ⟨C,rfl⟩ := ℒ_CA_rt_iff.mp rt
-      exact ⟨C,fun _ => ⟨yes,no⟩⟩
-    exact ⟨toRtCa ((idCA _).map_project fun _ => false),fun e => (ne e).elim⟩
-  choose C ok using test
-  let B : CArtTransducer α (E → Bool) := ProdCA fun e => (C e).toCellAutomaton
+  obtain ⟨n,pos,b,test,reads⟩ := h.probes
+    ⟨_,ℒ_CA_rt_iff.mpr ⟨toRtCa ((idCA _).map_project fun _ => false),rfl⟩⟩
+  choose C ok using fun i => ℒ_CA_rt_iff.mp (test i)
+  let B : CArtTransducer α (Fin n → Bool) := ProdCA fun i => (C i).toCellAutomaton
   let probe := B.final_output_probe A
-  have observes (w : Word α) (e : E) : probe.value w e = true ↔ w ∈ (C e).L := by
-    change B.trace w (w.length-1) e = true ↔ _
-    rw [trace_eq_comp]
+  have observes (w : Word α) : probe.value w = b w := by
+    funext i
+    apply Bool.eq_iff_iff.mpr
+    change B.trace w (w.length-1) i = true ↔ w ∈ {w | b w i = true}
+    rw [← ok,trace_eq_comp]
     unfold B
     rw [ProdCA.comp]
     exact trace_L ..
-  have reads : D.Reads probe.value := by
-    intro w v same i r t hw hv
-    by_contra ne
-    let e : E := (i,r,t)
-    obtain ⟨yes,no⟩ := ok e ne
-    exact no v hv ((observes v e).mp (by rw [← same];exact (observes w e).mpr (yes w hw)))
+  rw [← show probe.value = b from funext observes] at reads
   obtain ⟨u,empty,done,step⟩ := reads.rows
   have g := guesses_of_updates empty probe B (fun w => (B.final_output_probe_disclosure A w).symm)
     step D.last

@@ -109,9 +109,10 @@ theorem HasObservableMenu.prefixMenu (h : A.HasObservableMenu) :
   obtain ⟨d,I,inst,u,empty,hit,X,fin,probe,step⟩ := h
   exact ⟨_,d,(linked_of_updates empty hit probe step).prefixMenu⟩
 
-private theorem diary_snoc [Alphabet Δ] (probe : A.RtProbe Δ) (p : Word α) (a : α) :
+omit [Alphabet β] in
+theorem FreeProbe.disclosure_snoc [Alphabet Δ] (probe : A.FreeProbe Δ) (p : Word α) (a : α) :
     probe.disclosure (p ++ [a]) = probe.disclosure p ++ [probe.value (p ++ [a])] := by
-  simp only [RtProbe.disclosure,FreeProbe.disclosure,List.length_append,List.length_singleton,
+  simp only [FreeProbe.disclosure,List.length_append,List.length_singleton,
     List.range_succ,List.map_append,List.map_singleton,
     List.take_of_length_le (by simp : (p ++ [a]).length ≤ p.length + 1)]
   congr 1
@@ -137,7 +138,7 @@ theorem IsChunkedAt.table (h : A.IsChunkedAt c) :
     exact run w
   · intro p a i
     unfold u
-    rw [diary_snoc,scanr_q_append,List.flatMap_append]
+    rw [RtProbe.disclosure,FreeProbe.disclosure_snoc,scanr_q_append,List.flatMap_append]
     exact congrArg (_ ++ ·) (List.flatMap_singleton f _)
 
 theorem IsChunkedAt.observableMenu (h : A.IsChunkedAt c) : A.HasObservableMenuAt c := by
@@ -151,30 +152,42 @@ theorem IsChunked.observableMenu (h : A.IsChunked) : A.HasObservableMenu := by
   obtain ⟨d,g⟩ := isChunked_iff_exists_chunkedAt.mp h
   exact ⟨d,g.observableMenu⟩
 
+omit [Alphabet α] [Alphabet β] in
+theorem scan_of_updates {I X : Type} [Alphabet I] [Alphabet X]
+    {u : Word α → I → Word β} (empty : ∀ i, u [] i = [])
+    (probe : A.FreeProbe X)
+    (step : ∀ d i, ∃ j z, z.length ≤ c+1 ∧
+      ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z)
+    (i : I) :
+    ∃ (M : FiniteStateTransducer X (I × X)) (out : I × X → Word β),
+      (∀ x, (out x).length ≤ c+1) ∧ ∀ w, (M.scanr (probe.disclosure w)).flatMap out = u w i := by
+  choose parent emit width link using step
+  let M : FiniteStateTransducer X (I × X) :=
+    { Q := I × I × X
+      q0 := (i,default)
+      δ q d := (parent d q.1,q.1,d)
+      f := Prod.snd }
+  let out := fun z : I × X => emit z.2 z.1
+  refine ⟨M,out,fun z => width z.2 z.1,fun w => ?_⟩
+  suffices ∀ q : M.Q, (M.scanr_q q (probe.disclosure w)).flatMap out = u w q.1 from this M.q0
+  induction w using List.reverseRecOn with
+  | nil => intro q;rw [empty];rfl
+  | append_singleton p a ih =>
+    intro q
+    rw [FreeProbe.disclosure_snoc,scanr_q_append,List.flatMap_append,ih,link _ q.1 p a rfl]
+    exact congrArg (_ ++ ·) (List.flatMap_singleton out _)
+
 theorem guesses_of_updates {I X : Type} [Alphabet I] [Alphabet X]
     {u : Word α → I → Word β} (empty : ∀ i, u [] i = [])
     (probe : A.RtProbe X) (C : CArtTransducer α X) (trace : ∀ w, C.trace_rt w = probe.disclosure w)
     (step : ∀ d i, ∃ j z, z.length ≤ c+1 ∧
       ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z)
     (i : I) : Chunks.GuessAt (fun w => u w i) c := by
-  choose parent emit width link using step
-  let M (i : I) : FiniteStateTransducer X (I × X) :=
-    { Q := I × I × X
-      q0 := (i,default)
-      δ q d := (parent d q.1,q.1,d)
-      f := Prod.snd }
-  let out := fun z : I × X => emit z.2 z.1
-  refine ⟨_,inferInstance,⟨_,C,M i⟩,out,fun z => width z.2 z.1,fun w => ?_⟩
-  change ((M i).scanr (C.trace_rt w)).flatMap out = _
+  obtain ⟨M,out,width,run⟩ := scan_of_updates empty probe.toFreeProbe step i
+  refine ⟨_,inferInstance,⟨_,C,M⟩,out,width,fun w => ?_⟩
+  change (M.scanr (C.trace_rt w)).flatMap out = _
   rw [trace]
-  suffices ∀ q : (M i).Q, ((M i).scanr_q q (probe.disclosure w)).flatMap out = u w q.1 from
-    this (M i).q0
-  induction w using List.reverseRecOn with
-  | nil => intro q;rw [empty];rfl
-  | append_singleton p a ih =>
-    intro q
-    rw [diary_snoc,scanr_q_append,List.flatMap_append,ih,link _ q.1 p a rfl]
-    exact congrArg (_ ++ ·) (List.flatMap_singleton out _)
+  exact run w
 
 theorem HasObservableMenuAt.guesses (h : A.HasObservableMenuAt c) (cl : A.weak_rt_closed) :
     ∃ (I : Type) (_ : Alphabet I) (u : Word α → I → Word β),
