@@ -165,23 +165,50 @@ private theorem delay (α : Type) (k : ℕ) (z : ℤ) (small : -(k:ℤ) ≤ z �
     rw [← (Table.comp_hom P C (shift α d)).some.comp_eq,show k+1+t = k+t+1 by omega,
       shifted,eq,show p+move d+(z-move d) = p+z by omega]
 
-theorem read [Alphabet α] (positive : 0 < L) (s : Site L K) (r : Fin L) :
+private theorem readAfter [Alphabet α] (positive : 0 < L) (s : Site L K) (r : Fin L)
+    (d : ℕ) (large : K ≤ d) :
     ∃ P : Table (Option α) (Option α), ∀ (β : Type) (C : CArtTransducer α β)
       (w : Word α), w ≠ [] → ∀ m, w.length-1 = L*m+r.val →
-        (P.compile C).trace w (w.length-1) = C.comp w (time L m s.1) (pos m s) := by
+        ∀ t, d+t = 2*K+L+1+time L m s.1 →
+          (P.compile C).trace w (w.length-1) = C.comp w t (pos m s) := by
   let a := L-s.1.val
   let b := s.1.val
   have half := s.1.isLt
   have slow : b ≤ a := by unfold a b;omega
   have total : a+b = L := by unfold a b;omega
   let _ : NeZero a := ⟨by omega⟩
-  let k := K+L
-  obtain ⟨D,eq⟩ := delay α (k+1) (UnitRate.delta s.2) (by unfold UnitRate.delta k;omega)
+  let k := 2*K+L
+  obtain ⟨D,eq⟩ := delay α d (UnitRate.delta s.2) (by unfold UnitRate.delta;omega)
   let G := carry (gate α a b k) 2 true
-  refine ⟨(G.comp D).speed (k+1-r.val),fun β C w ne m len => ?_⟩
+  refine ⟨(G.comp D).speed (k+1-r.val),fun β C w ne m len t tick => ?_⟩
   have sum : a*m+b*m = L*m := by rw [← Nat.add_mul,total]
+  change d+t = k+1+a*m at tick
   rw [Table.speed_trace _ _ _ _ _ (by omega),← (Table.comp_hom D C G).some.trace_eq,
-    trace_eq_comp,show w.length-1+(k+1-r.val) = k+1+a*m+b*m by unfold k;omega]
-  exact (send (D.compile C) w ne k slow m (b*m) 0 (by simp)).trans (eq _ _ _ _ _)
+    trace_eq_comp,show w.length-1+(k+1-r.val) = k+1+a*m+b*m by unfold k;omega,
+    send (D.compile C) w ne k slow m (b*m) 0 (by simp),← tick]
+  exact eq _ _ _ _ _
+
+theorem read [Alphabet α] (positive : 0 < L) (s : Site L K) (r : Fin L) :
+    ∃ P : Table (Option α) (Option α), ∀ (β : Type) (C : CArtTransducer α β)
+      (w : Word α), w ≠ [] → ∀ m, w.length-1 = L*m+r.val →
+        (P.compile C).trace w (w.length-1) = C.comp w (time L m s.1) (pos m s) := by
+  obtain ⟨P,ok⟩ := readAfter (α := α) positive s r (2*K+L+1) (by omega)
+  exact ⟨P,fun _ C w ne m len => ok _ C w ne m len _ rfl⟩
+
+/-- Read the ray on the *actual* incoming diagonal, without rounding
+the time of a crossing down to a multiple of the block length. -/
+theorem crossing [Alphabet α] (positive : 0 < L) (s : Site L K) (r : Fin L) :
+    ∃ P : Table (Option α) (Option α), ∀ (β : Type) (C : CArtTransducer α β)
+      (w : Word α), w ≠ [] → ∀ m, w.length-1 = L*m+r.val →
+        ∀ t : ℕ, (t:ℤ)+pos m s = ↑(w.length-1) →
+          (P.compile C).trace w (w.length-1) = C.comp w t (pos m s) := by
+  let d := (2*(K:ℤ)+L+1+UnitRate.delta s.2-r.val).toNat
+  obtain ⟨P,ok⟩ := readAfter (α := α) positive s r d (by unfold d UnitRate.delta;omega)
+  refine ⟨P,fun _ C w ne m len t hit => ok _ C w ne m len t ?_⟩
+  have sum : time L m s.1 + s.1.val*m = L*m := by
+    rw [time,← Nat.add_mul,Nat.sub_add_cancel (by omega)]
+  unfold pos UnitRate.delta at hit
+  unfold d UnitRate.delta
+  omega
 
 end CellularAutomata.UniformLocal.Pace.Mesh
