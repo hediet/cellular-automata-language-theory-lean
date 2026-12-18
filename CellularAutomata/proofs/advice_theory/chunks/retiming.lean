@@ -156,19 +156,23 @@ theorem front_append (r : ℕ) (p s : Word α) :
   rw [front,List.flatMap_append,List.map_append]
   rfl
 
-private def read (v : Word (Token α β)) := erase (v.flatMap leftLetters)
+def read (v : Word (Token α β)) := erase (v.flatMap leftLetters)
 
-private theorem read_append (v w : Word (Token α β)) :
+theorem read_append (v w : Word (Token α β)) :
     read (v ++ w) = read v ++ read w := by
   simp only [read,erase,List.flatMap_append]
 
-private theorem read_front (r : ℕ) (p : Word α) : read (β := β) (front r p) = p := by
+theorem read_front (r : ℕ) (p : Word α) : read (β := β) (front r p) = p := by
   have first : (front (β := β) r p).flatMap leftLetters = p.flatMap (block r) := by
     simpa only [front,List.map_nil,List.append_nil] using
       left_eq (p.flatMap (block r)) ([] : Word ((α × β) ⊕ Bool))
   have one (a : α) : erase (block r a) = [a] := erase_padded [a] (r+3)
   rw [read,first,erase,List.flatMap_assoc]
   exact (List.flatMap_congr (fun a _ => one a)).trans (List.flatMap_singleton' p)
+
+theorem front_singleton (r : ℕ) (a : α) :
+    front (β := β) r [a] = .inl (some a) :: List.replicate (r+3) (.inl none) := by
+  simp [front,block]
 
 private theorem input {p s : Word (Token α β)} {z : Word (α × β)}
     (e : p ++ s = code r z) : read p <+: z.map Prod.fst ∧

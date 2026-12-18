@@ -43,6 +43,17 @@ private theorem slice (C : CArtTransducer X Δ) (t : Word X) (v : Word Δ) :
 
 attribute [local instance] pieceAlphabet
 
+open PrefixStableProof in
+theorem trace_of_tests (log : Word α → X) (test : ∀ x, Test fun w => log w = x) :
+    ∃ C : CArtTransducer α X, ∀ w : Word α, C.trace w (w.length-1) = log w := by
+  let bits := fun w x => decide (log w = x)
+  obtain ⟨B,spec⟩ := Advice.probe_of_rt_bits (Advice.identity α) bits (fun x =>
+    Test.iff_rt.mp ((test x).congr (fun w => by simp [bits])))
+  refine ⟨B.map_project first_true_or_default,fun w => ?_⟩
+  have hit : B.trace w (w.length-1) = bits w := congrFun spec w
+  rw [trace_of_map_project,Function.comp_apply,hit]
+  exact first_true_or_default_spec _
+
 private theorem reblock (C : CArtTransducer X Δ) (f : α → Word X)
     (size : ∀ a, (f a).length ≤ b+1) :
     ∃ D : CArtTransducer α (Piece Δ b), ∀ (p : Word α) (a : α),
@@ -59,18 +70,15 @@ private theorem reblock (C : CArtTransducer X Δ) (f : α → Word X)
     intro w
     rw [Subtype.ext_iff]
     exact ⟨fun ⟨a,e,h⟩ => by subst a;exact h,fun h => ⟨last w,rfl,h⟩⟩
-  let bits := fun w x => decide (log w = x)
-  obtain ⟨B,spec⟩ := Advice.probe_of_rt_bits (Advice.identity α) bits (fun x =>
-    Test.iff_rt.mp ((test x).congr (fun w => by simp [bits])))
-  open PrefixStableProof in
-    refine ⟨B.map_project first_true_or_default,fun p a => ?_⟩
-    have hit : B.trace (p ++ [a]) p.length = bits (p ++ [a]) := by
-      simpa [CArtTransducer.final_output_probe] using congrFun spec (p ++ [a])
-    rw [trace_of_map_project,Function.comp_apply,hit]
-    simp only [bits,first_true_or_default_spec,log,last,List.dropLast_concat,List.getLast?_concat,
-      Option.getD_some,List.flatMap_append,List.flatMap_singleton]
-    rw [← LCellAutomaton.scan_temporal_independence C (p.flatMap f) (f a),
-      List.take_append_drop]
+  obtain ⟨B,spec⟩ := trace_of_tests log test
+  refine ⟨B,fun p a => ?_⟩
+  have hit : B.trace (p ++ [a]) p.length = log (p ++ [a]) := by
+    simpa using spec (p ++ [a])
+  rw [hit]
+  simp only [log,last,List.dropLast_concat,List.getLast?_concat,Option.getD_some,
+    List.flatMap_append,List.flatMap_singleton]
+  rw [← LCellAutomaton.scan_temporal_independence C (p.flatMap f) (f a),
+    List.take_append_drop]
 
 /-- Replaying a guess on a substitution costs at most the product of
 the two widths. No balance test or lower bound on the block size is needed. -/
