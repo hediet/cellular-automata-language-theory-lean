@@ -17,6 +17,41 @@ def Advice.HasPrefixMenu (A : Advice α β) (K c : ℕ) : Prop :=
   ∀ p : Word α, ∃ menu : Finset (Word β), menu.card ≤ K ∧
     ∀ s : Word α, ∃ u ∈ menu, u <+: A (p ++ s) ∧ p.length - c*s.length ≤ u.length
 
+/-- A single prediction covers all continuations with a nonblank
+*whole* answer. This is stronger than bounding the menu size by two. -/
+def Advice.HasLiveMenu (A : Advice α β) (b : β) (c : ℕ) :=
+  ∀ p : Word α, ∃ u : Word β, ∀ s : Word α, A (p ++ s) ≠ List.replicate (p ++ s).length b →
+    u <+: A (p ++ s) ∧ p.length - c*s.length ≤ u.length
+
+namespace Advice.HasLiveMenu
+
+variable {b : β}
+
+theorem prefixMenu (h : A.HasLiveMenu b c) : A.HasPrefixMenu 2 c := by
+  classical
+  intro p
+  obtain ⟨u,hit⟩ := h p
+  refine ⟨{u,List.replicate p.length b},(Finset.card_insert_le ..).trans (by simp),fun s => ?_⟩
+  by_cases blank : A (p ++ s) = List.replicate (p ++ s).length b
+  · exact ⟨List.replicate p.length b,by simp,by simp [blank,List.prefix_replicate_iff],by simp⟩
+  exact ⟨u,by simp,hit s blank⟩
+
+theorem map (h : A.HasLiveMenu b c) (f : β → Γ) : (A.map f).HasLiveMenu (f b) c := by
+  intro p
+  obtain ⟨u,hit⟩ := h p
+  refine ⟨u.map f,fun s live => ?_⟩
+  obtain ⟨pre,len⟩ := hit s (fun e => live (by rw [Advice.map_apply,e,List.map_replicate]))
+  exact ⟨pre.map f,by simpa using len⟩
+
+theorem lift [Alphabet Γ] (h : A.HasLiveMenu b c) (π : Γ → α) :
+    (A.lift π).HasLiveMenu b c := by
+  intro p
+  obtain ⟨u,hit⟩ := h (p.map π)
+  refine ⟨u,fun s => ?_⟩
+  simpa only [Advice.lift,List.map_append,List.length_append,List.length_map] using hit (s.map π)
+
+end Advice.HasLiveMenu
+
 /-- Slope `c` permits at most `c+1` letters per step. A guess need
 not be length-preserving. -/
 def Chunks.GuessAt [Alphabet α] (g : Word α → Word β) (c : ℕ) : Prop :=

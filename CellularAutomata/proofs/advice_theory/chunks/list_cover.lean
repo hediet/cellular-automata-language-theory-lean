@@ -179,30 +179,36 @@ theorem cover_of_chunked (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
 end MenuLanguage.Certificate
 
 open MenuLanguage.Certificate in
-theorem listCover_of_zero_slack {K : ℕ} (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
-    (claim : ∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu (K+1) 0 → A.IsChunked)
-    (pos : 0 < K) : RtListCover K := by
+theorem listCover_of_live (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
+    (claim : ∀ A : Advice Bool Bool, A.rt_closed → A.HasLiveMenu false 0 → A.IsChunked) :
+    RtListCover 1 := by
+  have all := Advice.live_converse_iff_binary.mpr claim
   have unique : RtBoundedImages 1 := by
     intro X Y _ _ π L rt bound
-    apply boundedImages_of_zero_slack collapse claim _ _ π L rt
-    intro p
-    obtain ⟨t,size,hit⟩ := bound p
-    exact ⟨t,size.trans pos,hit⟩
+    exact image_of_chunked collapse rt (all _ _ _ none (closed collapse rt).some (live_menu bound))
   intro X Y _ _ π D proj bound
   obtain ⟨Z,_,f,R,test,eq⟩ := proj
   let L : Language Z := {v | R v}
   have same : D = List.map f '' L := Set.ext fun v => iff_of_eq (congrFun eq v)
   subst D
   have rt : L ∈ ℒ (CA_rt Z) := Test.iff_rt.mp test
-  have m : ((answer (π ∘ f) L).map (Option.map f)).HasPrefixMenu (K+1) 0 := by
-    apply menu_map
+  have m : ((answer (π ∘ f) L).map (Option.map f)).HasLiveMenu none 0 := by
+    apply live_menu_map
     intro p
     obtain ⟨t,size,hit⟩ := bound p
     exact ⟨t,size,fun v hv e => hit _ ⟨v,hv,rfl⟩ (List.map_map.trans e)⟩
   have cl := Advice.rt_closed_compose_rt_closed _ _ (closed (π := π ∘ f) collapse rt).some
     (UniformLocal.letterwise_simulatable (Option.map f)).toRtClosed
-  obtain ⟨r,B,sub,check,few⟩ := cover_of_chunked (π := π) (L := L) collapse f
-    ((Advice.zero_slack_converse_iff_binary _).mpr claim _ _ _ cl m)
+  obtain ⟨r,B,sub,check,few⟩ := cover_of_chunked (π := π) (L := L) collapse f (all _ _ _ none cl m)
   exact ⟨r,B,fun _ ok => sub ok,check,few,images_of_bounded unique check few⟩
+
+theorem listCover_of_zero_slack {K : ℕ} (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
+    (claim : ∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu (K+1) 0 → A.IsChunked)
+    (pos : 0 < K) : RtListCover K := by
+  refine RtListCover.of_unique (listCover_of_live collapse ?_) K
+  intro A cl menu
+  refine claim A cl fun p => ?_
+  obtain ⟨m,size,hit⟩ := menu.prefixMenu p
+  exact ⟨m,size.trans (by omega),hit⟩
 
 end CellularAutomata

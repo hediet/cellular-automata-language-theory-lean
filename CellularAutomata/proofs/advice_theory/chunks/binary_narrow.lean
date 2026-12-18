@@ -1,5 +1,5 @@
 import CellularAutomata.proofs.advice_theory.chunks.binary_guard
-import CellularAutomata.proofs.advice_theory.chunks.binary_menu
+import CellularAutomata.proofs.advice_theory.chunks.screened
 
 /-!
 # Reading an answer from a binary width-two prediction
@@ -12,22 +12,6 @@ The blank answer is one additional guess, checked by the same RT graph.
 -/
 
 namespace CellularAutomata
-
-/-- A single prediction covers all continuations with a nonblank
-*whole* answer. This is stronger than bounding the menu size by two. -/
-def Advice.HasLiveMenu {α β : Type} (A : Advice α β) (b : β) (c : ℕ) :=
-  ∀ p : Word α, ∃ u : Word β, ∀ s : Word α, A (p ++ s) ≠ List.replicate (p ++ s).length b →
-    u <+: A (p ++ s) ∧ p.length - c*s.length ≤ u.length
-
-theorem Advice.HasLiveMenu.prefixMenu {α β : Type} {A : Advice α β} {b : β} {c : ℕ}
-    (h : A.HasLiveMenu b c) : A.HasPrefixMenu 2 c := by
-  classical
-  intro p
-  obtain ⟨u,hit⟩ := h p
-  refine ⟨{u,List.replicate p.length b},(Finset.card_insert_le ..).trans (by simp),fun s => ?_⟩
-  by_cases blank : A (p ++ s) = List.replicate (p ++ s).length b
-  · exact ⟨List.replicate p.length b,by simp,by simp [blank,List.prefix_replicate_iff],by simp⟩
-  exact ⟨u,by simp,hit s blank⟩
 
 namespace Chunks.BinaryGuard
 
@@ -254,5 +238,28 @@ theorem chunked_menu_of_binary_narrowing
   intro B cl K c m
   have graph := B.graph_language_in_ca_rt cl
   exact narrow graph (shrink _ (wide graph c) _ (menu (m.slack (by omega))))
+
+theorem listCover_iff_collapse_and_live :
+    RtListCover 1 ↔ ℒ (CA_rt Bool) = ℒ (CA_lt Bool) ∧
+      ∀ A : Advice Bool Bool, A.rt_closed → A.HasLiveMenu false 0 → A.IsChunked :=
+  ⟨fun lists => ⟨lists.images.collapse Nat.zero_lt_one Bool,fun A cl m =>
+    (listCover_iff_collapse_and_two.mp lists).2 A cl m.prefixMenu⟩,
+    fun ⟨collapse,claim⟩ => listCover_of_live collapse claim⟩
+
+open Chunks.BinaryGuard in
+/-- Under collapse it suffices to narrow an already chunked binary
+reader with just one prediction in addition to the blank branch. -/
+theorem listCover_iff_collapse_and_narrowing :
+    RtListCover 1 ↔ ℒ (CA_rt Bool) = ℒ (CA_lt Bool) ∧
+      ∀ B : Advice Bool Bool, B.IsChunkedAt 2 → B.HasLiveMenu false 1 → B.IsChunkedAt 1 := by
+  constructor
+  · intro lists
+    refine ⟨lists.images.collapse Nat.zero_lt_one Bool,fun B wide m => ?_⟩
+    exact (Advice.chunkedAt_iff_closed_and_menu_of_listCover lists Nat.zero_lt_one).mpr
+      ⟨wide.chunked.closed_and_menu.1,2,m.prefixMenu⟩
+  rintro ⟨collapse,shrink⟩
+  refine listCover_of_live collapse fun A cl m => ?_
+  have graph := A.graph_language_in_ca_rt cl
+  exact narrow graph (shrink _ (wide graph 0) (live_menu m 0))
 
 end CellularAutomata

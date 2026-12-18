@@ -293,57 +293,88 @@ private theorem displayed (f : X → Z) (p : Word Y) (v : Word X) (n : ℕ) :
       List.replicate p.length none ++ ((v.map f).map some ++ List.replicate n none) := by
   simp [spelled,List.map_map,Function.comp_def]
 
+/-- Before the end of the first track all visible answers are blank.
+After it, the projection is fixed, so only the bound on answers matters. -/
+private theorem predictions {K : ℕ} (f : X → Z)
+    (bound : ∀ p, ∃ t : Finset (Word Z), t.card ≤ K ∧ ∀ v ∈ L, v.map π = p → v.map f ∈ t)
+    (w : Word (Input X Y)) :
+    let B := (answer π L).map (Option.map f)
+    ∃ m : Finset (Word (Option Z)), m.card ≤ K ∧ ∀ s,
+      B (w ++ s) ≠ List.replicate (w ++ s).length none → rel_repr B w s ∈ m := by
+  classical
+  intro B
+  let p := erase (w.map Prod.fst)
+  let blank := List.replicate w.length (none : Option Z)
+  let showWord := fun v : Word Z =>
+    (List.replicate p.length none ++ (v.map some ++ blank)).take w.length
+  obtain ⟨t,size,hit⟩ := bound p
+  refine ⟨if p.length = w.length ∧ 0 < K then {blank} else t.image showWord,?_,fun s live => ?_⟩
+  · split
+    · next h => rw [Finset.card_singleton];exact h.2
+    exact Finset.card_image_le.trans size
+  by_cases ok : Good π L (arrange X Y (w ++ s))
+  · simp only [rel_repr,B,Advice.map_apply,answer,ite_eq_left ok]
+    obtain ⟨u,v,n,eq,hv,proj⟩ := ok
+    rw [eq,displayed]
+    have pre := congrArg (List.take w.length) (raw eq)
+    rw [← List.map_take,List.take_left,List.take_append,← List.map_take,List.take_replicate] at pre
+    have base : p = u.take w.length := by unfold p;rw [pre,erase_padded]
+    by_cases le : w.length ≤ u.length
+    · obtain ⟨m,small,all⟩ := bound u
+      have pos := (Finset.card_pos.mpr ⟨_,all v hv proj⟩).trans_le small
+      rw [ite_eq_left ⟨by simp [base,min_eq_left le],pos⟩]
+      simp [List.take_append_of_le_length (by simpa using le :
+        w.length ≤ (List.replicate u.length (none : Option Z)).length),
+        blank,List.take_replicate,min_eq_left le]
+    rw [List.take_of_length_le (not_le.mp le).le] at base
+    have total := congrArg List.length eq
+    simp only [advice_len,List.length_append,code,List.length_map,List.length_replicate] at total
+    rw [ite_eq_right (by rw [base];omega)]
+    refine Finset.mem_image.mpr ⟨v.map f,hit _ hv (proj.trans base.symm),?_⟩
+    simp only [showWord,base,blank,List.take_append,List.take_replicate,
+      List.length_replicate,List.length_map]
+    rw [min_eq_left (by omega : w.length-u.length-v.length ≤ w.length),
+      min_eq_left (by omega : w.length-u.length-v.length ≤ n)]
+  exact (live (by simp [B,answer,ok])).elim
+
+theorem live_menu_map (f : X → Z)
+    (bound : ∀ p, ∃ t : Finset (Word Z), t.card ≤ 1 ∧ ∀ v ∈ L, v.map π = p → v.map f ∈ t) :
+    ((answer π L).map (Option.map f)).HasLiveMenu none 0 := by
+  intro w
+  obtain ⟨m,small,hit⟩ := predictions f bound w
+  by_cases nonempty : m.Nonempty
+  · obtain ⟨u,mem⟩ := nonempty
+    refine ⟨u,fun s live => ?_⟩
+    rw [Finset.card_le_one.mp small u mem _ (hit s live)]
+    exact ⟨List.take_prefix ..,by simp [rel_repr]⟩
+  exact ⟨[],fun s live => (nonempty ⟨_,hit s live⟩).elim⟩
+
 /-- Bound the visible answers, not the number of certificates giving them. -/
 theorem menu_map {K : ℕ} (f : X → Z)
     (bound : ∀ p, ∃ t : Finset (Word Z), t.card ≤ K ∧ ∀ v ∈ L, v.map π = p → v.map f ∈ t) :
     ((answer π L).map (Option.map f)).HasPrefixMenu (K+1) 0 := by
   classical
   intro w
-  let p := erase (w.map Prod.fst)
+  obtain ⟨m,small,hit⟩ := predictions f bound w
   let blank := List.replicate w.length (none : Option Z)
-  let showWord := fun v : Word Z =>
-    (List.replicate p.length none ++ (v.map some ++ blank)).take w.length
-  obtain ⟨t,size,hit⟩ := bound p
-  let m := insert blank (t.image showWord)
-  refine ⟨m,(Finset.card_insert_le ..).trans (Nat.succ_le_succ
-    (Finset.card_image_le.trans size)),fun s => ?_⟩
-  suffices (((answer π L).map (Option.map f)) (w ++ s)).take w.length ∈ m from
-    ⟨_,this,List.take_prefix ..,by simp⟩
-  rw [Finset.mem_insert]
-  by_cases ok : Good π L (arrange X Y (w ++ s))
-  · simp only [Advice.map_apply,answer,ite_eq_left ok]
-    obtain ⟨u,v,n,eq,hv,proj⟩ := ok
-    rw [eq,displayed]
-    by_cases le : w.length ≤ u.length
-    · left
-      simp [List.take_append_of_le_length (by simpa using le :
-        w.length ≤ (List.replicate u.length (none : Option Z)).length),
-        blank,List.take_replicate,min_eq_left le]
-    have first := raw eq
-    have base : p = u := by
-      have pre := congrArg (List.take w.length) first
-      rw [← List.map_take,List.take_left,List.take_append,← List.map_take,
-        List.take_of_length_le (not_le.mp le).le,List.take_replicate] at pre
-      unfold p
-      rw [pre,erase_padded]
-    have total := congrArg List.length eq
-    simp only [advice_len,List.length_append,code,List.length_map,List.length_replicate] at total
-    right
-    refine Finset.mem_image.mpr ⟨v.map f,hit _ hv (proj.trans base.symm),?_⟩
-    simp only [showWord,base,blank,List.take_append,List.take_replicate,
-      List.length_replicate,List.length_map]
-    rw [min_eq_left (by omega : w.length-u.length-v.length ≤ w.length),
-      min_eq_left (by omega : w.length-u.length-v.length ≤ n)]
-  left
-  simp [answer,ok,blank,List.take_replicate]
+  refine ⟨insert blank m,(Finset.card_insert_le ..).trans (Nat.succ_le_succ small),fun s => ?_⟩
+  by_cases live : ((answer π L).map (Option.map f)) (w ++ s) = List.replicate (w ++ s).length none
+  · exact ⟨_,Finset.mem_insert_self ..,by rw [live];simp [blank,List.prefix_replicate_iff],
+      by simp [blank]⟩
+  exact ⟨_,Finset.mem_insert_of_mem (hit s live),List.take_prefix ..,by simp [rel_repr]⟩
+
+private theorem answer_id : (answer π L).map (Option.map id) = answer π L := by
+  apply advice_eq_iff
+  funext w
+  simp
+
+theorem live_menu (bound : BoundedFibers π L 1) : (answer π L).HasLiveMenu none 0 := by
+  rw [← answer_id]
+  exact live_menu_map id (by simpa [BoundedFibers] using bound)
 
 theorem menu {K : ℕ} (bound : BoundedFibers π L K) :
     (answer π L).HasPrefixMenu (K+1) 0 := by
-  have eq : (answer π L).map (Option.map id) = answer π L := by
-    apply advice_eq_iff
-    funext w
-    simp
-  rw [← eq]
+  rw [← answer_id]
   apply menu_map
   simpa [BoundedFibers] using bound
 
