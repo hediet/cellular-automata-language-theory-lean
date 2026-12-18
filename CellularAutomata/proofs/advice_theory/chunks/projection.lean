@@ -325,4 +325,28 @@ theorem Test.shortSuffix (proj : RtLetterImages) (h : Test R) :
     exact List.prefix_append ..
 
 end MenuTests
+
+open MenuTests in
+/-- The hypothesis used for suffix search is substantial. Even when
+the guessed half consists entirely of padding, removing it in RT
+already removes the extra time of every linear-time machine. -/
+theorem RtLetterImages.collapse (proj : RtLetterImages) (α : Type) [Alphabet α] :
+    ℒ (CA_rt α) = ℒ (CA_lt α) := by
+  refine Set.Subset.antisymm ca_rt_subset_ca_lt ?_
+  rw [← ca_2n_eq_ca_lt]
+  rintro L ⟨C,rfl⟩
+  obtain ⟨D,ok⟩ := exists_main_ca_for_Lrev_x C
+  have t : Test fun w => w ∈ D.L := ⟨D,fun _ => Iff.rfl⟩
+  have half := (t.pull (Sum.elim some (fun _ : Unit => none))).half proj
+  suffices h : Test fun w => w ∈ C.L by
+    obtain ⟨E,spec⟩ := h
+    exact ⟨E,Set.ext fun w => (spec w).symm⟩
+  refine half.congr fun w => ?_
+  simp only [List.map_append,List.map_map,Function.comp_def,Sum.elim_inl,Sum.elim_inr,
+    List.map_const']
+  constructor
+  · rintro ⟨s,len,accept⟩
+    exact (ok w _ len.ge).mp accept
+  · exact fun accept => ⟨List.replicate w.length (),by simp,(ok w _ (by simp)).mpr accept⟩
+
 end CellularAutomata
