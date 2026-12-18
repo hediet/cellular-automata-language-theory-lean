@@ -43,14 +43,14 @@ theorem selected (U : Table (Option σ) (Option γ)) (i : U.Slot)
   rw [comp_apply,← Table.interpret_run,same,Term.eval_close]
   rfl
 
-private def constant (σ : Type) (v : Word γ) : Table (Option σ) (Option γ) where
+def constant (σ : Type) (v : Word γ) : Table (Option σ) (Option γ) where
   Control := Unit
   Slot := Unit
   start _ := ((),fun _ => .leaf (.inl none))
   step _ := ((),fun _ => .leaf (.inl none))
   read _ := (root v).literal
 
-private theorem fixed [Alphabet γ] (w : Word σ) (v : Word γ) :
+theorem fixed [Alphabet γ] (w : Word σ) (v : Word γ) :
     endpoint (constant σ v) w = root v := by
   apply Probe.identify
   intro C
