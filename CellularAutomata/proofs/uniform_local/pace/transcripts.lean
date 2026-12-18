@@ -23,6 +23,14 @@ def Synchronized (A : Advice α β) :=
     ∀ w, ∃ v : Word X, v.map π = w ∧ v.flatMap emit = A w ∧
       ∀ k, 0 < k → k ≤ w.length → ∃ i, endpoint (F i) (w.take k) = root (v.take k)
 
+/-- At every cut of a single transcript, allow adaptive lists with bounded
+split depth. Neither an exact root nor a name for the correct entry is required. -/
+def Surveyed (A : Advice α β) :=
+  ∃ (X : Type) (_ : Alphabet X) (π : X → α) (emit : X → Word β)
+    (D : Word X → X → Prop), Survey.Bounded π D ∧
+    ∀ w, ∃ v : Word X, v.map π = w ∧ v.flatMap emit = A w ∧
+      ∀ p a, p ++ [a] <+: v → D p a
+
 theorem predicts [Alphabet I] (π : X → α) (F : I → Table (Option α) (Option X)) :
     Predicts π (fun p a i => endpoint (F i) ((p ++ [a]).map π) = root (p ++ [a])) := by
   intro Y _ f obs
@@ -38,21 +46,32 @@ theorem predicts [Alphabet I] (π : X → α) (F : I → Table (Option α) (Opti
 
 variable [Alphabet α] [Alphabet β] {A : Advice α β}
 
-theorem Synchronized.chunked (h : Synchronized A)
+theorem Surveyed.chunked (h : Surveyed A)
     (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunked := by
-  obtain ⟨X,fin,π,emit,I,inst,F,hit⟩ := h
-  obtain ⟨P,play⟩ := (predicts π F).player emit
+  obtain ⟨X,fin,π,emit,D,bound,hit⟩ := h
+  obtain ⟨P,play⟩ := bound.player emit
   apply Fractional.restartable_iff_chunked.mp
   apply Chunks.of_guesses graph (fun i w => P.val w i) P.guess
   intro w _
   obtain ⟨v,rfl,eq,cover⟩ := hit w
   rw [← eq]
-  apply play
+  exact play v cover
+
+omit [Alphabet β] in
+theorem Synchronized.surveyed (h : Synchronized A) : Surveyed A := by
+  obtain ⟨X,fin,π,emit,I,inst,F,hit⟩ := h
+  refine ⟨X,fin,π,emit,_,(predicts π F).bounded,fun w => ?_⟩
+  obtain ⟨v,rfl,eq,cover⟩ := hit w
+  refine ⟨v,rfl,eq,?_⟩
   intro p a sub
   have bound := sub.length_le
   obtain ⟨i,found⟩ := cover (p ++ [a]).length (by simp) (by rwa [List.length_map])
   rw [← List.map_take,← List.prefix_iff_eq_take.mp sub] at found
   exact ⟨i,found⟩
+
+theorem Synchronized.chunked (h : Synchronized A)
+    (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunked :=
+  h.surveyed.chunked graph
 
 theorem synchronized_of_chunked (h : A.IsChunked) : Synchronized A := by
   obtain ⟨X,inst,T,f,run⟩ := h
@@ -74,6 +93,11 @@ theorem synchronized_of_chunked (h : A.IsChunked) : Synchronized A := by
 theorem chunked_iff_synchronized :
     A.IsChunked ↔ A.graph_language ∈ ℒ (CA_rt (α × β)) ∧ Synchronized A :=
   ⟨fun h => ⟨A.graph_language_in_ca_rt h.closed_and_menu.1.some,synchronized_of_chunked h⟩,
+    fun ⟨g,h⟩ => h.chunked g⟩
+
+theorem chunked_iff_surveyed :
+    A.IsChunked ↔ A.graph_language ∈ ℒ (CA_rt (α × β)) ∧ Surveyed A :=
+  ⟨fun h => (chunked_iff_synchronized.mp h).imp_right Synchronized.surveyed,
     fun ⟨g,h⟩ => h.chunked g⟩
 
 end CellularAutomata.UniformLocal.Pace
