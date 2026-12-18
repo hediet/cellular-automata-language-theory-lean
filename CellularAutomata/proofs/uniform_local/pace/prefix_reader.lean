@@ -53,6 +53,14 @@ private theorem cropped (f : γ → β) (C : CArtTransducer β Bool) (d : ℕ)
         min_eq_left (by omega),Nat.sub_sub,add_comm 1,Nat.succ_sub_succ_eq_sub]
   exact congrArg C.project (saved d le_rfl h enough v)
 
+theorem drop_last_table (β : Type) [Alphabet β] (d : ℕ) :
+    ∃ T : Table (Option β) (Option β), ∀ v : Word β, d < v.length →
+      endpoint T v = root (v.take (v.length-d)) := by
+  refine ⟨crop id d,fun v lt => Probe.identify fun C => ?_⟩
+  rw [endpoint_eval,← eval_root _ v (List.ne_nil_of_length_pos (by omega)),root,
+    cropped id C d _ _ (by omega),List.map_id,root,List.length_take,min_eq_left (by omega),
+    show v.length-1-d = v.length-d-1 by omega]
+
 variable [Alphabet α] [Alphabet σ]
 
 theorem prepare (B : Advice α σ) (two : Nonempty B.IsTwoStageAdvice) :

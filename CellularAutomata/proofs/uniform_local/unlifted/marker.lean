@@ -112,23 +112,23 @@ private def prep : TwoStageAdvice Unit (Fin 5) := ⟨_,Clock.ca Unit,scan⟩
 private def train (r m : ℕ) : Word (Fin 5) :=
   List.replicate r 4 ++ 3 :: List.replicate m 2
 
-private theorem scanned (u : Word Bool) (m : ℕ) :
-    scan.scanr (u ++ true :: (List.replicate m false ++ [true])) =
+private theorem scanned (u : Word Bool) (m : ℕ) (last : Bool) :
+    scan.scanr (u ++ true :: (List.replicate m false ++ [last])) =
       train u.length m ++ [1] := by
   open FiniteStateTransducer in
   have gap (k : ℕ) :
-      (scan.scanr_reduce (List.replicate k false ++ [true]) = 1 ∨
-        scan.scanr_reduce (List.replicate k false ++ [true]) = 2) ∧
-      scan.scanr (List.replicate k false ++ [true]) = List.replicate k 2 ++ [1] := by
+      (scan.scanr_reduce (List.replicate k false ++ [last]) = 1 ∨
+        scan.scanr_reduce (List.replicate k false ++ [last]) = 2) ∧
+      scan.scanr (List.replicate k false ++ [last]) = List.replicate k 2 ++ [1] := by
     induction k with
     | zero => exact ⟨.inl rfl,rfl⟩
     | succ k ih =>
       rw [List.replicate_succ,List.cons_append,scanr_cons,scanr_reduce_cons,ih.2,
         List.replicate_succ]
       rcases ih.1 with h|h <;> rw [h] <;> exact ⟨.inr rfl,rfl⟩
-  suffices (scan.scanr_reduce (u ++ true :: (List.replicate m false ++ [true])) = 3 ∨
-      scan.scanr_reduce (u ++ true :: (List.replicate m false ++ [true])) = 4) ∧
-      scan.scanr (u ++ true :: (List.replicate m false ++ [true])) =
+  suffices (scan.scanr_reduce (u ++ true :: (List.replicate m false ++ [last])) = 3 ∨
+      scan.scanr_reduce (u ++ true :: (List.replicate m false ++ [last])) = 4) ∧
+      scan.scanr (u ++ true :: (List.replicate m false ++ [last])) =
       train u.length m ++ [1] from this.2
   induction u with
   | nil =>
@@ -139,36 +139,34 @@ private theorem scanned (u : Word Bool) (m : ℕ) :
     rw [List.cons_append,FiniteStateTransducer.scanr_reduce_cons,FiniteStateTransducer.scanr_cons,ih.2]
     rcases ih.1 with h|h <;> rw [h] <;> exact ⟨.inr rfl,rfl⟩
 
-private theorem prepared {v : Word Unit} {r t} (size : v.length = t+1)
-    (h : Consecutive Pulse r t) :
-    prep.advice v = train r (t-r-1) ++ [1] := by
+private theorem prepared {v : Word Unit} {r t j} (size : v.length = j+1)
+    (h : Consecutive Pulse r t) (lo : r < j) (hi : j ≤ t) :
+    prep.advice v = train r (j-r-1) ++ [1] := by
   have ne := List.ne_nil_of_length_pos (show 0 < v.length by omega)
   let u := (Clock.ca Unit).trace_rt v
-  have length : u.length = t+1 := (trace_rt_len ..).trans size
+  have length : u.length = j+1 := (trace_rt_len ..).trans size
   have atIndex (i) (hi : i < u.length) : u[i] = true ↔ Pulse i := by
     simp [u,trace_rt,Clock.emits v ne]
-  have lt := h.lt
-  have cut : (u.drop (r+1)).take (t-r-1) = List.replicate (t-r-1) false := by
+  have cut : (u.drop (r+1)).take (j-r-1) = List.replicate (j-r-1) false := by
     apply List.ext_getElem (by simp;omega)
-    intro j _ hj
+    intro i _ hj
     rw [List.getElem_take,List.getElem_drop,List.getElem_replicate]
     exact Bool.eq_false_iff.mpr (mt (atIndex _ _).mp
       (h.gap _ (by omega) (by rw [List.length_replicate] at hj;omega)))
-  have endPart : u.drop (r+1) = List.replicate (t-r-1) false ++ [true] := by
-    rw [← cut,← List.take_append_drop (t-r-1) (u.drop (r+1))]
-    simp only [List.drop_drop,show r+1+(t-r-1) = t by omega]
-    have last : u.drop t = [true] := by
-      rw [List.drop_eq_getElem_cons (by omega),List.drop_of_length_le (by omega),
-        (atIndex _ _).mpr h.right]
-    rw [last,List.take_append_of_le_length (by simp;omega),List.take_take,min_self]
-  have all : u = u.take r ++ true :: (List.replicate (t-r-1) false ++ [true]) := by
+  let last := u[j]'(by omega)
+  have endPart : u.drop (r+1) = List.replicate (j-r-1) false ++ [last] := by
+    conv_lhs => rw [← List.take_append_drop (j-r-1) (u.drop (r+1))]
+    rw [cut,List.drop_drop,show r+1+(j-r-1) = j by omega,
+      List.drop_eq_getElem_cons (by omega),List.drop_of_length_le (by omega)]
+  have all : u = u.take r ++ true :: (List.replicate (j-r-1) false ++ [last]) := by
     conv_lhs => rw [← List.take_append_drop r u]
     rw [List.drop_eq_getElem_cons (by omega),endPart,(atIndex _ _).mpr h.left]
   change scan.scanr u = _
   rw [all,scanned,List.length_take_of_le (by omega)]
 
-private theorem expanded {w : Word Unit} {r t} (h : Window w.length r t) :
-    (train r (t-r-1)).flatMap emit = marker.retainInput w := by
+private theorem expanded {w : Word Unit} {r t j} (h : Window w.length r t)
+    (lo : r < j) (hi : j ≤ t) :
+    (train r (j-r-1)).flatMap emit = (marker.retainInput w).take (r+3*(j-r)) := by
   have zeros (k : ℕ) :
       (List.replicate k 4).flatMap emit = List.replicate k ((),false) ∧
       (List.replicate k 2).flatMap emit = List.replicate (3*k) ((),false) := by
@@ -179,13 +177,13 @@ private theorem expanded {w : Word Unit} {r t} (h : Window w.length r t) :
       exact ⟨rfl,rfl⟩
   rw [train,List.flatMap_append,List.flatMap_cons,(zeros _).1,(zeros _).2,
     Advice.retainInput_apply,marked h]
-  let tail := 3*(t-r-1)+2
+  let tail := 3*(j-r-1)+2
   change List.replicate r ((),false) ++ ((),true) :: List.replicate tail ((),false) = _
   have size := h.times
   apply List.ext_getElem (by simp [marker_list_len,tail];omega)
   intro i hi hj
   apply Prod.ext (Subsingleton.elim ..)
-  rw [List.getElem_zip]
+  rw [List.getElem_take,List.getElem_zip]
   rcases lt_trichotomy i r with lt|rfl|gt
   · rw [List.getElem_append_left (by simp [lt]),List.getElem_replicate]
     simp [marker_list,show i ≠ r by omega]
@@ -195,13 +193,38 @@ private theorem expanded {w : Word Unit} {r t} (h : Window w.length r t) :
     rw [List.getElem_append_right (by simp;omega)]
     simp [hj,marker_list,show i ≠ r by omega]
 
+/-- The sentinel can stop anywhere between the two pulses. Each tick
+past the first pulse supplies three more letters of the marked word. -/
+theorem prefix_table :
+    ∃ T : Table (Option Unit) (Option (Unit × Bool)), ∀ (β : Type) [Alphabet β]
+      (C : CArtTransducer (Unit × Bool) β) (w : Word Unit) (r t j : ℕ),
+      Window w.length r t → r < j → j ≤ t → ∀ b, 0 < b → r+3*(j-r) = 6*b →
+        (T.compile C).trace w j = C.trace ((marker.retainInput w).take (6*b)) (6*b-1) := by
+  obtain ⟨U,_,pre⟩ := (show prep.advice.IsTwoStageAdvice from ⟨prep,rfl⟩).centered
+  obtain ⟨V,long⟩ := Chunks.expanded_table (q := 6) emit (by decide)
+  refine ⟨U.comp V,?_⟩
+  intro β _ C w r t j h lo hi b pos len
+  have lt := h.times
+  let v := w.take (j+1)
+  have size : v.length = j+1 := List.length_take_of_le (by omega)
+  have ok := pre β (V.compile C) v trivial (List.ne_nil_of_length_pos (by omega))
+  rw [size,Nat.add_sub_cancel,prepared size h.1.1 lo hi] at ok
+  have same := expanded h lo hi
+  rw [len] at same
+  have total : ((train r (j-r-1)).flatMap emit).length = 6*b := by
+    rw [same,List.length_take,advice_len,min_eq_left (by omega)]
+  have run := long β C (train r (j-r-1)) 1 b pos total rfl
+  rw [same,train,List.length_append,List.length_cons,List.length_replicate,
+    List.length_replicate,show r+(j-r-1+1) = j by omega] at run
+  rw [← (Table.comp_hom V C U).some.trace_eq,trace_eq_comp,← Int.natCast_zero,
+    LocalHorizon.comp_eq_take_of_cone _ w j 0 (j+1) (by omega)]
+  exact ok.trans run
+
 /-- No extra labels. One projection-independent table handles all finite targets. -/
 theorem compiler :
     ∃ T : Table (Option Unit) (Option (Unit × Bool)), ∀ (β : Type) [Alphabet β],
       PreservesRtEndpointOn marker.retainInput (fun _ => True) (T.compile (β := β)) := by
-  obtain ⟨U,_,pre⟩ := (show prep.advice.IsTwoStageAdvice from ⟨prep,rfl⟩).centered
-  obtain ⟨V,long⟩ := Chunks.expanded_table (q := 6) emit (by decide)
-  let T := U.comp V
+  obtain ⟨T,read⟩ := prefix_table
   refine ⟨((Selector.earlier Unit).comp T).guarded (Selector.active Unit) (fun a => (a,false)),?_⟩
   intro β _ C w _ ne
   rw [Table.guarded_trace]
@@ -209,20 +232,10 @@ theorem compiler :
   next hit =>
     obtain ⟨r,t,h⟩ := (Selector.fires w ne).mp hit
     have lt := h.times
-    let v := w.take (t+1)
-    have size : v.length = t+1 := List.length_take_of_le (by omega)
-    have ok := pre β (V.compile C) v trivial (List.ne_nil_of_length_pos (by omega))
-    rw [size,Nat.add_sub_cancel,prepared size h.1.1] at ok
-    have same := expanded h
     obtain ⟨b,pos,len⟩ := h.aligned
-    have total : ((train r (t-r-1)).flatMap emit).length = 6*b := by
-      rw [same,advice_len,len]
-    have run := long β C (train r (t-r-1)) 1 b pos total rfl
-    rw [same,← len,train,List.length_append,List.length_cons,List.length_replicate,
-      List.length_replicate,show r+(t-r-1+1) = t by omega] at run
     rw [← (Table.comp_hom _ _ _).some.trace_eq,Selector.selected _ _ ne h,
-      trace_eq_comp,← Int.natCast_zero,LocalHorizon.comp_eq_take_of_cone _ w t 0 (t+1) (by omega)]
-    exact (congrFun ((Table.comp_hom V C U).some.trace_eq _) _).symm.trans (ok.trans run)
+      read β C w r t t h lt.1 le_rfl b pos (lt.2.2.trans len),← len,
+      List.take_of_length_le (by simp)]
   next miss =>
     rw [Advice.retainInput_apply,blank (mt (Selector.fires w ne).mpr miss)]
     have eq : w.map (fun a => (a,false)) = w ⨂ List.replicate w.length false := by
