@@ -148,7 +148,12 @@ private theorem next (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++
 end Selection
 
 open Selection in
-theorem Test.select_of_separation (sep : RtSeparatesImages) (h : Test P)
+/-- The only projection needed after imposing minimality is reading an
+RT test on a single, total history with an RT graph. -/
+theorem Test.select_with (h : Test P)
+    (read : ∀ log : Word X → Word (X × D), (∀ w, (log w).map Prod.fst = w) →
+      Test (fun t => log (t.map Prod.fst) = t) →
+      ∀ Q, Test Q → Test fun w => Q (log w))
     (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :
     ∃ (log : Word X → Word (X × D)) (key : Word X → D),
       log [] = [] ∧ (∀ w, P (log w)) ∧ (∀ w, (log w).map Prod.fst = w) ∧
@@ -168,13 +173,26 @@ theorem Test.select_of_separation (sep : RtSeparatesImages) (h : Test P)
     obtain ⟨d,hd⟩ := Selection.next nil extend _ (run p) x
     have e := unique _ _ (run (p ++ [x])) hd (by simp [letters])
     simp [e,last]
-  · have read (check : D → Prop) : Projected fun w => check (last (log w)) := by
-      refine (((run_test h).conj (last_test check)).project Prod.fst).congr fun w => ?_
-      constructor
-      · rintro ⟨t,⟨ok,hit⟩,rfl⟩
-        rwa [unique _ _ (run _) ok (letters _)]
-      · exact fun eq => ⟨_,⟨run w,eq⟩,letters w⟩
-    exact fun d => (read (· = d)).decide sep (read (· ≠ d))
+  · have graph : Test fun t => log (t.map Prod.fst) = t := by
+      refine (run_test h).congr fun t => ⟨fun ok => unique _ _ (run _) ok (letters _),?_⟩
+      exact fun eq => eq ▸ run _
+    exact fun d => read log letters graph _ (last_test (· = d))
+
+theorem Test.select_of_separation (sep : RtSeparatesImages) (h : Test P)
+    (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :
+    ∃ (log : Word X → Word (X × D)) (key : Word X → D),
+      log [] = [] ∧ (∀ w, P (log w)) ∧ (∀ w, (log w).map Prod.fst = w) ∧
+      (∀ p x, log (p ++ [x]) = log p ++ [(x,key (p ++ [x]))]) ∧
+      ∀ d, Test fun w => key w = d := by
+  refine h.select_with ?_ nil extend
+  intro log letters graph Q test
+  have read {R} (t : Test R) : Projected fun w => R (log w) := by
+    refine ((graph.conj t).project Prod.fst).congr fun w => ?_
+    constructor
+    · rintro ⟨v,⟨eq,hit⟩,rfl⟩
+      rwa [eq]
+    · exact fun hit => ⟨_,⟨by rw [letters],hit⟩,letters w⟩
+  exact (read test).decide sep (read test.neg)
 
 theorem Test.select (proj : RtLetterImages) (h : Test P)
     (nil : P []) (extend : ∀ t, P t → ∀ x, ∃ d, P (t ++ [(x,d)])) :

@@ -50,7 +50,7 @@ theorem fork_eq [DecidableEq β] (z x y : Word β) :
 
 variable [Alphabet α] [Alphabet β] [Alphabet X] [Alphabet I]
 
-private def Shape (u : I → Word β) :=
+def Shape (u : I → Word β) :=
   (∃ i, u i = []) ∧ ∀ i j, ∃ k, u k = fork (u i) (u j)
 
 private def Keeps (A : Advice α β) (c : ℕ) (w : Word α) (u v : I → Word β) :=
@@ -91,7 +91,7 @@ private theorem output_test (cl : A.rt_closed)
     List.map_snd_zip (by simp),List.map_fst_zip (by simp)]
   rfl
 
-private theorem hits_test (cl : A.rt_closed) (c r : ℕ)
+theorem hits_test (cl : A.rt_closed) (c r : ℕ)
     (π : X → α) (f : I → X → Word β) (z : I → Word β) :
     ∃ P : Word (X ⊕ α) → Prop, Test P ∧ ∀ (w : Word X) (s : Word α),
       P (w.map Sum.inl ++ s.map Sum.inr) ↔
@@ -113,7 +113,7 @@ private theorem hits_test (cl : A.rt_closed) (c r : ℕ)
     ((z i).length + r) ↔ _
   omega
 
-private theorem shape_test (f : I → X → Word β) (z : I → Word β) :
+theorem shape_test (f : I → X → Word β) (z : I → Word β) :
     Test fun w => Shape (fun i => w.flatMap (f i) ++ z i) := by
   let F := fun i (x : Option X) => x.elim (z i) (f i)
   have empty : Test fun w => ∃ i, w.flatMap (F i) = [] := by
@@ -180,6 +180,37 @@ private noncomputable def reader (α I β : Type) [Alphabet α] [Alphabet I] [Al
     | some j => (some fun i => (x.2 (j i)).1,x.1,fun i => (x.2 (j i)).2)
   f := Prod.snd
 
+open FiniteStateTransducer in
+private theorem reader_spec (t : Word (α × Move I β c)) (j : I → I)
+    (x : α × (I → Piece β c)) :
+    let M := reader α I β c
+    (M.scanr_q (some j,x) t).map Prod.fst = t.map Prod.fst ∧
+    ∀ i, (M.scanr_q (some j,x) t).flatMap (fun y => (y.2 i).val) = play t (j i) := by
+  intro M
+  induction t using List.reverseRecOn generalizing j x with
+  | nil => exact ⟨rfl,fun _ => rfl⟩
+  | append_singleton t b ih =>
+    let k := fun i => (b.2 (j i)).1
+    let y := (b.1,fun i => (b.2 (j i)).2)
+    have reduction : M.scanr_reduce_q (some j,x) [b] = (some k,y) := rfl
+    rw [scanr_q_append,reduction,List.map_append,List.map_append,(ih k y).1,play_snoc]
+    refine ⟨rfl,fun i => ?_⟩
+    rw [List.flatMap_append,(ih k y).2]
+    exact congrArg (_ ++ ·) (List.flatMap_singleton _ _)
+
+theorem test_play {P : Word α → (I → Word β) → Prop}
+    (test : Test fun w : Word (α × (I → Piece β c)) =>
+      P (w.map Prod.fst) (fun i => w.flatMap (fun y => (y.2 i).val))) :
+    Test fun t : Word (α × Move I β c) => P (t.map Prod.fst) (play t) := by
+  let M := reader α I β c
+  let N := {M with q0 := (some id,default)}
+  refine (test.read (Fractional.scanAsTwoStage N).rt_closed).congr fun t => ?_
+  have spec := reader_spec t id default
+  change P ((M.scanr_q (some id,default) t).map Prod.fst)
+    (fun i => (M.scanr_q (some id,default) t).flatMap (fun y => (y.2 i).val)) ↔ _
+  rw [spec.1,funext spec.2]
+  rfl
+
 abbrev Slot (K : ℕ) := Option (Index K)
 
 omit [Alphabet α] in
@@ -239,19 +270,6 @@ private theorem policy (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
   have check := Test.any fun d =>
     (last d).conj ((tests d).read (Fractional.scanAsTwoStage M).rt_closed)
   refine ⟨_,check,⟨pick [],rfl,rfl⟩,fun t a => ?_⟩
-  have run (j : I → I) (x : X) :
-      (M.scanr_q (some j,x) t).map Prod.fst = t.map Prod.fst ∧
-      ∀ i, (M.scanr_q (some j,x) t).flatMap (emit i) = play t (j i) := by
-    induction t using List.reverseRecOn generalizing j x with
-    | nil => exact ⟨rfl,fun _ => rfl⟩
-    | append_singleton t b ih =>
-      let k := fun i => (b.2 (j i)).1
-      let y := (b.1,fun i => (b.2 (j i)).2)
-      have reduction : M.scanr_reduce_q (some j,x) [b] = (some k,y) := rfl
-      rw [scanr_q_append,reduction,List.map_append,List.map_append,(ih k y).1,play_snoc]
-      refine ⟨rfl,fun i => ?_⟩
-      rw [List.flatMap_append,(ih k y).2]
-      exact congrArg (_ ++ ·) (List.flatMap_singleton (emit i) _)
   let x : X := (a,fun _ => ⟨[],by simp⟩)
   let v := M.scanr_q (some id,x) t ++ [x]
   have same (d : D) : M.advice (t ++ [(a,d)]) = v := by
@@ -260,11 +278,11 @@ private theorem policy (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
     rfl
   have data : v.map Prod.fst = t.map Prod.fst ++ [a] := by
     unfold v
-    rw [List.map_append,(run id x).1]
+    rw [List.map_append,(reader_spec t id x).1]
     rfl
   have row (i) : v.flatMap (emit i) = play t i := by
     unfold v
-    rw [List.flatMap_append,(run id x).2,List.flatMap_singleton]
+    rw [List.flatMap_append,(reader_spec t id x).2,List.flatMap_singleton]
     exact List.append_nil _
   refine ⟨⟨pick v,pick v,by simp,congrArg pick (same _)⟩,?_⟩
   rintro d ⟨e,last,eq⟩
@@ -274,25 +292,13 @@ private theorem policy (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
     (update (fun i => v.flatMap (emit i)) (pick v)) at step
   rwa [data,funext row,choice] at step
 
-private theorem observable (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
-    (pos : 0 < c) (cl : A.rt_closed) : A.HasObservableMenuAt c := by
-  let I := Slot K
+omit [Alphabet α] in
+theorem observable_of_log (log : Word α → Word (α × Move I β c))
+    (key : Word α → Move I β c) (first : log [] = [])
+    (step : ∀ p x, log (p ++ [x]) = log p ++ [(x,key (p ++ [x]))])
+    (tests : ∀ d, Test fun w => key w = d)
+    (live : ∀ w, Ready A c w (play (log w))) : A.HasObservableMenuAt c := by
   let D := Move I β c
-  obtain ⟨P,test,nil,extend⟩ := policy sep h pos cl
-  obtain ⟨log,key,first,pass,input,step,tests⟩ :=
-    test.select_of_separation sep nil (fun t _ a => (extend t a).1)
-  have live (w) : Ready A c w (play (log w)) := by
-    induction w using List.reverseRecOn with
-    | nil =>
-      rw [first]
-      exact ⟨⟨none,rfl⟩,fun _ _ => ⟨none,rfl⟩,fun _ => ⟨none,List.nil_prefix,by simp⟩⟩
-    | append_singleton p a ih =>
-      have accepted := pass (p ++ [a])
-      rw [step] at accepted
-      have keep := (extend (log p) a).2 _ accepted
-      rw [input] at keep
-      rw [step,play_snoc]
-      exact keep.ready ih
   choose C spec using tests
   let probe : A.RtProbe D :=
     { value := key
@@ -311,6 +317,24 @@ private theorem observable (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
     dsimp only
     rw [step,eq,play_snoc]
     rfl
+
+private theorem observable (sep : RtSeparatesImages) (h : A.HasPrefixMenu K c)
+    (pos : 0 < c) (cl : A.rt_closed) : A.HasObservableMenuAt c := by
+  obtain ⟨P,test,nil,extend⟩ := policy sep h pos cl
+  obtain ⟨log,key,first,pass,input,step,tests⟩ :=
+    test.select_of_separation sep nil (fun t _ a => (extend t a).1)
+  refine observable_of_log log key first step tests fun w => ?_
+  induction w using List.reverseRecOn with
+  | nil =>
+    rw [first]
+    exact ⟨⟨none,rfl⟩,fun _ _ => ⟨none,rfl⟩,fun _ => ⟨none,List.nil_prefix,by simp⟩⟩
+  | append_singleton p a ih =>
+    have accepted := pass (p ++ [a])
+    rw [step] at accepted
+    have keep := (extend (log p) a).2 _ accepted
+    rw [input] at keep
+    rw [step,play_snoc]
+    exact keep.ready ih
 
 end MenuLinks
 
