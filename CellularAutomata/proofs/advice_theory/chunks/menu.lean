@@ -98,6 +98,14 @@ theorem hasPrefixMenu_zero_iff :
 
 namespace HasPrefixMenu
 
+theorem map (h : A.HasPrefixMenu K c) (f : β → Γ) : (A.map f).HasPrefixMenu K c := by
+  classical
+  intro p
+  obtain ⟨m,size,hit⟩ := h p
+  refine ⟨m.image (List.map f),Finset.card_image_le.trans size,fun s => ?_⟩
+  obtain ⟨u,hu,pre,len⟩ := hit s
+  exact ⟨_,Finset.mem_image_of_mem _ hu,pre.map f,by simpa using len⟩
+
 theorem comp {B : Advice β Γ} (h : A.HasPrefixMenu K c) (g : B.HasPrefixMenu L d) :
     (A.compose B).HasPrefixMenu (K*L) (c+d*(c+1)) := by
   classical

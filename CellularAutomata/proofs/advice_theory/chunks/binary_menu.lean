@@ -1,5 +1,6 @@
 import CellularAutomata.proofs.advice_theory.chunks.menu
 import CellularAutomata.proofs.advice_theory.pair_coding.binary
+import CellularAutomata.proofs.advice_theory.rt_closed.even_length
 
 /-!
 # The prefix-menu conjecture reduces to binary input and output
@@ -7,6 +8,9 @@ import CellularAutomata.proofs.advice_theory.pair_coding.binary
 Serialize adjacent pairs for both the semantic and the combinatorial
 hypotheses. The semantic argument eliminates the packed consumer itself;
 it does not require an opaque program for the given advice.
+
+At zero slack keep only the second output of each pair. This preserves
+even the number of predictions at prefixes ending in a half pair.
 -/
 
 namespace CellularAutomata
@@ -88,26 +92,124 @@ theorem serialize_closed [Alphabet α] [Alphabet β] (cl : A.rt_closed) :
     spec,advice_len,advice_len,Advice.retainInput_apply,consume_trace _ w empty _ (by simp)]
   simp only [Advice.retainInput_apply,Advice.lift,serialize,paint,B,List.length_map,padded_map]
 
+variable [Alphabet β]
+
+private def mask (β : Type) [Alphabet β] : Advice β β where
+  f w := w.mapIdx fun i b => if (i+1)%2 = 0 then b else default
+
+private theorem mask_closed : Nonempty (mask β).rt_closed := by
+  let parity := Advice.prefix_mem (evenLengthCA β).L
+  let select := fun x : β × Bool => if x.2 then x.1 else default
+  have eq : mask β = parity.retainInput.map select := by
+    apply advice_eq_iff
+    funext w
+    apply List.ext_getElem (by simp)
+    intro i hi _
+    have inside : i < w.length := by simpa using hi
+    have even (v : Word β) : v ∈ (evenLengthCA β).L ↔ v.length%2 = 0 := by
+      rw [evenLengthCA_L_eq];rfl
+    simp [mask,select,parity,Advice.prefix_mem,even,Nat.min_eq_left inside]
+  rw [eq]
+  exact ⟨Advice.rt_closed_compose_rt_closed _ _
+    (Advice.rt_closed_retainInput _ (advice_prefix_mem_is_two_stage_advice _).rt_closed)
+    (letterwise_simulatable select).toRtClosed⟩
+
+private def spaced (v : Word β) := expand (v.map (default,·))
+
+private theorem mask_copies (v : Word β) (k : ℕ) :
+    mask β ((copies v).take k) = (spaced v).take k := by
+  have step (x : β) (w : Word β) :
+      mask β (x :: x :: w) = default :: x :: mask β w := by
+    simp only [mask,List.mapIdx_cons]
+    simp [show ∀ i : ℕ, (i+1+1+1)%2 = (i+1)%2 by intro;omega]
+  induction v generalizing k with
+  | nil => simp [copies,spaced,expand]
+  | cons x v ih =>
+    change mask β ((x :: x :: copies v).take k) = (default :: x :: spaced v).take k
+    match k with
+    | 0 | 1 => rfl
+    | k+2 => rw [List.take_succ_cons,List.take_succ_cons,step,ih];rfl
+
+def stagger (A : Advice (α × α) β) := (serialize A).compose (mask β)
+
+theorem stagger_closed [Alphabet α] (cl : A.rt_closed) : Nonempty (stagger A).rt_closed :=
+  ⟨Advice.rt_closed_compose_rt_closed _ _ (serialize_closed cl).some mask_closed.some⟩
+
+theorem stagger_menu {K : ℕ} (h : A.HasPrefixMenu K 0) :
+    (stagger A).HasPrefixMenu K 0 := by
+  intro p
+  obtain ⟨q,len,pre⟩ := complete_pairs p
+  obtain ⟨m,count,hit⟩ := h q
+  let showPrefix := fun u : Word β => (spaced u ++ [default]).take p.length
+  refine ⟨m.image showPrefix,Finset.card_image_le.trans count,fun s => ?_⟩
+  obtain ⟨t,eq⟩ := pre s
+  obtain ⟨u,hu,⟨v,sub⟩,width⟩ := hit t
+  have same : showPrefix u = (stagger A (p ++ s)).take p.length := by
+    change _ = (mask β ((copies (A _)).take _)).take _
+    rw [mask_copies,List.take_take,List.length_append,min_eq_left (by omega),← eq,← sub]
+    have wide : p.length ≤ (spaced u).length+1 := by
+      rw [spaced,length,List.length_map]
+      simp only [Nat.zero_mul,Nat.sub_zero] at width
+      omega
+    have split : spaced (u ++ v) = spaced u ++ spaced v := by
+      simp [spaced,expand]
+    unfold showPrefix
+    rw [split,List.take_append,List.take_append]
+    have enough : p.length ≤ (spaced u ++ spaced v).length := by
+      rw [← split,spaced,length,List.length_map,sub,advice_len,eq,List.length_map]
+      have := size (p ++ s)
+      rw [List.length_append] at this
+      omega
+    rw [List.length_append] at enough
+    rcases show p.length - (spaced u).length = 0 ∨ p.length - (spaced u).length = 1 by omega with a|a
+    · simp [a]
+    · cases v with
+      | nil => rw [show spaced ([] : Word β) = [] from rfl,List.length_nil] at enough;omega
+      | cons x v => rw [a];rfl
+  refine ⟨_,Finset.mem_image_of_mem _ hu,?_,?_⟩
+  · rw [same];exact List.take_prefix ..
+  · rw [same];simp
+
+theorem restartable_of_stagger [Alphabet α] (h : Fractional.WithRestarts (stagger A)) :
+    Fractional.WithRestarts A := by
+  have eq : grouped (stagger A) = A.map (default,·) := by
+    apply advice_eq_iff
+    funext w
+    apply expand_injective
+    rw [expand_grouped]
+    change mask β (serialize A (expand w)) = _
+    rw [serialize_expand]
+    have full := mask_copies (A w) (2*w.length)
+    rw [List.take_of_length_le (by simp [copies,length]),
+      List.take_of_length_le (by simp [spaced,length])] at full
+    exact full
+  have paired := grouped_restartable h
+  rw [eq] at paired
+  have one : (A.map (fun x => ((default : β),x))).map Prod.snd = A := by
+    apply advice_eq_iff
+    funext w
+    simp
+  rw [← one]
+  exact paired.map _
+
 end PairCoding
 
 namespace Advice
 
 open Fractional PairCoding Separation.Blocks
 
-private def Covers (α : Type) [Alphabet α] :=
-  ∀ A : Advice α Bool, A.rt_closed → ∀ K c, A.HasPrefixMenu K c → WithRestarts A
+private def Covers (bounds : ℕ → ℕ → Prop) (α : Type) [Alphabet α] :=
+  ∀ A : Advice α Bool, A.rt_closed → ∀ K c, bounds K c → A.HasPrefixMenu K c → WithRestarts A
 
-private theorem covers_pairs {α : Type} [Alphabet α] (h : Covers α) : Covers (α × α) :=
-  fun _ cl _ _ menu => restartable_of_serialize
-    (h _ (serialize_closed cl).some _ _ (serialize_menu menu))
-
-private theorem covers_all (h : Covers Bool) (α : Type) [Alphabet α] : Covers α := by
-  let P := fun σ => ∃ i : Alphabet σ, @Covers σ i
+private theorem covers_all {bounds : ℕ → ℕ → Prop} (h : Covers bounds Bool)
+    (pair : ∀ σ [Alphabet σ], Covers bounds σ → Covers bounds (σ × σ))
+    {α β : Type} [Alphabet α] [Alphabet β] {A : Advice α β} (cl : A.rt_closed)
+    {K c : ℕ} (bound : bounds K c) (menu : A.HasPrefixMenu K c) : A.IsChunked := by
+  let P := fun σ => ∃ i : Alphabet σ, @Covers bounds σ i
   have step {σ : Type} [Alphabet σ] (s : P σ) : P (σ × σ) := by
-    obtain ⟨i,c⟩ := s
-    exact ⟨@ProductAlphabet σ σ i i,@covers_pairs σ i c⟩
+    obtain ⟨i,cover⟩ := s
+    exact ⟨@ProductAlphabet σ σ i i,@pair σ i cover⟩
   obtain ⟨σ,e,d,⟨inst,cover⟩,left⟩ := coding (P := P) ⟨_,h⟩ step α
-  intro A cl K c menu
   have lifted : (A.lift d).rt_closed := rt_closed_compose_rt_closed _ A
     (UniformLocal.letterwise_simulatable d).toRtClosed cl
   have eq : (A.lift d).lift e = A := by
@@ -116,7 +218,11 @@ private theorem covers_all (h : Covers Bool) (α : Type) [Alphabet α] : Covers 
     change A ((w.map e).map d) = _
     rw [List.map_map,left.id,List.map_id]
   rw [← eq]
-  exact (cover _ lifted K c (menu.lift d)).lift e
+  apply restartable_iff_chunked.mp
+  refine WithRestarts.lift (restartable_iff_tests.mpr fun y => ?_) e
+  let test := fun x => decide (x = y)
+  exact cover _ (rt_closed_compose_rt_closed _ _ lifted
+    (UniformLocal.letterwise_simulatable test).toRtClosed) _ _ bound ((menu.lift d).map test)
 
 theorem chunked_menu_iff_binary :
     (∀ (α β : Type) [Alphabet α] [Alphabet β] (A : Advice α β),
@@ -127,14 +233,24 @@ theorem chunked_menu_iff_binary :
   intro bits α β _ _ A
   refine ⟨IsChunked.closed_and_menu,?_⟩
   rintro ⟨⟨cl⟩,K,c,menu⟩
-  have cover : Covers Bool :=
-    fun B closed k d m => restartable_iff_chunked.mpr (bits B closed k d m)
-  apply restartable_iff_chunked.mp
-  refine restartable_iff_tests.mpr fun y => ?_
-  let test := fun x => decide (x = y)
-  have closed := (UniformLocal.letterwise_simulatable test).closed_and_menu
-  obtain ⟨k,d,h⟩ := closed.2
-  exact covers_all cover α _ (rt_closed_compose_rt_closed _ _ cl closed.1.some) _ _ (menu.comp h)
+  have cover : Covers (fun _ _ => True) Bool :=
+    fun B closed k d _ m => restartable_iff_chunked.mpr (bits B closed k d m)
+  refine covers_all cover ?_ cl trivial menu
+  exact fun _ _ h _ closed _ _ _ m => restartable_of_serialize
+    (h _ (serialize_closed closed).some _ _ trivial (serialize_menu m))
+
+theorem zero_slack_converse_iff_binary (K : ℕ) :
+    (∀ (α β : Type) [Alphabet α] [Alphabet β] (A : Advice α β),
+      A.rt_closed → A.HasPrefixMenu K 0 → A.IsChunked) ↔
+    (∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu K 0 → A.IsChunked) := by
+  refine ⟨fun all => all Bool Bool,fun bits α β _ _ A cl menu => ?_⟩
+  have cover : Covers (fun k c => k = K ∧ c = 0) Bool := by
+    rintro B closed _ _ ⟨rfl,rfl⟩ m
+    exact restartable_iff_chunked.mpr (bits B closed m)
+  refine covers_all cover ?_ cl ⟨rfl,rfl⟩ menu
+  rintro σ _ h B closed _ _ ⟨rfl,rfl⟩ m
+  exact restartable_of_stagger
+    (h _ (stagger_closed closed).some _ _ ⟨rfl,rfl⟩ (stagger_menu m))
 
 end Advice
 end CellularAutomata
