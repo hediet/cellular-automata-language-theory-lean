@@ -120,14 +120,14 @@ private theorem init (w : Word X) (p : ℤ) (hi : p+2 ≤ w.length) :
 
 variable [Alphabet X]
 
-private def ca : CArtTransducer X Bool where
+private def ca : CArtTransducer X ℤ where
   Q := Option X × Option (Gauge b)
   embed a := (a,none)
   δ l m r := (r.1,some (match m.2 with
     | none => initial f b l.1 m.1 r.1
     | some s => update b (l.2.getD default) s (r.2.getD default)
         (weight f m.1) (weight f r.1)))
-  project s := decide ((s.2.elim (weight f s.1) Subtype.val) = 0)
+  project s := s.2.elim (weight f s.1) Subtype.val
 
 private theorem stream (w : Word X) (t : ℕ) (p : ℤ) :
     ((ca f b).nextt w t p).1 = word_to_config w (p+t) := by
@@ -173,27 +173,36 @@ private theorem run (w : Word X) (t : ℕ) (p : ℤ) (hi : p+t+2 ≤ w.length) :
       show p+1+↑(t+1 : ℕ) = k+1 by unfold k;omega,show p+t+2 = k+1 by unfold k;omega]
     exact congrArg some (update_eq b a x y (small f b pos bound _) (small f b pos bound _))
 
-theorem length_rt : {w : Word X | (w.flatMap f).length = w.length} ∈ ℒ (CA_rt X) := by
+private theorem test_rt (P : ℤ → Prop) [DecidablePred P]
+    (sat : ∀ b > 0, ∀ z, P (clip b z).val ↔ P z) :
+    {w : Word X | P ((w.flatMap f).length - (w.length : ℤ))} ∈ ℒ (CA_rt X) := by
   let B := 1 + Finset.univ.sup (fun x => (f x).length)
   have width (x) : (f x).length ≤ B :=
     (Finset.le_sup (f := fun x => (f x).length) (Finset.mem_univ x)).trans (Nat.le_add_left ..)
   have hb : 0 < B := Nat.add_pos_left Nat.one_pos _
-  refine ℒ_CA_rt_iff.mpr ⟨toRtCa (ca f B),?_⟩
+  refine ℒ_CA_rt_iff.mpr ⟨toRtCa ((ca f B).map_project (fun z => decide (P z))),?_⟩
   ext w
   rw [CA_rt_L_iff,Set.mem_ofPred_eq]
-  change decide (((((ca f B).nextt w (w.length-1) 0).2).elim
-    (weight f (((ca f B).nextt w (w.length-1) 0).1)) Subtype.val) = 0) = true ↔ _
+  change decide (P ((((ca f B).nextt w (w.length-1) 0).2).elim
+    (weight f (((ca f B).nextt w (w.length-1) 0).1)) Subtype.val)) = true ↔ _
   rw [decide_eq_true_eq]
   rcases w with _|⟨x,_|⟨y,w⟩⟩
-  · exact iff_of_true rfl rfl
-  · change weight f (some x) = 0 ↔ _
+  · change P 0 ↔ _
+    simp
+  · change P (weight f (some x)) ↔ _
     simp [weight]
-    omega
   · have steps := run f B hb width (x::y::w) w.length 0 (by simp;omega)
     rw [show (x::y::w).length - 1 = w.length+1 by simp,steps]
     have endIndex : ((w.length:ℤ)+2).toNat = (x::y::w).length := by simp;omega
     rw [Option.elim_some,mul_zero,sub_zero,zero_add,sum,endIndex,List.take_length]
-    simp only [clip]
-    omega
+    exact sat B hb _
+
+theorem length_rt : {w : Word X | (w.flatMap f).length = w.length} ∈ ℒ (CA_rt X) := by
+  simpa only [sub_eq_zero, Int.ofNat_inj] using
+    test_rt f (· = 0) (by intros; simp only [clip]; omega)
+
+theorem length_ge_rt : {w : Word X | w.length ≤ (w.flatMap f).length} ∈ ℒ (CA_rt X) := by
+  simpa only [sub_nonneg, Int.ofNat_le] using
+    test_rt f (0 ≤ ·) (by intros; simp only [clip]; omega)
 
 end CellularAutomata.Chunks.Balance
