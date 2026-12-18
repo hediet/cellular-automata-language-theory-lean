@@ -37,6 +37,7 @@ import CellularAutomata.proofs.advice_theory.local_horizon
 import CellularAutomata.proofs.advice_theory.bounded_anticipation
 import CellularAutomata.proofs.advice_theory.three_stage
 import CellularAutomata.proofs.advice_theory.chunks.factor
+import CellularAutomata.proofs.advice_theory.chunks.inverse
 import CellularAutomata.proofs.advice_theory.chunks.lists
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
@@ -1513,6 +1514,12 @@ prefix of `A (p ++ s)` of length at least `|p| - c |s|`.
 section ChunkedResults
 
 variable {A : Advice α Γ}
+
+/-- A single input letter may encode any fixed word, including the empty
+word. The deadline is still measured on the unexpanded input. -/
+theorem result_rt_inverse_homomorphism (f : α → Word Γ) {L : Language Γ}
+    (rt : L ∈ ℒ (CA_rt Γ)) : List.flatMap f ⁻¹' L ∈ ℒ (CA_rt α) :=
+  MenuTests.Test.iff_rt.mp ((MenuTests.Test.iff_rt.mpr rt).flatMap f)
 
 theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧

@@ -54,6 +54,8 @@ RT-closed  →  weakly RT-closed
 
 In [chunked advice](proofs/advice_theory/chunks/collapse.lean), a right-to-left finite-state scan of an RT trace emits a bounded word per position, possibly empty. Concatenate in input order; only the total length must equal the input length. One locally clocked packet layer suffices, even for a composition of many layers.
 
+For a language test alone, the total length can vary. [Inverse homomorphisms preserve RT](proofs/advice_theory/chunks/inverse.lean): given a fixed word $f(a)$ for each letter, test $f(a_1)\cdots f(a_n)$ at the deadline for the original input, even if some or all words are empty. This does not assume closure under **direct** images.
+
 For each input prefix $p$, a [prefix menu](proofs/advice_theory/chunks/menu.lean) consists of at most $K$ words. For **every** continuation $s$, some whole menu entry is a prefix of $A(ps)$ of length at least $|p|-c|s|$. A scan emitting at most $c+1$ letters per position gives one entry per possible incoming state. The empty continuation forces $A(p)$ itself to be present. Thus $K=1$ is causality; $c=0$ is finite future variation. [Successive slopes](proofs/advice_theory/chunks/sharp.lean) are strictly different even over bits.
 
 * **No effectiveness assumption.** [Linking](proofs/advice_theory/chunks/linked.lean) replaces independent menus by a fixed number of slots. Each new entry extends a previous entry by at most $c+1$ letters, without increasing the slope. For positive slope, [primitive recursive updates](proofs/advice_theory/chunks/effective_links.lean) suffice for strongly RT-closed advice: longer suffixes can use the empty entry.
