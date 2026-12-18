@@ -30,7 +30,7 @@ theorem Guess.closedExpansion (x : Guess g) : ClosedExpansion g := by
   obtain ⟨X,inst,T,f,run⟩ := x
   exact ⟨X,inst,T.advice,two_stage_is_rt_closed T,f,run⟩
 
-private theorem prior {P : Word α → Prop} (h : Test P) : Test fun w => P w.dropLast := by
+theorem prior {P : Word α → Prop} (h : Test P) : Test fun w => P w.dropLast := by
   obtain ⟨C,ok⟩ := h
   let step := fun (q : Bool × Bool) (x : Bool) => (q.2,x)
   let b := decide ([] ∈ C.L)

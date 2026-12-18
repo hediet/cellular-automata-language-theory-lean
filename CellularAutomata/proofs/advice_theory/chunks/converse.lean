@@ -77,7 +77,7 @@ private theorem length_test (f : X → Word β) (r : ℕ) :
   rw [List.append_nil,← List.map_flatMap,← List.map_eq_flatMap]
   simp [List.map_const',List.replicate_append_replicate,List.prefix_replicate_iff]
 
-private theorem output_test (cl : A.rt_closed)
+theorem output_test (cl : A.rt_closed)
     (π : X → α) (f : X → Word β) (z : Word β) :
     Test fun w => w.flatMap f ++ z <+: A (w.map π) := by
   obtain ⟨C,ok⟩ := Test.prefixAppend (fun x : X × β => f x.1) (fun x => [x.2]) z

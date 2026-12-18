@@ -363,7 +363,7 @@ theorem left_eq (p : Word X) (s : Word Y) :
   change p.flatMap (fun a => [a]) ++ s.flatMap (fun _ => []) = _
   rw [r,List.append_nil,List.flatMap_singleton']
 
-private theorem pair_up (w : Word X) (n : ℕ) (len : w.length = 2*n) :
+theorem pair_up (w : Word X) (n : ℕ) (len : w.length = 2*n) :
     ∃ y : Word (X × X), y.length = n ∧ expand y = w := by
   induction n generalizing w with
   | zero => exact ⟨[],rfl,(List.eq_nil_of_length_eq_zero (by omega)).symm⟩
