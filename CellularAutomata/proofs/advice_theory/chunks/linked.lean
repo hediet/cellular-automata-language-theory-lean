@@ -47,11 +47,11 @@ namespace MenuLinks
 
 variable [DecidableEq β]
 
-private def fork : Word β → Word β → Word β
+def fork : Word β → Word β → Word β
   | a :: x, b :: y => if a = b then a :: fork x y else []
   | _, _ => []
 
-private theorem prefix_fork {x y z : Word β} : z <+: fork x y ↔ z <+: x ∧ z <+: y := by
+theorem prefix_fork {x y z : Word β} : z <+: fork x y ↔ z <+: x ∧ z <+: y := by
   induction x generalizing y z with
   | nil => simp [fork];grind
   | cons a x ih =>
@@ -89,7 +89,7 @@ private theorem pairs_closed (u : I → Word β) (i j : I × I) :
   · exact eq.symm ▸ one j.1
   · exact eq.symm ▸ one j.2
 
-private def Reach (c : ℕ) (u : I → Word β) (x : Word β) :=
+def Reach (c : ℕ) (u : I → Word β) (x : Word β) :=
   ∃ i, u i <+: x ∧ x.length ≤ (u i).length + (c+1)
 
 private theorem reach_closed {u : I → Word β}
@@ -134,14 +134,14 @@ private theorem bracket (P : Word β → Prop) (ex : ∃ x, P x)
     have rx := (sides r x).1.eq_of_length_le len
     exact ⟨true,rx ▸ (sides r x).2.trans xy,(min_le_left ..).trans vr.length_le⟩
 
-private def Valid (A : Advice α β) (c : ℕ) (p : Word α) (u : I → Word β) :=
+def Valid (A : Advice α β) (c : ℕ) (p : Word α) (u : I → Word β) :=
   (∀ i j, ∃ k, u k = fork (u i) (u j)) ∧ ∀ s, ∃ i,
     u i <+: A (p ++ s) ∧ p.length - c*s.length ≤ (u i).length
 
-private abbrev Index (K : ℕ) := (Fin K × Bool) × (Fin K × Bool)
+abbrev Index (K : ℕ) := (Fin K × Bool) × (Fin K × Bool)
 
-private theorem advance (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
-    (u : Index K → Word β) (prev : Valid A c p u) :
+theorem advance (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
+    (u : I → Word β) (prev : Valid A c p u) :
     ∃ v : Index K → Word β, Valid A c (p ++ [a]) v ∧ ∀ i, Reach c u (v i) := by
   obtain ⟨m,size,hit⟩ := h (p ++ [a])
   obtain ⟨i,_,_⟩ := prev.2 []
