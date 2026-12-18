@@ -104,6 +104,13 @@ theorem hasPrefixMenu_zero_iff :
 
 namespace HasPrefixMenu
 
+theorem slack (h : A.HasPrefixMenu K c) (le : c ≤ d) : A.HasPrefixMenu K d := by
+  intro p
+  obtain ⟨m,size,hit⟩ := h p
+  refine ⟨m,size,fun s => ?_⟩
+  obtain ⟨u,mem,pre,len⟩ := hit s
+  exact ⟨u,mem,pre,(Nat.sub_le_sub_left (Nat.mul_le_mul_right s.length le) _).trans len⟩
+
 theorem map (h : A.HasPrefixMenu K c) (f : β → Γ) : (A.map f).HasPrefixMenu K c := by
   classical
   intro p

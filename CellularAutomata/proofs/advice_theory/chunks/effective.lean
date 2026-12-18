@@ -67,6 +67,13 @@ private theorem check_primrec [Primcodable α] [Primcodable β] (ha : Primrec A.
   exact ((Primrec.eq.comp .snd (Primrec.list_take.comp (Primrec.list_length.comp .snd)
     output)).and (Primrec.nat_le.comp depth (Primrec.list_length.comp .snd))).decide
 
+theorem short_primrec [Finite α] [Primcodable α] [Primcodable β] (ha : Primrec A.f) :
+    PrimrecRel fun p (m : List (Word β)) => ∀ s : Word α, s.length ≤ p.length →
+      ∃ u ∈ m, u <+: A (p ++ s) ∧ p.length - c*s.length ≤ u.length := by
+  obtain ⟨input,_,all⟩ := Finite.exists_univ_list α
+  exact (Primrec.eq.comp (check_primrec A c input ha) (.const true)).of_eq
+    fun _ => check_iff A c input all _ _
+
 end MenuSearch
 
 open MenuSearch

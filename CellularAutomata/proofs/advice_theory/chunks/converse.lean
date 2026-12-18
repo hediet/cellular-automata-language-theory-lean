@@ -20,10 +20,23 @@ variable {α β X I : Type} {A : Advice α β} {K c : ℕ}
 
 namespace MenuLinks
 
-private def Ready [DecidableEq β] (A : Advice α β) (c : ℕ) (p : Word α)
+def Ready [DecidableEq β] (A : Advice α β) (c : ℕ) (p : Word α)
     (u : I → Word β) := (∃ i, u i = []) ∧ Valid A c p u
 
-private theorem fork_eq [DecidableEq β] (z x y : Word β) :
+theorem ready_iff [DecidableEq β] (pos : 0 < c) (p : Word α) (u : I → Word β) :
+    Ready A c p u ↔ (∃ i, u i = []) ∧ (∀ i j, ∃ k, u k = fork (u i) (u j)) ∧
+      ∀ s : Word α, s.length ≤ p.length → ∃ i, u i <+: A (p ++ s) ∧
+        p.length - c*s.length ≤ (u i).length := by
+  unfold Ready Valid
+  refine and_congr_right fun un => and_congr_right fun _ => ⟨fun all s _ => all s,?_⟩
+  intro hit s
+  by_cases short : s.length ≤ p.length
+  · exact hit s short
+  obtain ⟨i,eq⟩ := un
+  have := Nat.le_mul_of_pos_left s.length pos
+  exact ⟨i,by rw [eq];exact List.nil_prefix,by omega⟩
+
+theorem fork_eq [DecidableEq β] (z x y : Word β) :
     z = fork x y ↔ (z <+: x ∧ z <+: y) ∧
       ∀ a, ¬ (z ++ [a] <+: x ∧ z ++ [a] <+: y) := by
   simp only [← prefix_fork]
@@ -111,27 +124,20 @@ private theorem ready_test (proj : RtLetterImages) (cl : A.rt_closed) (pos : 0 <
     apply Test.any
     exact fun k => fork_test proj _ _ _
   refine (empty.conj (closed.conj (covers_test proj cl c π f))).congr fun w => ?_
-  simp only [Ready,Valid,List.length_map]
-  refine and_congr_right fun un => and_congr_right fun _ => ⟨?_,fun all s _ => all s⟩
-  intro hit s
-  by_cases short : s.length ≤ w.length
-  · exact hit s short
-  obtain ⟨i,eq⟩ := un
-  have := Nat.le_mul_of_pos_left s.length pos
-  exact ⟨i,by rw [eq];exact List.nil_prefix,by omega⟩
+  simp only [ready_iff pos,List.length_map]
 
 attribute [local instance] pieceAlphabet
 
-private abbrev Move (I β : Type) (c : ℕ) := I → I × Piece β c
+abbrev Move (I β : Type) (c : ℕ) := I → I × Piece β c
 
-private def update (u : I → Word β) (d : Move I β c) (i : I) :=
+def update (u : I → Word β) (d : Move I β c) (i : I) :=
   u (d i).1 ++ (d i).2.val
 
-private def play (t : Word (α × Move I β c)) :=
+def play (t : Word (α × Move I β c)) :=
   t.foldl (fun u x => update u x.2) (fun _ => [])
 
 omit [Alphabet α] [Alphabet I] [Alphabet β] in
-private theorem play_snoc (t : Word (α × Move I β c)) (x : α × Move I β c) :
+theorem play_snoc (t : Word (α × Move I β c)) (x : α × Move I β c) :
     play (t ++ [x]) = update (play t) x.2 := by rw [play,List.foldl_append];rfl
 
 private noncomputable def reader (α I β : Type) [Alphabet α] [Alphabet I] [Alphabet β] (c : ℕ) :
@@ -162,10 +168,10 @@ private theorem play_test (proj : RtLetterImages) (cl : A.rt_closed) (pos : 0 < 
   rw [(run M.q0).1,funext (run M.q0).2]
   rfl
 
-private abbrev Slot (K : ℕ) := Option (Index K)
+abbrev Slot (K : ℕ) := Option (Index K)
 
 omit [Alphabet α] in
-private theorem advance_ready (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
+theorem advance_ready (h : A.HasPrefixMenu K c) (p : Word α) (a : α)
     (u : Slot K → Word β) (prev : Ready A c p u) :
     ∃ d : Move (Slot K) β c, Ready A c (p ++ [a]) (update u d) := by
   obtain ⟨v,valid,grow⟩ := advance h p a u prev.2
@@ -245,12 +251,6 @@ theorem chunked_iff_closed_and_menu_of_letter_images (proj : RtLetterImages) :
     A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c := by
   refine ⟨IsChunked.closed_and_menu,?_⟩
   rintro ⟨⟨cl⟩,K,c,h⟩
-  have grow : A.HasPrefixMenu K (c+1) := by
-    intro p
-    obtain ⟨m,size,hit⟩ := h p
-    refine ⟨m,size,fun s => ?_⟩
-    obtain ⟨u,mem,pre,len⟩ := hit s
-    exact ⟨u,mem,pre,(Nat.sub_le_sub_left (Nat.mul_le_mul_right s.length (Nat.le_succ c)) _).trans len⟩
-  exact ((MenuLinks.observable proj grow (Nat.succ_pos c) cl).chunked cl).chunked
+  exact ((MenuLinks.observable proj (h.slack (Nat.le_succ c)) (Nat.succ_pos c) cl).chunked cl).chunked
 
 end CellularAutomata.Advice

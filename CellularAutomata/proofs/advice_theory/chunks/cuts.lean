@@ -52,6 +52,13 @@ def HasSeparatedCutsAt (A : Advice α β) (tests : Set (Language α)) (c : ℕ) 
 def HasSeparatedCuts (A : Advice α β) (tests : Set (Language α)) : Prop :=
   ∃ c, A.HasSeparatedCutsAt tests c
 
+theorem HasSeparatedCutsAt.mono {X Y : Set (Language α)} (h : A.HasSeparatedCutsAt X c)
+    (sub : X ⊆ Y) : A.HasSeparatedCutsAt Y c := by
+  obtain ⟨I,fin,D,ok⟩ := h
+  refine ⟨I,fin,D,fun i r t ne => ?_⟩
+  obtain ⟨L,test,sep⟩ := ok i r t ne
+  exact ⟨L,sub test,sep⟩
+
 namespace CutColoring
 
 private def back (last : I) (read : Word α → I → I × Piece β c) :
@@ -59,7 +66,7 @@ private def back (last : I) (read : Word α → I → I × Piece β c) :
   | _,[] => last
   | p,a :: s => (read (p ++ [a]) (back last read (p ++ [a]) s)).1
 
-private theorem of_rows [Fintype I] {tests : Set (Language α)}
+theorem of_rows [Fintype I] {tests : Set (Language α)}
     (last : I) (u : Word α → I → Word β) (read : Word α → I → I × Piece β c)
     (empty : ∀ i, u [] i = []) (done : ∀ w, u w last = A w)
     (step : ∀ p a i, let r := read (p ++ [a]) i
@@ -84,13 +91,13 @@ private theorem of_rows [Fintype I] {tests : Set (Language α)}
 
 variable {D : A.CutColoring c I}
 
-private def Reads (D : A.CutColoring c I) (signal : Word α → X) :=
+def Reads (D : A.CutColoring c I) (signal : Word α → X) :=
   ∀ w v, signal w = signal v → ∀ i r t,
     w ∈ D.requests i r → v ∈ D.requests i t → r = t
 
 /-- Fill in arbitrary instructions for unused colors. Every actual
 split is reconstructed, regardless of these extra instructions. -/
-private theorem Reads.rows {signal : Word α → X} (h : D.Reads signal) :
+theorem Reads.rows {signal : Word α → X} (h : D.Reads signal) :
     ∃ u : Word α → I → Word β, (∀ i, u [] i = []) ∧ (∀ w, u w D.last = A w) ∧
       ∀ x i, ∃ j z, z.length ≤ c+1 ∧
         ∀ p a, signal (p ++ [a]) = x → u (p ++ [a]) i = u p j ++ z := by
@@ -126,6 +133,20 @@ private theorem free (h : D.Separated Set.univ) : D.Reads id := by
 
 end CutColoring
 
+theorem LinkedMenu.terminal {u : Word α → I → Word β} (h : A.LinkedMenu c u) :
+    A.LinkedMenu c (fun w (i : Option I) => i.elim (A w) (u w)) := by
+  refine ⟨?_,fun _ => ⟨none,rfl⟩,fun p a i => ?_⟩
+  · rintro (_|i)
+    · simp
+    exact h.1 i
+  have slot : ∃ k, i.elim (A (p ++ [a])) (u (p ++ [a])) = u (p ++ [a]) k := by
+    cases i with
+    | none => exact (h.2.1 _).imp fun _ e => e.symm
+    | some j => exact ⟨j,rfl⟩
+  obtain ⟨k,eq⟩ := slot
+  obtain ⟨j,z,small,ok⟩ := h.2.2 p a k
+  exact ⟨some j,z,small,eq.trans ok⟩
+
 /-- With unrestricted tests, separation is just disjointness. The
 independent menus need not come with any alignment or coloring. -/
 theorem prefixMenu_iff_separatedCutsAt :
@@ -139,21 +160,13 @@ theorem prefixMenu_iff_separatedCutsAt :
       cases w using List.reverseRecOn with
       | nil => exact ⟨(none,⟨[],by simp⟩),by simp⟩
       | append_singleton p a =>
-        have slot : ∃ k, v (p ++ [a]) i = u (p ++ [a]) k := by
-          cases i with
-          | none => exact (linked.2.1 _).imp fun _ e => e.symm
-          | some j => exact ⟨j,rfl⟩
-        obtain ⟨k,eq⟩ := slot
-        obtain ⟨j,z,small,ok⟩ := linked.2.2 p a k
-        refine ⟨(some j,⟨z,small⟩),fun q b same => ?_⟩
+        obtain ⟨j,z,small,ok⟩ := linked.terminal.2.2 p a i
+        refine ⟨(j,⟨z,small⟩),fun q b same => ?_⟩
         obtain ⟨rfl,rfl⟩ := List.append_singleton_inj.mp same
-        exact eq.trans ok
+        exact ok
     choose read step using extend
-    refine CutColoring.of_rows none v read ?_ (fun _ => rfl)
+    exact CutColoring.of_rows none v read linked.terminal.1 (fun _ => rfl)
       (fun p a i => step _ i p a rfl) (fun _ _ => trivial)
-    rintro (_|i)
-    · simp [v]
-    exact linked.1 i
   · rintro ⟨I,fin,D,h⟩
     obtain ⟨u,empty,done,step⟩ := (CutColoring.free h).rows
     have linked : A.LinkedMenu c u := by
