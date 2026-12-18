@@ -38,6 +38,7 @@ import CellularAutomata.proofs.advice_theory.bounded_anticipation
 import CellularAutomata.proofs.advice_theory.three_stage
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.lists
+import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.witnesses
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
@@ -1517,6 +1518,24 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+/-- One language compares two marked positions of a prefix. There are
+boundedly many classes, and each input admits a factorization of its answer
+into pieces constant on the classes of every prefix. No class names or
+factorizations have to be computed. The RT version preserves the width. -/
+theorem result_chunked_pair_language (A : Advice α Γ) (c : ℕ) :
+    ((∃ K, A.HasPrefixMenu K c) ↔ A.HasPairMenuAt Set.univ c) ∧
+    (A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧
+      A.HasPairMenuAt (ℒ (CA_rt (PairMenu.Marked α))) c) :=
+  ⟨Advice.prefixMenu_iff_pairMenuAt, Advice.chunkedAt_iff_closed_and_pairMenu⟩
+
+/-- Alternatively, use a prefix-closed language of annotations by short
+pieces, with boundedly many annotations per input. The RT version requires
+that projecting away the pieces after any RT test gives an RT language. -/
+theorem result_chunked_prefix_language (A : Advice α Γ) (c : ℕ) :
+    ((∃ K, A.HasPrefixMenu K c) ↔ A.HasPrefixLanguageAt Set.univ c) ∧
+    (A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ A.HasPrefixLanguageAt (ℒ (CA_rt α)) c) :=
+  ⟨Advice.prefixMenu_iff_prefixLanguageAt, Advice.chunkedAt_iff_closed_and_prefixLanguage⟩
 
 /-- **Exact language criterion.** Each entry extends some previous entry
 by at most `c+1` letters. Test the equalities for all such short edits in

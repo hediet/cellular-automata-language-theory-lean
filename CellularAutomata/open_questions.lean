@@ -9,6 +9,7 @@ import Mathlib.Data.Fintype.Prod
 import CellularAutomata.defs
 import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
+import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
 import CellularAutomata.proofs.advice_theory.fractional.strict
@@ -176,6 +177,21 @@ theorem chunkedPrefixMenu_iff_binary :
     chunkedPrefixMenu.statement ↔
     ∀ A : Advice Bool Bool, A.rt_closed → ∀ K c, A.HasPrefixMenu K c → A.IsChunked :=
   Advice.chunked_menu_iff_binary
+
+/-- It suffices to replace one unrestricted comparison of marked positions
+by an RT comparison, possibly changing both the partition and the width. -/
+theorem chunkedPrefixMenu_iff_pair_upgrade :
+    chunkedPrefixMenu.statement ↔
+    ∀ A : Advice Bool Bool, A.rt_closed → A.HasPairMenu Set.univ →
+      A.HasPairMenu (ℒ (CA_rt (PairMenu.Marked Bool))) := by
+  rw [chunkedPrefixMenu_iff_binary]
+  constructor
+  · intro h A cl pairs
+    obtain ⟨K,c,menu⟩ := Advice.prefixMenu_iff_pairMenu.mpr pairs
+    exact (Advice.chunked_iff_closed_and_pairMenu.mp (h A cl K c menu)).2
+  · intro h A cl K c menu
+    exact Advice.chunked_iff_closed_and_pairMenu.mpr
+      ⟨⟨cl⟩,h A cl (Advice.prefixMenu_iff_pairMenu.mp ⟨K,c,menu⟩)⟩
 
 /-- The question is about the existence of *some* real-time family.
 It need not use the same entries, tests, or slope as the effective one. -/
