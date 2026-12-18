@@ -15,6 +15,7 @@ import CellularAutomata.proofs.uniform_local.pace.aliases
 import CellularAutomata.proofs.uniform_local.pace.quorum
 import CellularAutomata.proofs.uniform_local.pace.guarded
 import CellularAutomata.proofs.uniform_local.pace.punctual
+import CellularAutomata.proofs.uniform_local.pace.anchor
 import CellularAutomata.proofs.uniform_local.pace.cuts
 import CellularAutomata.proofs.uniform_local.unlifted.archive
 

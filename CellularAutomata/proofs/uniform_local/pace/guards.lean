@@ -1,12 +1,14 @@
 import CellularAutomata.proofs.uniform_local.fan
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 
 /-!
 # Guarding against early predictions
 
-At each prefix a fixed bank may guess an entire future bit string.
+At each prefix a finite bank may guess entire future bit strings.
 Charge a still correct guess its age plus two. The two next bits split
 the surviving guesses, so the cheaper bit keeps the total bounded on
-the whole input tree. The colouring is causal, not claimed to be RT.
+the whole input tree, even for a growing bank. The colouring is causal,
+not claimed to be RT.
 
 Alternatively, use independent bits. One exceptional set suffices for
 all prediction times and all guessed lengths on a fixed word. Its size
@@ -17,7 +19,7 @@ namespace CellularAutomata.UniformLocal.Pace.Guards
 
 open LabelTree
 
-variable {α I : Type} [Fintype I] (f : Word (α × Bool) → I → Word Bool)
+variable {α I : Type} (f : Word (α × Bool) → I → Word Bool)
 
 def Safe (v : Word (α × Bool)) (slack : ℕ → ℕ) :=
   ∀ j ≤ v.length, ∀ t i, (v.take j).map Prod.snd <+: f (v.take t) i → j ≤ t + slack j
@@ -25,10 +27,13 @@ def Safe (v : Word (α × Bool)) (slack : ℕ → ℕ) :=
 private def weight (v : Word (α × Bool)) (t : ℕ) (i : I) :=
   if v.map Prod.snd <+: f (v.take t) i then v.length-t+2 else 0
 
-private def mass (v : Word (α × Bool)) :=
-  ∑ t ∈ Finset.range (v.length+1), ∑ i, weight f v t i
+section Growing
 
-omit [Fintype I] in
+variable (pool : ℕ → Finset I)
+
+private def mass (v : Word (α × Bool)) :=
+  ∑ t ∈ Finset.range (v.length+1), ∑ i ∈ pool t, weight f v t i
+
 private theorem split (v : Word (α × Bool)) (a : α) (t : ℕ) (le : t ≤ v.length) (i : I) :
     2*(weight f (v ++ [(a,false)]) t i + weight f (v ++ [(a,true)]) t i) ≤
       3*weight f v t i := by
@@ -43,22 +48,22 @@ private theorem split (v : Word (α × Bool)) (a : α) (t : ℕ) (le : t ≤ v.l
   split_ifs <;> first | omega | solve_by_elim
 
 private theorem step (v : Word (α × Bool)) (a : α) :
-    2*(mass f (v ++ [(a,false)]) + mass f (v ++ [(a,true)])) ≤
-      3*mass f v + 8*Fintype.card I := by
-  let row := fun b t => ∑ i, weight f (v ++ [(a,b)]) t i
-  have last (b) : row b (v.length+1) ≤ 2*Fintype.card I := by
+    2*(mass f pool (v ++ [(a,false)]) + mass f pool (v ++ [(a,true)])) ≤
+      3*mass f pool v + 8*(pool (v.length+1)).card := by
+  let row := fun b t => ∑ i ∈ pool t, weight f (v ++ [(a,b)]) t i
+  have last (b) : row b (v.length+1) ≤ 2*(pool (v.length+1)).card := by
     calc
-      _ ≤ ∑ _ : I, 2 := Finset.sum_le_sum fun i _ => by simp [weight]; split <;> omega
+      _ ≤ ∑ _ ∈ pool (v.length+1), 2 := Finset.sum_le_sum fun i _ => by simp [weight]; split <;> omega
       _ = _ := by simp [mul_comm]
   have old : 2*((∑ t ∈ Finset.range (v.length+1), row false t) +
-      ∑ t ∈ Finset.range (v.length+1), row true t) ≤ 3*mass f v := by
+      ∑ t ∈ Finset.range (v.length+1), row true t) ≤ 3*mass f pool v := by
     rw [← Finset.sum_add_distrib,Finset.mul_sum,mass,Finset.mul_sum]
     apply Finset.sum_le_sum
     intro t ht
     unfold row
     rw [← Finset.sum_add_distrib,Finset.mul_sum,Finset.mul_sum]
     exact Finset.sum_le_sum fun i _ => split f v a t (Nat.le_of_lt_succ (Finset.mem_range.mp ht)) i
-  have next (b) : mass f (v ++ [(a,b)]) =
+  have next (b) : mass f pool (v ++ [(a,b)]) =
       (∑ t ∈ Finset.range (v.length+1), row b t) + row b (v.length+1) := by
     rw [mass,List.length_append,List.length_singleton,Finset.sum_range_succ]
   rw [next,next]
@@ -68,59 +73,101 @@ private theorem step (v : Word (α × Bool)) (a : α) :
 
 private def paint : Word α → Word (α × Bool) :=
   List.reverseRec (motive := fun _ : Word α => Word (α × Bool)) [] fun _ a v =>
-    v ++ [(a,if mass f (v ++ [(a,true)]) < mass f (v ++ [(a,false)]) then true else false)]
+    v ++ [(a,if mass f pool (v ++ [(a,true)]) < mass f pool (v ++ [(a,false)]) then true else false)]
 
 private theorem snoc (p : Word α) (a : α) :
-    ∃ b, paint f (p ++ [a]) = paint f p ++ [(a,b)] ∧
-      4*mass f (paint f (p ++ [a])) ≤ 3*mass f (paint f p) + 8*Fintype.card I := by
-  have h := step f (paint f p) a
+    ∃ b, paint f pool (p ++ [a]) = paint f pool p ++ [(a,b)] ∧
+      4*mass f pool (paint f pool (p ++ [a])) ≤ 3*mass f pool (paint f pool p) +
+        8*(pool ((paint f pool p).length+1)).card := by
+  have h := step f pool (paint f pool p) a
   simp only [paint,List.reverseRec_concat]
   refine ⟨_,rfl,?_⟩
   unfold paint at h
   split <;> omega
 
-theorem causal :
+/-- A family of distinct correct predictions pays for its entire common
+lead. `pool t` enumerates the sites that read the first `t` letters. -/
+def Budget (v : Word (α × Bool)) :=
+  ∀ j ≤ v.length, ∀ x ≤ j, ∀ m (sites : Fin m → ℕ × I), Function.Injective sites →
+    (∀ d, (sites d).1 ≤ x ∧ (sites d).2 ∈ pool (sites d).1 ∧
+      (v.take j).map Prod.snd <+: f (v.take (sites d).1) (sites d).2) →
+    m*(j-x+2) ≤ 8*(pool j).card
+
+theorem causal_budget (growth : Monotone fun t => (pool t).card) :
     ∃ G : Advice α (α × Bool), G.causal ∧ (∀ p, (G p).map Prod.fst = p) ∧
-      ∀ p, Safe f (G p) (fun _ => 8*Fintype.card I) := by
-  have ready (p : Word α) : (paint f p).map Prod.fst = p ∧
-      mass f (paint f p) ≤ 8*Fintype.card I := by
+      ∀ p, Budget f pool (G p) := by
+  classical
+  let G := paint f pool
+  have ready (p : Word α) : (G p).map Prod.fst = p ∧
+      mass f pool (G p) ≤ 8*(pool p.length).card := by
     induction p using List.reverseRecOn with
     | nil =>
-      simp only [paint,List.reverseRec_nil]
+      simp only [G,paint,List.reverseRec_nil]
       constructor
       · rfl
       simp [mass,weight];omega
     | append_singleton p a ih =>
-      obtain ⟨b,eq,h⟩ := snoc f p a
-      exact ⟨by rw [eq,List.map_append,ih.1];rfl,by omega⟩
-  have len (p) : (paint f p).length = p.length := by simpa using congrArg List.length (ready p).1
-  have pre (p : Word α) (j : ℕ) : paint f (p.take j) = (paint f p).take j := by
+      obtain ⟨b,eq,h⟩ := snoc f pool p a
+      have len : (G p).length = p.length := by simpa using congrArg List.length ih.1
+      have le : (pool p.length).card ≤ (pool (p.length+1)).card := growth (Nat.le_succ _)
+      change 4*mass f pool (G _) ≤ 3*mass f pool (G p) + 8*(pool ((G p).length+1)).card at h
+      rw [len] at h
+      refine ⟨by rw [show G (p ++ [a]) = G p ++ [(a,b)] from eq,List.map_append,ih.1];rfl,?_⟩
+      rw [List.length_append,List.length_singleton];omega
+  have len (p) : (G p).length = p.length := by simpa using congrArg List.length (ready p).1
+  have pre (p : Word α) (j : ℕ) : G (p.take j) = (G p).take j := by
     induction p using List.reverseRecOn with
     | nil => simp [len]
     | append_singleton p a ih =>
       by_cases small : j ≤ p.length
-      · obtain ⟨b,eq,_⟩ := snoc f p a
-        rw [List.take_append_of_le_length small,eq,List.take_append_of_le_length
-          (by rwa [len] : j ≤ (paint f p).length),ih]
+      · obtain ⟨b,eq,_⟩ := snoc f pool p a
+        rw [List.take_append_of_le_length small,show G (p ++ [a]) = G p ++ [(a,b)] from eq,
+          List.take_append_of_le_length (by rwa [len] : j ≤ (G p).length),ih]
       rw [List.take_of_length_le (by simp;omega : (p ++ [a]).length ≤ j),
         List.take_of_length_le (by rw [len];simp;omega)]
-  refine ⟨⟨paint f,len⟩,fun p => ⟨len p,pre p⟩,fun p => (ready p).1,?_⟩
-  intro p j le t i hit
-  change ((paint f p).take j).map Prod.snd <+: f ((paint f p).take t) i at hit
-  change j ≤ (paint f p).length at le
+  refine ⟨⟨G,len⟩,fun p => ⟨len p,pre p⟩,fun p => (ready p).1,fun p => ?_⟩
+  change Budget f pool (G p)
+  intro j le x hx m sites inj valid
+  let code (d : Fin m) : Σ _ : ℕ, I := ⟨(sites d).1,(sites d).2⟩
+  have distinct : Function.Injective code := fun _ _ e => inj (congrArg (fun z => (z.1,z.2)) e)
+  let bank := (Finset.range (j+1)).sigma (fun t => pool t)
+  have sub : Finset.univ.image code ⊆ bank := by
+    intro z hz
+    obtain ⟨d,_,rfl⟩ := Finset.mem_image.mp hz
+    exact Finset.mem_sigma.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le
+      ((valid d).1.trans hx)),(valid d).2.1⟩
+  let v := (G p).take j
+  let score := fun z : Σ _ : ℕ, I => weight f v z.1 z.2
+  have size : v.length = j := List.length_take_of_le le
+  have total := (ready (p.take j)).2
+  rw [List.length_take_of_le (le.trans (len p).le),pre,mass,Finset.sum_sigma'] at total
+  change (∑ z ∈ (Finset.range (v.length+1)).sigma _, score z) ≤ _ at total
+  rw [size] at total
+  apply le_trans _ ((Finset.sum_le_sum_of_subset sub).trans total)
+  rw [Finset.sum_image distinct.injOn]
+  calc
+    _ = ∑ _ : Fin m, (j-x+2) := by simp
+    _ ≤ _ := Finset.sum_le_sum fun d _ => by
+      obtain ⟨before,_,hit⟩ := valid d
+      have keep : v.map Prod.snd <+: f (v.take (sites d).1) (sites d).2 := by
+        rwa [show v = (G p).take j from rfl,List.take_take,min_eq_left (before.trans hx)]
+      simp only [score,code,weight,ite_eq_left keep,size]
+      omega
+
+end Growing
+
+variable [Fintype I]
+
+theorem causal :
+    ∃ G : Advice α (α × Bool), G.causal ∧ (∀ p, (G p).map Prod.fst = p) ∧
+      ∀ p, Safe f (G p) (fun _ => 8*Fintype.card I) := by
+  obtain ⟨G,causal,raw,ok⟩ := causal_budget f (fun _ => Finset.univ) monotone_const
+  refine ⟨G,causal,raw,fun p j le t i hit => ?_⟩
   change j ≤ t + 8*Fintype.card I
-  by_cases lt : t < j
-  · let v := paint f (p.take j)
-    have size : v.length = j := by rw [show v = _ from (pre p j),List.length_take_of_le le]
-    have keep : v.map Prod.snd <+: f (v.take t) i := by
-      simpa only [v,pre,List.take_take,min_eq_left lt.le] using hit
-    have one : weight f v t i ≤ mass f v := by
-      apply le_trans (Finset.single_le_sum (f := weight f v t)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ i))
-      exact Finset.single_le_sum (f := fun r => ∑ x, weight f v r x)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (by omega))
-    have upper := one.trans (ready (p.take j)).2
-    rw [weight,ite_eq_left keep,size] at upper
+  by_cases before : t ≤ j
+  · have h := ok p j le t before 1 (fun _ => (t,i)) (Function.injective_of_subsingleton _)
+      (fun _ => ⟨le_rfl,Finset.mem_univ _,hit⟩)
+    rw [one_mul,Finset.card_univ] at h
     omega
   omega
 
