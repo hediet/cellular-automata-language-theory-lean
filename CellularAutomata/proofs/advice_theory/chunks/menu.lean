@@ -229,12 +229,7 @@ theorem hasPrefixMenu_of_chunks [Alphabet Γ] (T : TwoStageAdvice α Γ) (f : Γ
     rw [← List.flatMap_append,List.take_append_drop,run]
   refine ⟨_,Finset.mem_image.mpr ⟨_,two_stage_advice_in_possible T p s,rfl⟩,⟨_,split⟩,?_⟩
   have bound : (tail.flatMap f).length ≤ (c+1)*s.length := by
-    rw [List.length_flatMap]
-    refine (List.sum_le_length_nsmul _ (c+1) ?_).trans ?_
-    · intro n hn
-      obtain ⟨x,_,rfl⟩ := List.mem_map.mp hn
-      exact width x
-    · simp [tail, Nat.mul_comm]
+    simpa [tail] using Chunks.flatMap_length_le f width tail
   have len := congrArg List.length split
   rw [List.length_append,advice_len,List.length_append] at len
   rw [Nat.succ_mul] at bound

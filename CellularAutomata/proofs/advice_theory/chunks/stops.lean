@@ -53,7 +53,7 @@ private theorem locate (i : ℕ) (hi : i < (x.flatMap f).length) :
     have prev := Nat.find_min hit (show j < Nat.find hit by omega)
     exact ⟨j,by omega,le_of_not_gt prev,e ▸ ok⟩
 
-private theorem limit (h : ∀ a, (f a).length ≤ q) (v : Word X) :
+theorem flatMap_length_le (h : ∀ a, (f a).length ≤ q) (v : Word X) :
     (v.flatMap f).length ≤ q*v.length := by
   induction v with
   | nil => simp
@@ -64,7 +64,7 @@ private theorem limit (h : ∀ a, (f a).length ≤ q) (v : Word X) :
 
 private theorem reached (h : ∀ a, (f a).length ≤ q) {j p : ℕ} (hj : j < x.length)
     (hi : q*p < start f x (j+1)) : p ≤ j := by
-  have first := limit f h (x.take (j+1))
+  have first := flatMap_length_le f h (x.take (j+1))
   rw [List.length_take,min_eq_left hj] at first
   exact Nat.le_of_lt_succ (Nat.lt_of_mul_lt_mul_left (hi.trans_le first))
 
@@ -72,7 +72,7 @@ private theorem early [NeZero q] (h : ∀ a, (f a).length ≤ q)
     (len : (x.flatMap f).length = x.length) {j p : ℕ} (hj : j < x.length)
     (lo : start f x j ≤ q*p) : j-p ≤ (q-1)*packetCount q x.length := by
   have last : x.length ≤ q*p + q*(x.length-j) := by
-    have tail := limit f h (x.drop j)
+    have tail := flatMap_length_le f h (x.drop j)
     rw [List.length_drop] at tail
     have add := congrArg (fun l => (l.flatMap f).length) (List.take_append_drop j x)
     simp only [List.flatMap_append,List.length_append,len] at add

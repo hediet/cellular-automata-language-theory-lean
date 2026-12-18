@@ -1,4 +1,4 @@
-import CellularAutomata.proofs.advice_theory.chunks.observable
+import CellularAutomata.proofs.advice_theory.chunks.witnesses
 import CellularAutomata.proofs.uniform_local.pace.selection
 
 /-!
@@ -185,3 +185,157 @@ theorem resolve (images : ImagesIn π D (ℒ (CA_rt α))) (bound : BoundedFibers
     rw [move,ih (closed _ hv _ (List.prefix_append ..))]
 
 end CellularAutomata.MenuLanguage
+
+namespace CellularAutomata.Advice
+
+open MenuLinks MenuLanguage MenuTests
+
+attribute [local instance] pieceAlphabet
+
+variable {α β I : Type} [Alphabet α] [Alphabet β] {A : Advice α β} {c : ℕ}
+  {tests : Set (Language α)}
+
+/-- A prefix-closed language over the input alphabet annotated by short
+words. Only one annotation per input has to spell the answer. We bound
+the number of annotations, not the number of possible continuations. -/
+def HasPrefixLanguageAt (A : Advice α β) (tests : Set (Language α)) (c : ℕ) : Prop :=
+  ∃ (D : Language (α × Piece β c)) (K : ℕ),
+    (∀ v ∈ D, ∀ u, u <+: v → u ∈ D) ∧ BoundedFibers Prod.fst D K ∧
+    (∀ w, ∃ v ∈ D, v.map Prod.fst = w ∧ v.flatMap (fun x => x.2.val) = A w) ∧
+    ImagesIn Prod.fst D tests
+
+def HasPrefixLanguage (A : Advice α β) (tests : Set (Language α)) : Prop :=
+  ∃ c, A.HasPrefixLanguageAt tests c
+
+private theorem language_of_family [Fintype I] (B : I → Advice α (Piece β c))
+    (prev : ∀ p a i, ∃ j, B j p = (B i (p ++ [a])).take p.length)
+    (hit : ∀ w, ∃ i, (B i w).flatMap Subtype.val = A w)
+    (test : ∀ L ∈ ℒ (CA_rt (α × Piece β c)),
+      {w | ∃ i, (B i).retainInput w ∈ L} ∈ tests) :
+    A.HasPrefixLanguageAt tests c := by
+  let D : Language (α × Piece β c) := {v | ∃ i, v.map Prod.snd = B i (v.map Prod.fst)}
+  have exactWord (v) (hv : v ∈ D) : ∃ i, (B i).retainInput (v.map Prod.fst) = v := by
+    obtain ⟨i,eq⟩ := hv
+    exact ⟨i,(List.zip_of_prod rfl eq).symm⟩
+  have mem (w i) : (B i).retainInput w ∈ D :=
+    ⟨i,by rw [retainInput_fst,retainInput_snd]⟩
+  refine ⟨D,Fintype.card I,?_,fun w => ?_,fun w => ?_,fun L rt => ?_⟩
+  · rintro _ hv u ⟨s,rfl⟩
+    induction s using List.reverseRecOn with
+    | nil => simpa using hv
+    | append_singleton s a ih =>
+      apply ih
+      rw [← List.append_assoc] at hv
+      obtain ⟨i,eq⟩ := hv
+      rw [List.map_append (f := Prod.snd),List.map_append (f := Prod.fst),
+        List.map_singleton,List.map_singleton] at eq
+      obtain ⟨j,old⟩ := prev ((u ++ s).map Prod.fst) a.1 i
+      exact ⟨j,by rw [old,← eq,List.take_left' (by simp)]⟩
+  · refine ⟨Finset.univ.image (fun i => (B i).retainInput w),
+      Finset.card_image_le.trans_eq Finset.card_univ,?_⟩
+    rintro v hv rfl
+    obtain ⟨i,eq⟩ := exactWord v hv
+    exact Finset.mem_image.mpr ⟨i,Finset.mem_univ _,eq⟩
+  · obtain ⟨i,eq⟩ := hit w
+    exact ⟨_,mem w i,retainInput_fst ..,by rw [← List.flatMap_map Prod.snd Subtype.val,
+      retainInput_snd,eq]⟩
+  · suffices List.map Prod.fst '' (D ∩ L) = {w | ∃ i, (B i).retainInput w ∈ L} by
+      rw [this];exact test L rt
+    ext w
+    constructor
+    · rintro ⟨v,⟨hv,ok⟩,rfl⟩
+      obtain ⟨i,eq⟩ := exactWord v hv
+      exact ⟨i,eq.symm ▸ ok⟩
+    · rintro ⟨i,ok⟩
+      exact ⟨_,⟨mem w i,ok⟩,retainInput_fst ..⟩
+
+theorem HasPrefixLanguageAt.prefixMenu (h : A.HasPrefixLanguageAt tests c) :
+    ∃ K, A.HasPrefixMenu K c := by
+  obtain ⟨D,K,closed,bound,hit,_⟩ := h
+  let emit := fun x : α × Piece β c => x.2.val
+  refine ⟨K,fun p => ?_⟩
+  obtain ⟨t,size,cover⟩ := bound p
+  refine ⟨t.image (List.flatMap emit),Finset.card_image_le.trans size,fun s => ?_⟩
+  obtain ⟨v,hv,raw,eq⟩ := hit (p ++ s)
+  have len : v.length = p.length + s.length := by simpa using congrArg List.length raw
+  have mem := cover _ (closed _ hv _ (List.take_prefix p.length v))
+    (by rw [List.map_take,raw,List.take_left])
+  have split : (v.take p.length).flatMap emit ++ (v.drop p.length).flatMap emit = A (p ++ s) := by
+    rw [← List.flatMap_append,List.take_append_drop];exact eq
+  refine ⟨_,Finset.mem_image_of_mem _ mem,⟨_,split⟩,?_⟩
+  have tail := Chunks.flatMap_length_le emit (fun x => x.2.property) (v.drop p.length)
+  rw [List.length_drop,len,Nat.add_sub_cancel_left,Nat.succ_mul] at tail
+  have total := congrArg List.length split
+  rw [List.length_append,advice_len,List.length_append] at total
+  omega
+
+theorem prefixMenu_iff_prefixLanguageAt :
+    (∃ K, A.HasPrefixMenu K c) ↔ A.HasPrefixLanguageAt Set.univ c := by
+  refine ⟨?_,HasPrefixLanguageAt.prefixMenu⟩
+  rintro ⟨K,h⟩
+  obtain ⟨u,linked⟩ := h.link
+  have edge (p a i) : ∃ j, ∃ z : Piece β c, u (p ++ [a]) i = u p j ++ z.val := by
+    obtain ⟨j,z,len,eq⟩ := linked.2.2 p a i
+    exact ⟨j,⟨z,len⟩,eq⟩
+  choose parent piece step using edge
+  let row := List.reverseRec (motive := fun _ : Word α => Index K → Word (Piece β c))
+    (fun _ => []) (fun p a r i => r (parent p a i) ++ [piece p a i])
+  have snoc (p a i) : row (p ++ [a]) i = row p (parent p a i) ++ [piece p a i] := by
+    simp only [row,List.reverseRec_concat]
+  have len (w i) : (row w i).length = w.length := by
+    induction w using List.reverseRecOn generalizing i with
+    | nil => simp [row]
+    | append_singleton p a ih => simp [snoc,ih]
+  let B := fun i => Advice.mk (fun w => row w i) (fun w => len w i)
+  refine language_of_family B (fun p a i => ⟨parent p a i,?_⟩) (fun w => ?_) (by simp)
+  · change row p _ = (row (p ++ [a]) i).take _
+    rw [snoc,List.take_left' (len _ _)]
+  obtain ⟨i,eq⟩ := linked.2.1 w
+  refine ⟨i,?_⟩
+  rw [← eq]
+  change (row w i).flatMap Subtype.val = _
+  clear eq
+  induction w using List.reverseRecOn generalizing i with
+  | nil => simp [row,linked.1]
+  | append_singleton p a ih =>
+    rw [snoc,List.flatMap_append,List.flatMap_singleton,ih,step]
+
+theorem IsChunkedAt.prefixLanguage (h : A.IsChunkedAt c) :
+    A.HasPrefixLanguageAt (ℒ (CA_rt α)) c := by
+  obtain ⟨X,inst,T,f,width,run⟩ := h
+  let code := fun x => (⟨f x,width x⟩ : Piece β c)
+  have two := (hasPacketStages_zero_iff _).mp ((HasPacketStages.twoStage ⟨T,rfl⟩).map code)
+  obtain ⟨I,fin,B,⟨i,eq⟩,cl,prev⟩ := twoStage_iff_closed_family.mp two
+  refine language_of_family B prev (fun w => ⟨i,?_⟩) (fun L rt => ?_)
+  · rw [eq,map_apply,List.flatMap_map]
+    exact run w
+  exact Test.iff_rt.mp (Test.any fun j =>
+    (Test.iff_rt.mpr rt).read ((B j).rt_closed_retainInput (cl j).some))
+
+theorem HasPrefixLanguageAt.chunked (h : A.HasPrefixLanguageAt (ℒ (CA_rt α)) c)
+    (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunkedAt c := by
+  obtain ⟨D,K,closed,bound,hit,images⟩ := h
+  obtain ⟨I,inst,T,read⟩ := resolve images bound closed
+  let emit := fun x : α × Piece β c => x.2.val
+  refine Chunks.of_guesses_at graph (fun i w => ((T i).advice w).flatMap emit)
+    (fun i => ⟨_,_,T i,emit,fun x => x.2.property,fun _ => rfl⟩) (fun w => ?_)
+  obtain ⟨v,hv,rfl,eq⟩ := hit w
+  obtain ⟨i,ok⟩ := read v hv
+  exact ⟨i,by rw [ok];exact eq⟩
+
+theorem chunkedAt_iff_closed_and_prefixLanguage :
+    A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ A.HasPrefixLanguageAt (ℒ (CA_rt α)) c :=
+  ⟨fun h => ⟨h.chunked.closed_and_menu.1,h.prefixLanguage⟩,
+    fun ⟨⟨cl⟩,h⟩ => h.chunked (A.graph_language_in_ca_rt cl)⟩
+
+theorem prefixMenu_iff_prefixLanguage :
+    (∃ K c, A.HasPrefixMenu K c) ↔ A.HasPrefixLanguage Set.univ := by
+  rw [exists_comm]
+  exact exists_congr fun _ => prefixMenu_iff_prefixLanguageAt
+
+theorem chunked_iff_closed_and_prefixLanguage :
+    A.IsChunked ↔ Nonempty A.rt_closed ∧ A.HasPrefixLanguage (ℒ (CA_rt α)) := by
+  rw [isChunked_iff_exists_chunkedAt,HasPrefixLanguage]
+  simp only [chunkedAt_iff_closed_and_prefixLanguage,exists_and_left]
+
+end CellularAutomata.Advice
