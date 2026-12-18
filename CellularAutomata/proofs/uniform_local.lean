@@ -14,6 +14,8 @@ import CellularAutomata.proofs.uniform_local.pace.extract
 import CellularAutomata.proofs.uniform_local.pace.aliases
 import CellularAutomata.proofs.uniform_local.pace.quorum
 import CellularAutomata.proofs.uniform_local.pace.guarded
+import CellularAutomata.proofs.uniform_local.pace.punctual
+import CellularAutomata.proofs.uniform_local.pace.cuts
 import CellularAutomata.proofs.uniform_local.unlifted.archive
 
 /-!
@@ -63,6 +65,11 @@ RT graph test is equivalent to chunking (`chunked_iff_synchronized`).
 not suffice. `local_lists` gives a linear total charge for marked readings;
 `typical_lists` gives an exponential bound on exceptional words on any
 binary subtree, without an extra track. `guarded_lists` covers every
-mark using one extra bit track. The causal choice of bits is not
-asserted to be computable in real time.
+mark using one extra bit track. `punctual` places exact readings on
+that kind of lift between the requested length and the cut, inclusive.
+The causal choice of bits is not asserted to be computable in real time.
+`Diagonal.History.chunked_iff_narrow` uses a different criterion:
+a bounded number of intact histories per frame, with a late hit and
+an RT graph test, suffices. A general compiler gives a tracked hit
+but not a known bound on the number of histories.
 -/

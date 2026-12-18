@@ -125,26 +125,26 @@ theorem causal :
   omega
 
 open Classical in
-private noncomputable def bad (p : Word α) (q j : ℕ) :=
+private noncomputable def bad (p : Word α) (q j h : ℕ) :=
   (labels p.length).filter fun x : Word Bool => ∃ (t : ℕ) (i : I),
-    x.take j <+: f ((p ⨂ x).take t) i ∧ t + (q+(p.length-j)) < j
+    x.take j <+: f ((p ⨂ x).take t) i ∧ t + q + (p.length-j) < h
 
-private theorem slice (p : Word α) (q j : ℕ) (le : j ≤ p.length) :
-    (bad f p q j).card * 2^q ≤ Fintype.card I * 2^j := by
+private theorem slice (p : Word α) (q j h : ℕ) (le : j ≤ p.length) (limit : h ≤ p.length) :
+    (bad f p q j h).card * 2^q ≤ Fintype.card I * 2^h := by
   classical
-  by_cases hq : j < q
-  · have empty : bad f p q j = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun x hx => by
+  by_cases hq : h < q
+  · have empty : bad f p q j h = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun x hx => by
       obtain ⟨_,t,i,_,lt⟩ := Finset.mem_filter.mp hx
       omega
     simp [empty]
-  let short := (Finset.range (j-q)).biUnion labels
-  have size : short.card ≤ 2^(j-q) := Finset.card_biUnion_le.trans (by
+  let short := (Finset.range (h-q)).biUnion labels
+  have size : short.card ≤ 2^(h-q) := Finset.card_biUnion_le.trans (by
     simp only [labels_size,Nat.geomSum_eq (by decide : 2 ≤ 2),Nat.reduceSub,Nat.div_one]
     exact Nat.sub_le _ _)
   let restore := fun z : I × Word Bool =>
     let t := z.2.length - (p.length-j)
     (f ((p ⨂ z.2).take t) z.1).take j ++ z.2.drop t
-  have sub : bad f p q j ⊆ (Finset.univ ×ˢ short).image restore := by
+  have sub : bad f p q j h ⊆ (Finset.univ ×ˢ short).image restore := by
     intro x hx
     obtain ⟨mem,t,i,hit,lt⟩ := Finset.mem_filter.mp hx
     have len := mem_labels.mp mem
@@ -165,26 +165,44 @@ private theorem slice (p : Word α) (q j : ℕ) (le : j ≤ p.length) :
   exact (Nat.mul_le_mul_right (2^q) (bound.trans (Nat.mul_le_mul_left _ size))).trans_eq
     (by rw [mul_assoc,← pow_add,Nat.sub_add_cancel (by omega)])
 
-theorem random (p : Word α) (q : ℕ) :
-    ∃ E : Finset (Word Bool), E.card * 2^q ≤ 2*Fintype.card I * 2^p.length ∧
+private theorem random_with (p : Word α) (q : ℕ) (h : ℕ → ℕ)
+    (le : ∀ j ≤ p.length, h j ≤ p.length) :
+    ∃ E : Finset (Word Bool),
+      E.card * 2^q ≤ Fintype.card I * ∑ j ∈ Finset.range (p.length+1), 2^h j ∧
       ∀ x, x.length = p.length → x ∉ E →
-        Safe f (p ⨂ x) (fun j => q+(p.length-j)) := by
+        Safe f (p ⨂ x) (fun j => q+(p.length-h j)) := by
   classical
-  let E := (Finset.range (p.length+1)).biUnion (bad f p q)
+  let E := (Finset.range (p.length+1)).biUnion fun j => bad f p q j (h j)
   refine ⟨E,?_,?_⟩
   · apply (Nat.mul_le_mul_right _ Finset.card_biUnion_le).trans
-    rw [Finset.sum_mul]
-    apply (Finset.sum_le_sum fun j hj => slice f p q j
-      (Nat.le_of_lt_succ (Finset.mem_range.mp hj))).trans
-    rw [← Finset.mul_sum,Nat.geomSum_eq (by decide : 2 ≤ 2)]
-    simp only [Nat.reduceSub,Nat.div_one]
-    exact (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans_eq (by rw [pow_succ];ring)
+    rw [Finset.sum_mul,Finset.mul_sum]
+    apply Finset.sum_le_sum
+    intro j hj
+    have bound := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
+    exact slice f p q j _ bound (le j bound)
   intro x len clean j le t i hit
   have small : j ≤ p.length := by simpa [len] using le
   by_contra! lt
   apply clean
   refine Finset.mem_biUnion.mpr ⟨j,Finset.mem_range.mpr (Nat.lt_succ_of_le small),Finset.mem_filter.mpr
-    ⟨mem_labels.mpr len,t,i,?_,lt⟩⟩
+    ⟨mem_labels.mpr len,t,i,?_,by omega⟩⟩
   rwa [List.map_take,List.map_snd_zip len.le] at hit
+
+theorem random (p : Word α) (q : ℕ) :
+    ∃ E : Finset (Word Bool), E.card * 2^q ≤ 2*Fintype.card I * 2^p.length ∧
+      ∀ x, x.length = p.length → x ∉ E →
+        Safe f (p ⨂ x) (fun j => q+(p.length-j)) := by
+  obtain ⟨E,size,ok⟩ := random_with f p q id (fun _ le => le)
+  refine ⟨E,size.trans ?_,ok⟩
+  simp only [id,Nat.geomSum_eq (by decide : 2 ≤ 2),Nat.reduceSub,Nat.div_one]
+  exact (Nat.mul_le_mul_left _ (Nat.sub_le _ _)).trans_eq (by rw [pow_succ];ring)
+
+/-- Constant tolerance at every prefix, rather than increasing tolerance
+away from the end. The price is a union bound over all prefixes. -/
+theorem random_all (p : Word α) (q : ℕ) :
+    ∃ E : Finset (Word Bool),
+      E.card * 2^q ≤ Fintype.card I * (p.length+1) * 2^p.length ∧
+      ∀ x, x.length = p.length → x ∉ E → Safe f (p ⨂ x) (fun _ => q) := by
+  simpa [mul_assoc] using random_with f p q (fun _ => p.length) (fun _ _ => le_rfl)
 
 end CellularAutomata.UniformLocal.Pace.Guards
