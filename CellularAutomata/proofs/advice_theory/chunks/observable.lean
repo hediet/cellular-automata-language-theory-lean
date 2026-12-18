@@ -21,7 +21,7 @@ theorem GuessAt.guess (h : GuessAt g c) : Guess g := by
   exact ⟨X,inst,T,f,eq⟩
 
 open Classical in
-private theorem branch (x : GuessAt g c) (y : GuessAt h c) {L : Language α}
+theorem GuessAt.branch (x : GuessAt g c) (y : GuessAt h c) {L : Language α}
     (test : L ∈ ℒ (CA_rt α)) : GuessAt (fun w => if w ∈ L then g w else h w) c := by
   obtain ⟨X,instX,T,f,wf,eq⟩ := x
   obtain ⟨Y,instY,U,k,wk,eq'⟩ := y
@@ -68,7 +68,7 @@ theorem of_guesses_at [Alphabet β] [Fintype I] {A : Advice α β}
       exact ⟨_,compute i,by simp⟩
     | @insert i s _ ih =>
       obtain ⟨g,code,spec⟩ := ih
-      refine ⟨_,branch (compute i) code ((compute i).guess.equal_rt full),fun w h => ?_⟩
+      refine ⟨_,(compute i).branch code ((compute i).guess.equal_rt full),fun w h => ?_⟩
       by_cases eq : u i w = A w
       · exact (ite_eq_left eq).trans eq
       obtain ⟨j,hj,e⟩ := h
