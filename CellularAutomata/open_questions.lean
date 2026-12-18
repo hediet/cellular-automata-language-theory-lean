@@ -7,6 +7,8 @@ import Mathlib.Data.Set.Lattice
 import Mathlib.Data.Nat.Lattice
 import Mathlib.Data.Fintype.Prod
 import CellularAutomata.defs
+import CellularAutomata.proofs.advice_theory.chunks.effective_links
+import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.finite_future_variation_iff_free_disclosure
 import CellularAutomata.proofs.advice_theory.fractional.log_marker
 import CellularAutomata.proofs.advice_theory.fractional.strict
@@ -158,5 +160,65 @@ def lt_eq_rt (α : Type) [Alphabet α] :
 
 def open_question_rt_closed_implies_lt_advice (A : Advice α Γ) :
     Conjecture (Nonempty A.rt_closed → Nonempty A.IsLtAdvice) := conjectured
+
+/-! ## Do plain prefix menus suffice?
+
+The forward implication is `Advice.IsChunked.closed_and_menu`. In the reverse
+direction the menu is purely combinatorial: no tests or links are supplied.
+The resulting chunk width need not equal the proposed slope plus one.
+-/
+
+def chunkedPrefixMenu : Conjecture
+    (∀ (α Γ : Type) [Alphabet α] [Alphabet Γ] (A : Advice α Γ),
+      A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) := conjectured
+
+theorem chunkedPrefixMenu_iff_binary :
+    chunkedPrefixMenu.statement ↔
+    ∀ A : Advice Bool Bool, A.rt_closed → ∀ K c, A.HasPrefixMenu K c → A.IsChunked :=
+  Advice.chunked_menu_iff_binary
+
+/-- The question is about the existence of *some* real-time family.
+It need not use the same entries, tests, or slope as the effective one. -/
+theorem chunkedPrefixMenu_iff_edit_upgrade :
+    chunkedPrefixMenu.statement ↔
+    ∀ A : Advice Bool Bool, A.rt_closed → A.HasMenuIn (Advice.primitiveTests Bool) →
+      A.HasMenuIn (ℒ (CA_rt Bool)) := by
+  rw [chunkedPrefixMenu_iff_binary]
+  constructor
+  · intro h A cl edits
+    obtain ⟨K,c,menu⟩ := (Advice.prefixMenu_iff_primitiveEdits cl).mpr edits
+    exact (h A cl K c menu).menuIn_rt
+  · intro h A cl K c menu
+    exact Advice.chunked_iff_closed_and_menuIn_rt.mpr
+      ⟨⟨cl⟩,h A cl ((Advice.prefixMenu_iff_primitiveEdits cl).mp ⟨K,c,menu⟩)⟩
+
+/-- A second factorization: spatial production, followed by recovery
+only for binary advice already equipped with a spatial producer. -/
+theorem chunkedPrefixMenu_iff_spatial_and_recovery :
+    chunkedPrefixMenu.statement ↔
+    (∀ (α Γ : Type) [Alphabet α] [Alphabet Γ] (A : Advice α Γ),
+      (open_question_rt_closed_implies_lt_advice A).statement) ∧
+    (∀ B : Advice Bool Bool, B.rt_closed → Nonempty B.IsLtAdvice →
+      ∀ K c, B.HasPrefixMenu K c → B.IsChunked) := by
+  refine Advice.chunked_menu_iff_spatial_and_recovery.trans
+    (and_congr (Advice.rt_closed_implies_lt_iff_binary_two.symm.trans ?_) Iff.rfl)
+  exact ⟨fun h _ _ _ _ A ⟨cl⟩ => h _ _ A cl,fun h _ _ _ _ A cl => h _ _ A ⟨cl⟩⟩
+
+theorem chunkedPrefixMenu_implies_uniform (h : chunkedPrefixMenu.statement) (A : Advice α Γ) :
+    (A.IsChunked ↔ A.IsUniformlyLocallySimulatable) ∧
+    (A.IsUniformlyLocallySimulatable ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) := by
+  have eq := h α Γ A
+  exact ⟨⟨Advice.IsChunked.uniform,fun u => eq.mpr u.closed_and_menu⟩,
+    ⟨Advice.IsUniformlyLocallySimulatable.closed_and_menu,fun m => (eq.mpr m).uniform⟩⟩
+
+/-- Conditional only: `RtSeparatesImages.collapse` shows that even this
+separation hypothesis already implies RT = LT on every alphabet. -/
+theorem chunkedPrefixMenu_of_separation (sep : RtSeparatesImages) :
+    chunkedPrefixMenu.statement :=
+  fun _ _ _ _ _ => Advice.chunked_iff_closed_and_menu_of_separation sep
+
+theorem chunkedPrefixMenu_of_letter_images (proj : RtLetterImages) :
+    chunkedPrefixMenu.statement :=
+  chunkedPrefixMenu_of_separation proj.separates
 
 end CellularAutomata

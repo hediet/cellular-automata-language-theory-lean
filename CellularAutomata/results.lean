@@ -36,6 +36,10 @@ import CellularAutomata.proofs.advice_theory.natural_weak_rt_closed
 import CellularAutomata.proofs.advice_theory.local_horizon
 import CellularAutomata.proofs.advice_theory.bounded_anticipation
 import CellularAutomata.proofs.advice_theory.three_stage
+import CellularAutomata.proofs.advice_theory.chunks.factor
+import CellularAutomata.proofs.advice_theory.chunks.lists
+import CellularAutomata.proofs.advice_theory.chunks.sharp
+import CellularAutomata.proofs.advice_theory.chunks.witnesses
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
 import CellularAutomata.proofs.advice_theory.fields.delimiter
@@ -1495,5 +1499,97 @@ theorem result_not_global_collapse_of_strong_quadratic
   not_global_collapse_of_rt_closed_quadratic bound
 
 end UniformSimulationResults
+
+/-!
+## Chunked advice and prefix menus
+
+A trace followed by a backward scan can emit bounded words instead of single
+letters, with the original length required only after concatenation. A menu
+at `p` must cover **all** continuations `s`: some whole entry must be a
+prefix of `A (p ++ s)` of length at least `|p| - c |s|`.
+-/
+
+section ChunkedResults
+
+variable {A : Advice α Γ}
+
+theorem result_chunked_implications (A : Advice α Γ) :
+    (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
+    (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
+  ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+/-- **Exact language criterion.** Each entry extends some previous entry
+by at most `c+1` letters. Test the equalities for all such short edits in
+real time. No test for the right entry is supplied: closure gives a graph
+test, which selects the correct prediction on the complete word. -/
+theorem result_chunked_iff_closed_and_rt_edits (A : Advice α Γ) :
+    A.IsChunked ↔ Nonempty A.rt_closed ∧ A.HasMenuIn (ℒ (CA_rt α)) :=
+  Advice.chunked_iff_closed_and_menuIn_rt
+
+/-- Even nondeterministic updates suffice. Only one slot per input must
+contain the answer among a bounded number of distinct words. Other slots
+and the number of paths are unrestricted. -/
+theorem result_chunked_list_languages (A : Advice α Γ) :
+    ((∃ K c, A.HasPrefixMenu K c) ↔ A.HasListMenu Set.univ) ∧
+    (A.IsChunked ↔ Nonempty A.rt_closed ∧ A.HasListMenu (ℒ (CA_rt α))) :=
+  ⟨Advice.prefixMenu_iff_lists, Advice.chunked_iff_closed_and_lists⟩
+
+/-- At fixed slope, linking alone costs nothing. Real-time edit languages
+give exactly the matching width bound under strong closure. -/
+theorem result_menu_edits_at (cl : A.rt_closed) (c : ℕ) :
+    ((∃ K, A.HasPrefixMenu K c) ↔ A.HasMenuInAt Set.univ c) ∧
+    (A.IsChunkedAt c ↔ A.HasMenuInAt (ℒ (CA_rt α)) c) :=
+  ⟨Advice.prefixMenu_iff_menuIn_univ_at,
+    Advice.chunkedAt_iff_closed_and_menuIn_rt.trans (and_iff_right ⟨cl⟩)⟩
+
+/-- For actual input cuts, separate incompatible requests for the same
+color. Unrestricted separators mean disjointness; RT separators suffice
+without assuming closure or supplying a graph test. -/
+theorem result_chunked_cut_languages (A : Advice α Γ) :
+    ((∃ K c, A.HasPrefixMenu K c) ↔ A.HasSeparatedCuts Set.univ) ∧
+    (A.IsChunked ↔ A.HasSeparatedCuts (ℒ (CA_rt α))) :=
+  ⟨Advice.prefixMenu_iff_separatedCuts, Advice.chunked_iff_separatedCuts⟩
+
+/-- Positive slack bounds the suffix search. Primitive recursive instead
+of real-time separators give exactly effective advice with plain menus. -/
+theorem result_primitive_cut_languages [Primcodable α] [Primcodable Γ] (A : Advice α Γ) :
+    A.HasSeparatedCuts (Advice.primitiveTests α) ↔ Primrec A.f ∧ ∃ K c, A.HasPrefixMenu K c :=
+  Advice.primitiveCuts_iff
+
+/-- A single prediction is causality. Finitely many fixed suffixes
+witnessing all reachable prefixes also suffice for a converse. -/
+theorem result_menu_special_cases (A : Advice α Γ) :
+    (∀ c, Nonempty A.is_cart_advice ↔ Nonempty A.rt_closed ∧ A.HasPrefixMenu 1 c) ∧
+    (A.HasFiniteWitnesses →
+      (A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c)) :=
+  ⟨Advice.cart_iff_closed_and_one, Advice.HasFiniteWitnesses.chunked_iff_closed_and_menu⟩
+
+theorem result_chunked_spatial (h : A.IsChunked) :
+    Nonempty (A.IsTimeAdvice (fun n => 5*n)) :=
+  h.spatial
+
+/-- Fold an answer on a checked packed copy. Two predictions at zero
+slack suffice, but producing chunks recovers a spatial LT computation
+for the original, unrestricted advice. -/
+theorem result_folded_menu (cl : A.rt_closed) :
+    let B := Chunks.PackedCopy.folded A
+    Nonempty B.rt_closed ∧ B.HasPrefixMenu 2 0 ∧ (B.IsChunked ↔ Nonempty A.IsLtAdvice) :=
+  ⟨Chunks.PackedCopy.folded_closed cl, Chunks.PackedCopy.folded_menu A,
+    Chunks.PackedCopy.folded_chunked_iff_lt⟩
+
+theorem result_chunk_width_hierarchy (c : ℕ) :
+    ∃ A : Advice Bool Bool, A.IsChunkedAt (c+1) ∧ A.HasPrefixMenu 2 (c+1) ∧
+      (∀ K, ¬ A.HasPrefixMenu K c) ∧ ¬ A.IsChunkedAt c :=
+  Chunks.sharp c
+
+/-- At zero slack one cannot insist on preserving the slope when
+making the cuts effective, even for an already chunked binary advice. -/
+theorem result_zero_slack_not_computable :
+    ∃ A : Advice Bool Bool, A.IsChunked ∧ Nonempty A.rt_closed ∧ A.HasPrefixMenu 2 0 ∧
+      A.HasSeparatedCutsAt (Advice.primitiveTests Bool) 1 ∧
+      ¬ A.HasSeparatedCutsAt (Advice.computableTests Bool) 0 :=
+  Chunks.zero_slack_not_computable
+
+end ChunkedResults
 
 end CellularAutomata.results

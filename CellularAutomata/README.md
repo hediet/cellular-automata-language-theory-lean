@@ -34,9 +34,10 @@ The internal [automaton model](defs.lean) allows a changing exterior and noninje
 The arrows below are proved inclusions. Both strict inclusions hold with Boolean outputs and any finite nonempty input alphabet, including unary. The second holds for every output alphabet of size at least two. [Both fractional maximality statements](open_questions.lean#L53) hold exactly for singleton outputs. Whether fractional iteration collapses to one fractional stage is a separate question.
 
 ```text
-two-stage  ⊊  single fractional stage  →  fractional finite stages  ⊊  uniform local
-locally clocked finite stages ──────────────────────────────────────────────┘
-uniform local  →  RT-closed  →  weakly RT-closed
+two-stage  ⊊  single fractional stage  →  fractional finite stages  ⊊  chunked
+locally clocked finite stages  =  chunked  →  uniform local  →  RT-closed
+uniform local  →  bounded prefix menus
+RT-closed  →  weakly RT-closed
 ```
 
 * [Trace composition](proofs/advice_theory/compose_trace_rt/) uses triples and staggered clocks. [Finite RT disclosure](proofs/advice_theory/finite_rt_disclosure.lean) recovers two-stage advice from observable information on prefixes. [Finite future variation](proofs/advice_theory/finite_future_variation_iff_free_disclosure.lean) instead allows an unrestricted observation.
@@ -48,6 +49,16 @@ uniform local  →  RT-closed  →  weakly RT-closed
 * [Late-prefix variation](proofs/advice_theory/fractional/late.lean) bounds the number of output prefixes at a fixed sufficiently long input prefix. `Late` compares equal-length words. For the canonical fractional stages the stronger `Near` compares even unequal lengths: a late prefix contains the cut, so the finite code for the endpoint marker also fixes the readout clock.
 * The [binary echo](proofs/advice_theory/fractional/strict.lean) breaks even `Late`. Its last two even marks at $2a,2b$ select packets $a\le p<b$. A slow signal from packet $b$ returns via $a$ to certify $n=3+2b+4(b-a)$; otherwise the consumer uses the blank branch. A faster signal samples the left shift at time $2+b+2(b-p)$, reading letter $2+3b-p$. With $b=a+2h$, the prefix through $2b$ reveals $h$ free odd bits beyond it. Increasing $a$ makes the prefix fraction arbitrarily close to one.
 * [Uniform programs](proofs/uniform_local/program.lean) have finite control independent of the target. The [pipeline compiler](proofs/uniform_local/pipelines.lean) proves the two inclusions. The [volume bound](proofs/uniform_local/volume.lean) is necessary even for a Boolean endpoint, and [middle markers](proofs/uniform_local/markers.lean) violate it. [Prefix counting](proofs/uniform_local/prefixes.lean) gives a geometric formulation. [Diagonal broadcast](proofs/uniform_local/diagonal.lean) shows why geometry alone cannot imply effective elimination.
+
+### Chunked advice and prefix menus
+
+In [chunked advice](proofs/advice_theory/chunks/collapse.lean), a right-to-left finite-state scan of an RT trace emits a bounded word per position, possibly empty. Concatenate in input order; only the total length must equal the input length. One locally clocked packet layer suffices, even for a composition of many layers.
+
+For each input prefix $p$, a [prefix menu](proofs/advice_theory/chunks/menu.lean) consists of at most $K$ words. For **every** continuation $s$, some whole menu entry is a prefix of $A(ps)$ of length at least $|p|-c|s|$. A scan emitting at most $c+1$ letters per position gives one entry per possible incoming state. The empty continuation forces $A(p)$ itself to be present. Thus $K=1$ is causality; $c=0$ is finite future variation. [Successive slopes](proofs/advice_theory/chunks/sharp.lean) are strictly different even over bits.
+
+* **No effectiveness assumption.** [Linking](proofs/advice_theory/chunks/linked.lean) replaces independent menus by a fixed number of slots. Each new entry extends a previous entry by at most $c+1$ letters, without increasing the slope. For positive slope, [primitive recursive updates](proofs/advice_theory/chunks/effective_links.lean) suffice for strongly RT-closed advice: longer suffixes can use the empty entry.
+* **Proved equivalence.** Advice is chunked iff it is strongly RT-closed and admits linked menus whose [short edit equalities](proofs/advice_theory/chunks/edits.lean) are RT languages. The tests need not identify the right answer. Even [nondeterministic lists](proofs/advice_theory/chunks/lists.lean) work if some slot contains the answer among a bounded number of distinct words. The [graph test](proofs/advice_theory/chunks/guesses.lean) selects the answer. An alternative [cut criterion](proofs/advice_theory/chunks/cuts.lean) separates incompatible updates only where they are actually used.
+* **Open converse.** Does strong RT closure plus a [plain menu](open_questions.lean#L171) suffice? This would also prove that uniform simulation implies chunked advice. The [binary reduction](proofs/advice_theory/chunks/factor.lean) shows why even two predictions at zero slack matter: obtaining a spatial LT producer in that case would give one for every strongly RT-closed advice. [Separation of disjoint letter images](proofs/advice_theory/chunks/converse.lean) suffices for the converse, but that hypothesis itself implies RT = LT.
 
 ### Programming advice with the length
 
