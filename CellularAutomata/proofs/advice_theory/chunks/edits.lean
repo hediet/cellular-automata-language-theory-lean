@@ -1,6 +1,5 @@
-import Mathlib.Data.Set.Finite.List
 import CellularAutomata.proofs.advice_theory.chunks.observable
-import CellularAutomata.proofs.uniform_local.pace.compare
+import CellularAutomata.proofs.advice_theory.chunks.projection
 
 /-!
 # Prefix menus classified by the languages of their edits
@@ -15,66 +14,76 @@ the graph test on the complete input makes that final choice.
 
 namespace CellularAutomata
 
+open MenuTests
+
 namespace Chunks
 
-open FiniteStateTransducer
+variable {α β : Type} [Alphabet α] {g h : Word α → Word β}
 
-variable {α β X Y : Type} [Alphabet α]
+/-- The code is only assumed to be semantically eliminable. Its symbols
+may stand for different numbers of letters, including zero. -/
+def ClosedExpansion (g : Word α → Word β) : Prop :=
+  ∃ (X : Type) (_ : Alphabet X) (B : Advice α X) (_ : B.rt_closed) (f : X → Word β),
+    ∀ w, (B w).flatMap f = g w
 
-private def skipLast (M : FiniteStateTransducer X Y) [Alphabet Y] :
-    FiniteStateTransducer X (Option Y) where
-  Q := Option M.Q × Option Y
-  q0 := (none,none)
-  δ q x :=
-    match q.1 with
-    | none => (some M.q0,none)
-    | some i => (some (M.δ i x),some (M.f (M.δ i x)))
-  f := Prod.snd
+theorem Guess.closedExpansion (x : Guess g) : ClosedExpansion g := by
+  obtain ⟨X,inst,T,f,run⟩ := x
+  exact ⟨X,inst,T.advice,two_stage_is_rt_closed T,f,run⟩
 
-private theorem skipLast_spec [Alphabet Y] (M : FiniteStateTransducer X Y)
-    (f : Y → Word β) (z : Word β) (v : Word X) :
-    ((skipLast M).scanr v).flatMap (fun y => y.elim z f) =
-      (M.scanr v.dropLast).flatMap f ++ if v = [] then [] else z := by
-  classical
-  have run (p : Word X) (i : M.Q) (r : Option Y) :
-      ((skipLast M).scanr_q (some i,r) p).flatMap (fun y => y.elim z f) =
-        (M.scanr_q i p).flatMap f := by
-    induction p using List.reverseRecOn generalizing i r with
+private theorem prior {P : Word α → Prop} (h : Test P) : Test fun w => P w.dropLast := by
+  obtain ⟨C,ok⟩ := h
+  let step := fun (q : Bool × Bool) (x : Bool) => (q.2,x)
+  let b := decide ([] ∈ C.L)
+  have shift (v : Word Bool) :
+      v.foldl step (b,b) = (v.dropLast.getLast?.getD b,v.getLast?.getD b) := by
+    induction v using List.reverseRecOn with
     | nil => rfl
-    | append_singleton p x ih =>
-      rw [scanr_q_append,scanr_q_append,List.flatMap_append,List.flatMap_append]
-      exact congrArg (· ++ (M.scanr_q i [x]).flatMap f)
-        (ih (M.δ i x) (some (M.f (M.δ i x))))
-  cases v using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton p a =>
-    rw [scanr,scanr_q_append,List.flatMap_append,List.dropLast_concat,ite_eq_right (by simp)]
-    exact congrArg₂ List.append (run p M.q0 none) (List.flatMap_singleton (fun y : Option Y =>
-      y.elim z f) none)
+    | append_singleton v a ih => simp [List.foldl_append,ih,step]
+  refine ((Test.fold step (b,b) (·.1)).read
+    (advice_prefix_mem_is_two_stage_advice C).rt_closed).congr fun w => ?_
+  have drop : (Advice.prefix_mem C.L w).dropLast = Advice.prefix_mem C.L w.dropLast := by
+    rw [List.dropLast_eq_take,List.dropLast_eq_take,advice_len,(Advice.prefix_mem_causal C.L w).2]
+  rw [shift,drop,← ok]
+  by_cases e : w.dropLast = []
+  · simp [e,b]
+  simp [Advice.prefix_mem_getLast?_eq _ _ e]
 
-private theorem Guess.previous {g : Word α → Word β} (h : Guess g) (z : Word β) :
-    Guess fun w => g w.dropLast ++ if w = [] then [] else z := by
-  obtain ⟨Y,inst,T,f,eq⟩ := h
-  refine ⟨Option Y,inferInstance,⟨_,T.C,skipLast T.M⟩,fun a => a.elim z f,fun w => ?_⟩
-  change ((skipLast T.M).scanr (T.C.trace_rt w)).flatMap (fun a => a.elim z f) = _
-  have drop : (T.C.trace_rt w).dropLast = T.C.trace_rt w.dropLast := by
-    rw [List.dropLast_eq_take,List.dropLast_eq_take,T.C.trace_rt_is_causal.prefix,
-      T.C.trace_rt_is_causal.len]
-  have nil : T.C.trace_rt w = [] ↔ w = [] := by
-    rw [← List.length_eq_zero_iff,T.C.trace_rt_is_causal.len,List.length_eq_zero_iff]
-  rw [skipLast_spec,drop]
-  exact congrArg₂ List.append (eq w.dropLast) (if_congr nil rfl rfl)
+variable [Alphabet β]
 
-theorem Guess.edit_rt [Alphabet β] {g h : Word α → Word β} (x : Guess g) (y : Guess h)
-    (z : Word β) :
+/-- First remove the old code on the prefix, keeping a guess for the
+last symbol of the new code. Then remove the new code on the full word.
+Neither step uses closure under direct letter images. -/
+theorem ClosedExpansion.edit_rt (x : ClosedExpansion g) (y : ClosedExpansion h) (z : Word β) :
     {w | g w = h w.dropLast ++ z} ∈ ℒ (CA_rt α) := by
-  obtain ⟨C,eq⟩ := ℒ_CA_rt_iff.mp (x.equal_rt (y.previous z))
-  refine ℒ_CA_rt_iff.mpr ⟨fix_empty (decide (g [] = h [] ++ z)) C,?_⟩
-  ext w
-  have ok : w ∈ C.L ↔ g w = h w.dropLast ++ if w = [] then [] else z :=
-    Set.ext_iff.mp eq w
-  rw [fix_empty_spec,Set.mem_ofPred_eq]
-  by_cases e : w = [] <;> simp [e,ok]
+  obtain ⟨X,instX,B,left,f,gx⟩ := x
+  obtain ⟨Y,instY,D,right,k,hy⟩ := y
+  let out := fun b : Option X => b.elim [] f
+  have first (b : Option X) : Test fun v : Word (α × X) =>
+      (v.map Prod.snd).flatMap f ++ out b = h (v.map Prod.fst) ++ z := by
+    let elim := right (α × X) Prod.fst
+    obtain ⟨C,t⟩ := Test.equalEnds (fun a : (α × X) × Y => f a.1.2) (fun a => k a.2) (out b) z
+    refine ⟨elim.map C,fun v => ?_⟩
+    rw [elim.spec]
+    change (D.lift Prod.fst).annotate v ∈ C.L ↔ _
+    rw [t]
+    dsimp only
+    rw [← List.flatMap_map Prod.fst (fun a : α × X => f a.2),← List.flatMap_map Prod.snd k,
+      Advice.annotate,List.map_fst_zip (by simp),List.map_snd_zip (by simp),
+      ← List.flatMap_map,← hy]
+    rfl
+  have last (b : Option X) : Test fun v : Word (α × X) => (v.map Prod.snd).getLast? = b := by
+    refine (Test.fold (fun _ a => some a.2) none (· = b)).congr fun v => ?_
+    cases v using List.reverseRecOn <;> simp [List.foldl_append]
+  have whole (v : Word X) : v.dropLast.flatMap f ++ out v.getLast? = v.flatMap f := by
+    cases v using List.reverseRecOn <;> simp [out]
+  have all := Test.any fun b => (last b).conj (prior (first b))
+  refine Test.iff_rt.mp ((all.read (B.rt_closed_retainInput left)).congr fun w => ?_)
+  simp only [List.map_dropLast,Advice.retainInput_fst,Advice.retainInput_snd]
+  simp [whole,gx]
+
+theorem Guess.edit_rt (x : Guess g) (y : Guess h) (z : Word β) :
+    {w | g w = h w.dropLast ++ z} ∈ ℒ (CA_rt α) :=
+  x.closedExpansion.edit_rt y.closedExpansion z
 
 end Chunks
 
@@ -100,10 +109,11 @@ theorem IsChunked.menuIn_rt (h : A.IsChunked) : A.HasMenuIn (ℒ (CA_rt α)) := 
   obtain ⟨I,inst,c,u,linked,g⟩ := h.observableMenu.guesses (rt_closed_implies_weak_rt_closed cl)
   exact ⟨I,inferInstance,c,u,linked,fun i j z _ => (g i).edit_rt (g j) z⟩
 
-theorem HasMenuIn.chunked (h : A.HasMenuIn (ℒ (CA_rt α)))
-    (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunked := by
+theorem LinkedMenu.guesses_of_tests {I : Type} [Fintype I] {c : ℕ} {u : Word α → I → Word β}
+    (linked : A.LinkedMenu c u) (tests : ∀ i j (z : Word β), z.length ≤ c+1 →
+      {w | u w i = u w.dropLast j ++ z} ∈ ℒ (CA_rt α)) :
+    ∀ i, Chunks.Guess (fun w => u w i) := by
   classical
-  obtain ⟨I,fin,c,u,linked,tests⟩ := h
   obtain ⟨i0,_⟩ := linked.2.1 []
   let : Inhabited I := ⟨i0⟩
   let Piece := {z : Word β // z.length ≤ c+1}
@@ -122,8 +132,6 @@ theorem HasMenuIn.chunked (h : A.HasMenuIn (ℒ (CA_rt α)))
     change (C e).trace w (w.length-1) = true ↔ _
     rw [trace_L,ok]
     rfl
-  apply Fractional.restartable_iff_chunked.mp
-  refine Chunks.of_guesses graph (fun i w => u w i) ?_ (fun w _ => linked.2.1 w)
   refine guesses_of_updates linked.1 probe B (fun w => (B.final_output_probe_disclosure A w).symm) ?_
   intro d i
   by_cases occurs : ∃ p a, probe.value (p ++ [a]) = d
@@ -134,6 +142,31 @@ theorem HasMenuIn.chunked (h : A.HasMenuIn (ℒ (CA_rt α)))
     refine ⟨j,z,fun q b same => ?_⟩
     simpa [e] using (check (q ++ [b]) e).mp (by rw [same];exact yes)
   exact ⟨i,[],fun p a eq => (occurs ⟨p,a,eq⟩).elim⟩
+
+/-- For a linked family, semantic closure of an encoding per entry
+suffices to recover actual two-stage codes for **every** entry. -/
+theorem LinkedMenu.guesses_iff_closed {I : Type} [Fintype I] {c : ℕ}
+    {u : Word α → I → Word β} (linked : A.LinkedMenu c u) :
+    (∀ i, Chunks.Guess (fun w => u w i)) ↔
+    ∀ i, Chunks.ClosedExpansion (fun w => u w i) :=
+  ⟨fun g i => (g i).closedExpansion,
+    fun h => linked.guesses_of_tests fun i j z _ => (h i).edit_rt (h j) z⟩
+
+theorem menuIn_rt_iff_closed_family :
+    A.HasMenuIn (ℒ (CA_rt α)) ↔
+      ∃ (I : Type) (_ : Fintype I) (c : ℕ) (u : Word α → I → Word β),
+        A.LinkedMenu c u ∧ ∀ i, Chunks.ClosedExpansion (fun w => u w i) := by
+  constructor
+  · rintro ⟨I,fin,c,u,linked,tests⟩
+    exact ⟨I,fin,c,u,linked,linked.guesses_iff_closed.mp (linked.guesses_of_tests tests)⟩
+  rintro ⟨I,fin,c,u,linked,cl⟩
+  exact ⟨I,fin,c,u,linked,fun i j z _ => (cl i).edit_rt (cl j) z⟩
+
+theorem HasMenuIn.chunked (h : A.HasMenuIn (ℒ (CA_rt α)))
+    (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunked := by
+  obtain ⟨I,fin,c,u,linked,tests⟩ := h
+  exact Fractional.restartable_iff_chunked.mp (Chunks.of_guesses graph (fun i w => u w i)
+    (linked.guesses_of_tests tests) (fun w _ => linked.2.1 w))
 
 theorem chunked_iff_graph_and_menuIn_rt :
     A.IsChunked ↔ A.graph_language ∈ ℒ (CA_rt (α × β)) ∧ A.HasMenuIn (ℒ (CA_rt α)) :=

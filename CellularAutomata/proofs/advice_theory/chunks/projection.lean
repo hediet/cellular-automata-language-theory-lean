@@ -143,10 +143,14 @@ theorem equal (f g : X → Word Y) : Test fun w => w.flatMap f = w.flatMap g := 
     rw [ca_to_two_stage_spec,ca_trace_id_scan_temporal];rfl
   exact iff_rt.mpr ((raw f).equal_rt (raw g))
 
-theorem equalAppend (f g : X → Word Y) (t : Word Y) :
-    Test fun w => w.flatMap f ++ t = w.flatMap g := by
-  have h := (equal (fun x : Option X => x.elim t f) (fun x => x.elim [] g)).snoc none
+theorem equalEnds (f g : X → Word Y) (s t : Word Y) :
+    Test fun w => w.flatMap f ++ s = w.flatMap g ++ t := by
+  have h := (equal (fun x : Option X => x.elim s f) (fun x => x.elim t g)).snoc none
   exact (h.pull some).congr fun w => by simp [List.flatMap_map]
+
+theorem equalAppend (f g : X → Word Y) (t : Word Y) :
+    Test fun w => w.flatMap f ++ t = w.flatMap g :=
+  (equalEnds f g t []).congr fun _ => by rw [List.append_nil]
 
 end Test
 
