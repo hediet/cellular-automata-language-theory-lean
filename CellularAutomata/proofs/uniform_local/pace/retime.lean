@@ -207,4 +207,56 @@ theorem restored [Alphabet β] (T : Table (Option α) (Option β)) (w : Word α)
   rw [(frozen _ _ _).2.2,min_eq_right (by unfold clock;omega)]
   rfl
 
+private def Padded (f : α → Option β) (u : Word α) (v : Word β) :=
+  ∃ d, u.map f = List.replicate d none ++ v.map some
+
+private theorem pop {f : α → Option β} {u : Word α} {v : Word β} (h : Padded f u v) :
+    u.getLast?.bind f = v.getLast? ∧ Padded f u.dropLast v.dropLast := by
+  obtain ⟨d,eq⟩ := h
+  have last : u.getLast?.bind f = (u.map f).getLast?.getD none := by
+    rw [List.getLast?_map]
+    cases u.getLast? <;> rfl
+  rw [last,eq,Padded,List.map_dropLast,eq]
+  cases v using List.reverseRecOn with
+  | nil =>
+    refine ⟨?_,d-1,by simp [List.dropLast_eq_take,List.take_replicate]⟩
+    cases d <;> simp [List.getLast?_eq_getElem?]
+  | append_singleton v x =>
+    simp only [List.map_append,List.map_singleton,← List.append_assoc]
+    exact ⟨by simp,d,by simp⟩
+
+/-- Treat leading blanks as genuine exterior and freeze at the deadline
+of the remaining word. The table is not given the length of the padding. -/
+def unpad (f : α → Option β) : Table (Option α) (Option β) where
+  Control := Bool
+  Slot := Bool
+  start a := (freeze β).start (a.bind f)
+  step := (freeze β).step
+  read := (freeze β).read
+
+private theorem unpadded (f : α → Option β) (C : CArtTransducer β Bool) (t : ℕ)
+    {u : Word α} {v : Word β} (h : Padded f u v) :
+    (tip t u).eval ((unpad f).compile C) = (tip t v).eval ((freeze β).compile C) := by
+  induction t generalizing u v with
+  | zero =>
+    change ((freeze β).compile C).embed (u.getLast?.bind f) = _
+    rw [(pop h).1];rfl
+  | succ t ih =>
+    rw [tip,Term.eval,ih (pop (pop h).2).2,ih (pop h).2,ih h]
+    rfl
+
+theorem remove [Alphabet β] {σ : Type} (T : Table (Option σ) (Option α)) (f : α → Option β)
+    {w : Word σ} {u : Word α} {v : Word β} {d : ℕ}
+    (eq : endpoint T w = root u) (pad : u.map f = List.replicate d none ++ v.map some) :
+    endpoint (T.comp (unpad f)) w = root v := by
+  have size := congrArg List.length pad
+  simp only [List.length_map,List.length_append,List.length_replicate] at size
+  apply Probe.identify
+  intro C
+  rw [endpoint_eval,← (Table.comp_hom (unpad f) C T).some.trace_eq,← endpoint_eval,eq,
+    root,unpadded f C _ (v := v) ⟨_,pad⟩]
+  change C.project (((tip (u.length-1) v).eval ((freeze β).compile C)).2 true) = _
+  rw [(frozen _ _ _).2.2,min_eq_right (by omega)]
+  rfl
+
 end CellularAutomata.UniformLocal.Pace.Retime

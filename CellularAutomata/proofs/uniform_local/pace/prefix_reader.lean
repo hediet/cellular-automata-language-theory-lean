@@ -55,7 +55,7 @@ private theorem cropped (f : γ → β) (C : CArtTransducer β Bool) (d : ℕ)
 
 variable [Alphabet α] [Alphabet σ]
 
-private theorem prepare (B : Advice α σ) (two : Nonempty B.IsTwoStageAdvice) :
+theorem prepare (B : Advice α σ) (two : Nonempty B.IsTwoStageAdvice) :
     ∃ (I : Type) (_ : Alphabet I) (P : I → Table (Option α) (Option σ)),
       ∀ w k, 0 < k → k ≤ w.length → ∃ i, ∀ C : CArtTransducer σ Bool,
         ((P i).compile C).trace (w.take k) (k-1) = C.trace ((B w).take k) (k-1) := by
