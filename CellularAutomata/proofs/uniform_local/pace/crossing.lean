@@ -15,7 +15,7 @@ namespace CellularAutomata.UniformLocal.Pace.Mesh
 open Visibility Pins
 open UnitRate (seat delta seated)
 
-variable {α β : Type} {D R L k a g t h n : ℕ} {p : ℤ}
+variable {α β : Type} {D R L k a g t h n H : ℕ} {p : ℤ}
 
 private def col (t : ℕ) (p : ℤ) := ((t:ℤ)+p).toNat
 
@@ -82,12 +82,12 @@ private theorem walk (cost : Bounds T D) (pin : ¬Bad T w a R z)
     (ray : Ray L) (pos : 0 < ray.val)
     (finish : ℕ) (enough : ray.val*w.length ≤ L*(w.length-finish-6*R))
     (le : finish ≤ t) (inside : t+p.natAbs < w.length)
-    (tall : 4*w.length + 5*(D*(t-finish)) ≤ 5*h)
+    (target : 4*w.length ≤ 5*H) (tall : H + D*(t-finish) ≤ h)
     (below : L*p.toNat ≤ ray.val*col t p + 3*L)
     (hit : Holds T (paint w a z) t p i h v) :
     ∃ s q j e, s + Int.natAbs q < w.length ∧ w.length ≤ col s q + 6*R ∧
       0 ≤ q ∧ ray.val*col s q ≤ L*q.toNat ∧ L*q.toNat ≤ ray.val*col s q+3*L ∧
-      4*w.length ≤ 5*e ∧ Holds T (paint w a z) s q j e v := by
+      H ≤ e ∧ Holds T (paint w a z) s q j e v := by
   induction t,le using Nat.le_induction generalizing p i h with
   | base =>
     have low := (reach pin ok long short left right inside (by omega) hit).1
@@ -125,11 +125,11 @@ theorem cross (cost : Bounds T D) (pin : ¬Bad T w a R z)
     (left : g ≤ R) (right : w.length ≤ a+5*R)
     (pos : 0 < R) (room : 32*R < w.length)
     (size : w.length ≤ L*R) (inside : t+p.natAbs < w.length)
-    (tall : 4*w.length + 5*(D*(32*R)) ≤ 5*h)
+    (target : 4*w.length ≤ 5*H) (tall : H + D*(32*R) ≤ h)
     (hit : Holds T (paint w a z) t p i h v) :
     ∃ x < w.length, w.length ≤ x+6*R ∧
       ∃ (site : Site L (L+3)) (s : ℕ) (j : T.Slot) (e : ℕ), (s:ℤ)+Mesh.pos (x/L) site = x ∧
-        4*w.length ≤ 5*e ∧ Holds T (paint w a z) s (Mesh.pos (x/L) site) j e v := by
+        H ≤ e ∧ Holds T (paint w a z) s (Mesh.pos (x/L) site) j e v := by
   obtain ⟨s,q,j,e,eq,lo,hi,depth,_,endAt⟩ := descend_right cost hit (32*R) (by omega)
   have wide := reach pin ok long short left right (by omega) (by omega) endAt
   unfold col at wide
@@ -146,7 +146,7 @@ theorem cross (cost : Bounds T D) (pin : ¬Bad T w a R z)
   have enough := upper.trans (Nat.mul_le_mul_left L
     (show w.length-t+R ≤ w.length-s-6*R by omega))
   obtain ⟨u,l,r,f,within,seen,nonneg,le,ge,high,found⟩ :=
-    walk cost pin ok long short left right room ray positive s enough (by omega) inside
+    walk cost pin ok long short left right room ray positive s enough (by omega) inside target
       (by rw [show t-s = 32*R by omega];exact tall) start hit
   let x := col u l
   have bound := aim (show ray.val ≤ L by omega) (by omega) le ge nonneg

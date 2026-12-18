@@ -27,10 +27,10 @@ theorem endpoint_eval (T : Table (Option σ) (Option γ)) (w : Word σ)
 
 namespace Mesh
 
-private def selectSlot (U : Table (Option σ) (Option γ)) (i : U.Slot) :=
+def selectSlot (U : Table (Option σ) (Option γ)) (i : U.Slot) :=
   { U with read := fun _ => .leaf (.inr i) }
 
-private theorem selected (U : Table (Option σ) (Option γ)) (i : U.Slot)
+theorem selected (U : Table (Option σ) (Option γ)) (i : U.Slot)
     (C : CArtTransducer γ Bool) (w : Word σ) (t : ℕ) (p : ℤ) :
     ((selectSlot U i).compile C).comp w t p =
       C.project (((U.run w t p).2 i).close.eval C) := by
