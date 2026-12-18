@@ -9,7 +9,8 @@ The witnessing suffix can depend on both the prefix and the continuation.
 We are not given a finite-state rule for choosing it, or even a decision
 procedure for equality of two predictions. Strong RT closure supplies the
 comparisons: it is preserved by appending a fixed suffix and restricting
-the answer back to the original length.
+the answer back to the original length. Chunk readers also support this
+operation at their original width.
 -/
 
 namespace CellularAutomata.Advice
@@ -116,6 +117,86 @@ def fixedFuture_rt_closed [Alphabet α] [Alphabet β] (cl : A.rt_closed) (z : Wo
 
 namespace Witnesses
 
+open MenuLinks Chunks
+
+variable {c : ℕ} {u : Word α → I → Word β}
+
+private def trial (u : Word α → I → Word β) (w : Word α) (i : I × Piece β c) :=
+  (u w i.1 ++ if w.isEmpty then [] else i.2.val).dropLast
+
+private theorem trial_closed [Alphabet α] [Alphabet β] (i : I × Piece β c)
+    (g : Guess (fun w => u w i.1)) : ClosedExpansion (fun w => trial u w i) := by
+  have drop (v : Word β) : (beforeLast (fun _ => true) v).2 = v.dropLast := by
+    cases v using List.reverseRecOn with
+    | nil => rfl
+    | append_singleton v b => simp [beforeLast_append,beforeLast]
+  simpa only [drop,trial] using (g.cutBeforeLast (fun _ => true) i.2.val).closedExpansion
+
+/- A final guessed chunk can overflow the last step. Push just the
+excess back by one step, appending a dummy letter that is dropped. -/
+private theorem split [Alphabet β] (x y : Word β) (n : ℕ)
+    (old : x.length ≤ (c+1)*n) (size : y.length ≤ (c+1)+(c+1))
+    (fit : (x ++ y).dropLast.length ≤ (c+1)*(n+1)) :
+    ∃ z : Piece β c, ∃ v, (x ++ z.val).dropLast.length ≤ (c+1)*n ∧ v.length ≤ c+1 ∧
+      (x ++ y).dropLast = (x ++ z.val).dropLast ++ v := by
+  by_cases empty : y = []
+  · subst y
+    exact ⟨⟨[],by simp⟩,[],by simp;omega,by simp,by simp⟩
+  rw [List.dropLast_append_of_ne_nil empty,List.length_append,Nat.mul_succ] at fit
+  let d := y.dropLast.length - (c+1)
+  have short : d ≤ c := by simp only [d,List.length_dropLast];omega
+  refine ⟨⟨y.dropLast.take d ++ [default],by simp;omega⟩,y.dropLast.drop d,?_⟩
+  rw [← List.append_assoc,List.dropLast_concat,List.dropLast_append_of_ne_nil empty,
+    List.append_assoc,List.take_append_drop,List.length_append,List.length_take,List.length_drop]
+  unfold d
+  exact ⟨by omega,by omega,rfl⟩
+
+private theorem reachable [Alphabet β] (link : A.LinkedMenu c u)
+    (w : Word α) (i : I) (z : Piece β c)
+    (fit : (u w i ++ z.val).dropLast.length ≤ (c+1)*w.length) :
+    ReachableForecast c (trial u) w (i,z) ∧ trial u w (i,z) = (u w i ++ z.val).dropLast := by
+  have bound (p : Word α) (j : I) : (u p j).length ≤ (c+1)*p.length := by
+    induction p using List.reverseRecOn generalizing j with
+    | nil => simp [link.1]
+    | append_singleton p a ih =>
+      obtain ⟨k,t,small,step⟩ := link.2.2 p a j
+      rw [step,List.length_append,List.length_append,List.length_singleton,Nat.mul_succ]
+      exact Nat.add_le_add (ih k) small
+  induction w using List.reverseRecOn generalizing i z with
+  | nil =>
+    have empty := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (by simpa using fit :
+      (u [] i ++ z.val).dropLast.length ≤ 0))
+    rw [empty]
+    simp [trial,link.1]
+  | append_singleton p a ih =>
+    have eq : trial u (p ++ [a]) (i,z) = (u (p ++ [a]) i ++ z.val).dropLast := by
+      simp [trial]
+    refine ⟨(ReachableForecast.snoc ..).mpr ?_,eq⟩
+    obtain ⟨j,t,small,step⟩ := link.2.2 p a i
+    rw [step,List.append_assoc,List.length_append,List.length_singleton] at fit
+    obtain ⟨r,v,room,width,move⟩ := split _ (t ++ z.val) _ (bound p j)
+      (by rw [List.length_append];exact Nat.add_le_add small z.property) fit
+    obtain ⟨prev,correct⟩ := ih j r room
+    exact ⟨_,_,prev,width,by rw [eq,step,List.append_assoc,move,correct]⟩
+
+attribute [local instance] pieceAlphabet
+
+theorem letter [Alphabet α] [Alphabet β] (h : A.IsChunkedAt c) (a : α) :
+    (A.fixedFuture [a]).IsChunkedAt c := by
+  have cl := h.chunked.closed_and_menu.1.some
+  obtain ⟨I,inst,u,link,guesses⟩ := h.observableMenu.guesses (rt_closed_implies_weak_rt_closed cl)
+  refine chunkedAt_iff_closed_and_forecasts.mpr ⟨⟨fixedFuture_rt_closed cl [a]⟩,
+    I × Piece β c,inferInstance,trial u,?_,fun i => trial_closed i (guesses i.1).guess⟩
+  intro w
+  obtain ⟨i,eq⟩ := link.2.1 (w ++ [a])
+  obtain ⟨j,t,small,step⟩ := link.2.2 w a i
+  have answer : (u w j ++ t).dropLast = A.fixedFuture [a] w := by
+    rw [← step,eq,List.dropLast_eq_take,advice_len]
+    simp [fixedFuture,rel_repr]
+  obtain ⟨ok,out⟩ := reachable link w j ⟨t,small⟩ (by
+    rw [answer,advice_len];exact Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+  exact ⟨_,ok,out.trans answer⟩
+
 variable [Alphabet α] [Alphabet β] [Alphabet I]
 
 theorem twoStage (B : I → Advice α β) (cl : ∀ i, (B i).rt_closed)
@@ -133,6 +214,25 @@ theorem twoStage (B : I → Advice α β) (cl : ∀ i, (B i).rt_closed)
 end Witnesses
 
 variable [Alphabet α] [Alphabet β]
+
+/-- Appending a fixed input and cutting the output back to the original
+length does not increase the maximum number of letters per step. -/
+theorem IsChunkedAt.fixedFuture {c : ℕ} (h : A.IsChunkedAt c) (z : Word α) :
+    (A.fixedFuture z).IsChunkedAt c := by
+  induction z with
+  | nil =>
+    rwa [show A.fixedFuture [] = A from advice_eq_iff (funext rel_repr_nil)]
+  | cons a z ih =>
+    have eq : A.fixedFuture (a :: z) = (A.fixedFuture z).fixedFuture [a] := by
+      apply advice_eq_iff
+      funext w
+      simp [Advice.fixedFuture,rel_repr,List.take_take]
+    rw [eq]
+    exact Witnesses.letter ih a
+
+theorem IsChunked.fixedFuture (h : A.IsChunked) (z : Word α) : (A.fixedFuture z).IsChunked := by
+  obtain ⟨_,code⟩ := isChunked_iff_exists_chunkedAt.mp h
+  exact (code.fixedFuture z).chunked
 
 open Witnesses in
 /-- At zero slack the whole menu may consist of length-preserving

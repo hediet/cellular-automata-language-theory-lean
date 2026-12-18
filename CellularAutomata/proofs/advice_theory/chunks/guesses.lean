@@ -114,6 +114,61 @@ theorem guess {B : Advice α X} (two : Nonempty B.IsTwoStageAdvice)
 
 end Log
 
+/-- Keep everything before the last marked letter, or nothing if there
+is no mark. The flag lets the scan combine adjacent chunks. -/
+def beforeLast (mark : Γ → Bool) : Word Γ → Bool × Word Γ
+  | [] => (false,[])
+  | b :: v =>
+    let t := beforeLast mark v
+    (mark b || t.1, if t.1 then b :: t.2 else t.2)
+
+omit [Alphabet Γ] in
+theorem beforeLast_append (mark : Γ → Bool) (u v : Word Γ) :
+    beforeLast mark (u ++ v) = ((beforeLast mark u).1 || (beforeLast mark v).1,
+      (if (beforeLast mark v).1 then u else (beforeLast mark u).2) ++ (beforeLast mark v).2) := by
+  induction u with
+  | nil => simp [beforeLast]
+  | cons a u ih =>
+    simp only [List.cons_append,beforeLast,ih]
+    cases (beforeLast mark v).1 <;> cases (beforeLast mark u).1 <;> simp
+
+omit [Alphabet Γ] in
+open FiniteStateTransducer in
+/-- The last input position may supply a fixed additional chunk before
+the cut. This also works with empty chunks on either side of the mark. -/
+theorem Guess.cutBeforeLast {g : Word α → Word Γ} (h : Guess g) (mark : Γ → Bool) (z : Word Γ) :
+    Guess (fun w => (beforeLast mark (g w ++ if w.isEmpty then [] else z)).2) := by
+  obtain ⟨X,inst,T,f,run⟩ := h
+  let finish := fun (a : X) (last : Bool) => if last then f a ++ z else f a
+  let M : FiniteStateTransducer X (X × Bool × Bool) :=
+    { Q := Bool × Bool × X × Bool × Bool
+      q0 := (false,true,default)
+      δ q a := ((beforeLast mark (finish a q.2.1)).1 || q.1,false,a,q.1,q.2.1)
+      f q := q.2.2 }
+  let emit := fun x : X × Bool × Bool =>
+    let v := finish x.1 x.2.2
+    if x.2.1 then v else (beforeLast mark v).2
+  let expand := fun v : Word X => v.flatMap f ++ if v.isEmpty then [] else z
+  have scan (v : Word X) :
+      (M.scanr_reduce v).1 = (beforeLast mark (expand v)).1 ∧
+      (M.scanr_reduce v).2.1 = v.isEmpty ∧
+      (M.scanr v).flatMap emit = (beforeLast mark (expand v)).2 := by
+    induction v with
+    | nil => exact ⟨rfl,rfl,rfl⟩
+    | cons a v ih =>
+      have step : expand (a :: v) = finish a v.isEmpty ++ expand v := by
+        cases v <;> simp [expand,finish]
+      rw [step,beforeLast_append,scanr_reduce_cons,scanr_cons,List.flatMap_cons,ih.2.2]
+      dsimp only [M,emit] at ih ⊢
+      rw [ih.1,ih.2.1]
+      exact ⟨rfl,rfl,rfl⟩
+  refine ⟨_,_,⟨_,T.C,M.comp T.M⟩,emit,fun w => ?_⟩
+  have eq := congrFun (compose_spec2 M T.M) (T.C.trace_rt w)
+  change ((M.comp T.M).scanr _).flatMap emit = _
+  rw [eq]
+  refine (scan (T.advice w)).2.2.trans ?_
+  simp only [expand,run,List.isEmpty_iff,← List.length_eq_zero_iff,advice_len]
+
 private def emit (f : X → Word Γ) (a : X × Bool) : Word Γ :=
   if a.2 then f a.1 else [default]
 

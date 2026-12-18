@@ -20,68 +20,22 @@ namespace CellularAutomata
 
 namespace Chunks.BinaryGuard
 
-open FiniteStateTransducer Advice.MenuLinks
+open Advice.MenuLinks
 
-private def cut : Bits → Bool × Bits
-  | [] => (false,[])
-  | b :: v =>
-    let t := cut v
-    (b || t.1, if t.1 then b :: t.2 else t.2)
-
-private theorem cut_append (u v : Bits) :
-    cut (u ++ v) = ((cut u).1 || (cut v).1,
-      (if (cut v).1 then u else (cut u).2) ++ (cut v).2) := by
-  induction u with
-  | nil => simp [cut]
-  | cons a u ih =>
-    simp only [List.cons_append,cut,ih]
-    cases (cut v).1 <;> cases (cut u).1 <;> simp
+private abbrev cut := beforeLast (id : Bool → Bool)
 
 private theorem decoded (r : ℕ) (v u : Bits) (pre : u <+: padded r v)
     (long : v.length+1 ≤ u.length) : (cut u).2 = v := by
-  have blank (n) : cut (List.replicate n false) = (false,[]) := by
+  have blank (n) : beforeLast id (List.replicate n false) = (false,[]) := by
     induction n with
     | zero => rfl
-    | succ n ih => rw [List.replicate_succ,cut,ih];rfl
+    | succ n ih => rw [List.replicate_succ,beforeLast,ih];rfl
   have split : padded r v = (v ++ [true]) ++ List.replicate (2*(r+10)*v.length) false := by
     simp [padded]
   rw [List.prefix_iff_eq_take.mp pre,split,List.take_append,
     List.take_of_length_le (by simpa using long),List.take_replicate,
-    List.append_assoc,cut_append,List.singleton_append,cut,blank]
+    List.append_assoc,cut,beforeLast_append,List.singleton_append,beforeLast,blank]
   simp
-
-private def finish (v z : Bits) (last : Bool) := if last then v ++ z else v
-
-private theorem cut_guess {g : Bits → Bits} (h : Guess g) (z : Bits) :
-    Guess (fun w => (cut (g w ++ if w.isEmpty then [] else z)).2) := by
-  obtain ⟨X,inst,T,f,run⟩ := h
-  let M : FiniteStateTransducer X (X × Bool × Bool) :=
-    { Q := Bool × Bool × X × Bool × Bool
-      q0 := (false,true,default)
-      δ q a := ((cut (finish (f a) z q.2.1)).1 || q.1,false,a,q.1,q.2.1)
-      f q := q.2.2 }
-  let emit := fun x : X × Bool × Bool =>
-    let v := finish (f x.1) z x.2.2
-    if x.2.1 then v else (cut v).2
-  let expand := fun v : Word X => v.flatMap f ++ if v.isEmpty then [] else z
-  have scan (v : Word X) :
-      (M.scanr_reduce v).1 = (cut (expand v)).1 ∧ (M.scanr_reduce v).2.1 = v.isEmpty ∧
-        (M.scanr v).flatMap emit = (cut (expand v)).2 := by
-    induction v with
-    | nil => exact ⟨rfl,rfl,rfl⟩
-    | cons a v ih =>
-      have step : expand (a :: v) = finish (f a) z v.isEmpty ++ expand v := by
-        cases v <;> simp [expand,finish]
-      rw [step,cut_append,scanr_reduce_cons,scanr_cons,List.flatMap_cons,ih.2.2]
-      dsimp only [M,emit] at ih ⊢
-      rw [ih.1,ih.2.1]
-      exact ⟨rfl,rfl,rfl⟩
-  refine ⟨_,_,⟨_,T.C,M.comp T.M⟩,emit,fun w => ?_⟩
-  have eq := congrFun (compose_spec2 M T.M) (T.C.trace_rt w)
-  change ((M.comp T.M).scanr _).flatMap emit = _
-  rw [eq]
-  refine (scan (T.advice w)).2.2.trans ?_
-  simp only [expand,run,List.isEmpty_iff,← List.length_eq_zero_iff,advice_len]
 
 variable {A : Advice Bool Bool} {r : ℕ}
 
@@ -102,7 +56,7 @@ theorem narrow (graph : A.graph_language ∈ ℒ (CA_rt Pair))
         fun w => by rw [← List.map_eq_flatMap,List.map_const',advice_len];rfl⟩
     have re := (guesses i).precomp (block r) (b := r+10) (d := 2*r+21)
       (by intro a;simp) (by omega)
-    exact cut_guess re.guess z.val
+    exact re.guess.cutBeforeLast id z.val
   intro w ne
   by_cases live : A w = List.replicate w.length false
   · exact ⟨none,live.symm⟩
