@@ -7,7 +7,7 @@ import Mathlib.Data.Set.Lattice
 import Mathlib.Data.Nat.Lattice
 import Mathlib.Data.Fintype.Prod
 import CellularAutomata.defs
-import CellularAutomata.proofs.advice_theory.chunks.bounded_images
+import CellularAutomata.proofs.advice_theory.chunks.screened
 import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.near
@@ -269,6 +269,35 @@ theorem chunkedPrefixMenu_iff_graph_of_collapse (collapse : (lt_eq_rt Bool).stat
   exact ⟨Advice.IsChunked.closed_and_menu,fun ⟨⟨cl⟩,menu⟩ =>
     (h α Γ A).mpr ⟨A.graph_language_in_ca_rt cl,menu⟩⟩
 
+/-- The pure language condition is equivalent to the **conjunction**.
+It is not known to follow from either conjunct alone. -/
+theorem chunkedPrefixMenu_and_collapse_iff_listCover :
+    chunkedPrefixMenu.statement ∧ (lt_eq_rt Bool).statement ↔ RtListCover 1 :=
+  ⟨fun ⟨h,collapse⟩ => listCover_iff_collapse_and_two.mpr
+    ⟨collapse,fun A cl => chunkedPrefixMenu_iff_binary.mp h A cl 2 0⟩,
+    fun lists => ⟨fun _ _ _ _ _ => Advice.chunked_iff_closed_and_menu_of_listCover lists,
+      lists.images.collapse Nat.zero_lt_one Bool⟩⟩
+
+theorem chunkedPrefixMenu_iff_two_of_collapse (collapse : (lt_eq_rt Bool).statement) :
+    chunkedPrefixMenu.statement ↔
+      ∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu 2 0 → A.IsChunked :=
+  (and_iff_left collapse).symm.trans (chunkedPrefixMenu_and_collapse_iff_listCover.trans
+    (listCover_iff_collapse_and_two.trans (and_iff_right collapse)))
+
+/-- Even if the conjecture only supplied *some* width, under collapse
+one can match each prescribed positive slope. -/
+theorem chunkedPrefixMenu_iff_exact_of_collapse (collapse : (lt_eq_rt Bool).statement)
+    {c : ℕ} (pos : 0 < c) :
+    chunkedPrefixMenu.statement ↔
+      ∀ (α Γ : Type) [Alphabet α] [Alphabet Γ] (A : Advice α Γ),
+        A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ ∃ K, A.HasPrefixMenu K c := by
+  constructor
+  · intro h α Γ _ _ A
+    exact Advice.chunkedAt_iff_closed_and_menu_of_listCover
+      (chunkedPrefixMenu_and_collapse_iff_listCover.mp ⟨h,collapse⟩) pos
+  exact fun h => (chunkedPrefixMenu_iff_two_of_collapse collapse).mpr fun A cl m =>
+    ((h Bool Bool A).mpr ⟨⟨cl⟩,2,m.slack (Nat.zero_le c)⟩).chunked
+
 /-- Conditional only: `RtSeparatesImages.collapse` shows that even this
 separation hypothesis already implies RT = LT on every alphabet. -/
 theorem chunkedPrefixMenu_of_separation (sep : RtSeparatesImages) :
@@ -280,7 +309,6 @@ theorem chunkedPrefixMenu_of_letter_images (proj : RtLetterImages) :
   chunkedPrefixMenu_of_separation proj.separates
 
 theorem RtSeparatesImages.bounded (sep : RtSeparatesImages) (K : ℕ) : RtBoundedImages K :=
-  ((chunkedPrefixMenu_bounded_images (chunkedPrefixMenu_of_separation sep) Nat.zero_lt_one).mpr
-    (sep.collapse Bool)).of_unique K
+  (sep.listCover K).images
 
 end CellularAutomata

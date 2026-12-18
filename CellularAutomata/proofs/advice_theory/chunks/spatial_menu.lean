@@ -1,16 +1,17 @@
 import CellularAutomata.proofs.advice_theory.chunks.lookup
-import CellularAutomata.proofs.advice_theory.chunks.sparse
+import CellularAutomata.proofs.advice_theory.chunks.screened
 
 /-!
-# The sparse menu converse for spatial producers
+# The prefix-menu converse for spatial producers
 
 Replacing strong closure by spatial LT in the converse forces language
 collapse, even on a binary alphabet with two exact predictions. Put the
 answer of a `2*(n-1)` recognizer only at the last cell: every nonempty
 continuation makes the entire old prefix blank.
 
-This removes the collapse premise from the equivalence with unique
-projection, but only for the **spatial** version of the question.
+For spatial producers this removes the collapse premise from both
+equivalences: sparse futures correspond to unique projection, arbitrary
+futures to bounded RT list covers of projected partial functions.
 -/
 
 namespace CellularAutomata
@@ -132,6 +133,28 @@ theorem unique_images_iff_sparse_spatial :
       (unique.collapse Nat.zero_lt_one Bool)]
   exact fun h => unique_images_iff_spatial_two.mpr fun α β _ _ A sparse lt menu =>
     (h α β A sparse).mpr ⟨lt,2,0,menu⟩
+
+theorem listCover_iff_spatial_two :
+    RtListCover 1 ↔
+      ∀ A : Advice Bool Bool, Nonempty A.IsLtAdvice → A.HasPrefixMenu 2 0 → A.IsChunked := by
+  rw [listCover_iff_collapse_and_two]
+  constructor
+  · rintro ⟨collapse,two⟩ A lt
+    exact two A ((Advice.rt_closed_iff_lt_of_collapse collapse).mpr lt).some
+  intro claim
+  have collapse := collapse_of_spatial_two (fun A _ => claim A)
+  exact ⟨collapse,fun A cl => claim A ((Advice.rt_closed_iff_lt_of_collapse collapse).mp ⟨cl⟩)⟩
+
+theorem listCover_iff_spatial_menu :
+    RtListCover 1 ↔
+      ∀ (α β : Type) [Alphabet α] [Alphabet β] (A : Advice α β),
+        A.IsChunked ↔ Nonempty A.IsLtAdvice ∧ ∃ K c, A.HasPrefixMenu K c := by
+  constructor
+  · intro lists α β _ _ A
+    rw [Advice.chunked_iff_closed_and_menu_of_listCover lists,
+      Advice.rt_closed_iff_lt_of_collapse (lists.images.collapse Nat.zero_lt_one Bool)]
+  exact fun h => listCover_iff_spatial_two.mpr fun A lt menu =>
+    (h Bool Bool A).mpr ⟨lt,2,0,menu⟩
 
 theorem RtBoundedImages.spatial_of_graph (unique : RtBoundedImages 1)
     {α β : Type} [Alphabet α] [Alphabet β] {A : Advice α β}

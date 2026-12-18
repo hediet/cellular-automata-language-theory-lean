@@ -36,7 +36,7 @@ import CellularAutomata.proofs.advice_theory.natural_weak_rt_closed
 import CellularAutomata.proofs.advice_theory.local_horizon
 import CellularAutomata.proofs.advice_theory.bounded_anticipation
 import CellularAutomata.proofs.advice_theory.three_stage
-import CellularAutomata.proofs.advice_theory.chunks.bounded_images
+import CellularAutomata.proofs.advice_theory.chunks.spatial_menu
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.lists
 import CellularAutomata.proofs.advice_theory.chunks.near
@@ -1585,6 +1585,33 @@ theorem result_bounded_images {K : ℕ} (pos : 0 < K) :
       ℒ (CA_rt Bool) = ℒ (CA_lt Bool) → RtBoundedImages K) :=
   ⟨fun unique => unique.of_unique K,fun images => images.collapse pos Bool,
     fun claim => (boundedImages_iff_collapse_of_two claim pos).mpr⟩
+
+/-- First erase an arbitrary certificate track. If at most one answer
+remains per input, an RT list cover may add a bounded number of spurious
+answers. The list hypothesis itself implies binary language collapse. -/
+theorem result_chunked_list_cover :
+    RtListCover 1 ↔ ℒ (CA_rt Bool) = ℒ (CA_lt Bool) ∧
+      ∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu 2 0 → A.IsChunked :=
+  listCover_iff_collapse_and_two
+
+/-- The list hypothesis recovers chunks at every positive slope, even
+though there is no effectiveness requirement on the menu. -/
+theorem result_chunked_exact_width (lists : RtListCover 1) (A : Advice α Γ) {c : ℕ} (pos : 0 < c) :
+    A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ ∃ K, A.HasPrefixMenu K c :=
+  Advice.chunkedAt_iff_closed_and_menu_of_listCover lists pos
+
+/-- With spatial LT instead of RT closure, no collapse premise is needed
+for the equivalences. Sparse futures need only unique-witness projection. -/
+theorem result_spatial_menu_reductions :
+    (RtBoundedImages 1 ↔
+      ∀ (X Y : Type) [Alphabet X] [Alphabet Y] (A : Advice X Y), A.HasSparseFutures →
+        (A.IsChunked ↔ Nonempty A.IsLtAdvice ∧ ∃ K c, A.HasPrefixMenu K c)) ∧
+    (RtListCover 1 ↔
+      ∀ (X Y : Type) [Alphabet X] [Alphabet Y] (A : Advice X Y),
+        A.IsChunked ↔ Nonempty A.IsLtAdvice ∧ ∃ K c, A.HasPrefixMenu K c) ∧
+    (RtListCover 1 ↔
+      ∀ A : Advice Bool Bool, Nonempty A.IsLtAdvice → A.HasPrefixMenu 2 0 → A.IsChunked) :=
+  ⟨unique_images_iff_sparse_spatial,listCover_iff_spatial_menu,listCover_iff_spatial_two⟩
 
 /-- One language compares two marked positions of a prefix. There are
 boundedly many classes, and each input admits a factorization of its answer

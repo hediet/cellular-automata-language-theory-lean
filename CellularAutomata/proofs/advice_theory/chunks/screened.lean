@@ -299,3 +299,19 @@ theorem chunked_iff_closed_and_menu_of_listCover (lists : RtListCover 1) :
     ⟨cl,K,menu.slack (Nat.le_succ c)⟩).chunked
 
 end CellularAutomata.Advice
+
+namespace CellularAutomata
+
+/-- No width bound in the binary two-prediction claim is assumed. -/
+theorem listCover_iff_collapse_and_two :
+    RtListCover 1 ↔ ℒ (CA_rt Bool) = ℒ (CA_lt Bool) ∧
+      ∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu 2 0 → A.IsChunked :=
+  ⟨fun lists => ⟨lists.images.collapse Nat.zero_lt_one Bool,fun _ cl menu =>
+    (Advice.chunked_iff_closed_and_menu_of_listCover lists).mpr ⟨⟨cl⟩,2,0,menu⟩⟩,
+    fun ⟨collapse,two⟩ => listCover_of_zero_slack collapse two Nat.zero_lt_one⟩
+
+theorem RtSeparatesImages.listCover (sep : RtSeparatesImages) (K : ℕ) : RtListCover K :=
+  (listCover_iff_collapse_and_two.mpr ⟨sep.collapse Bool,fun _ cl menu =>
+    (Advice.chunked_iff_closed_and_menu_of_separation sep).mpr ⟨⟨cl⟩,2,0,menu⟩⟩).of_unique K
+
+end CellularAutomata
