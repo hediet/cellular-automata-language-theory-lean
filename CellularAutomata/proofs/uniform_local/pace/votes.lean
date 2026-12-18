@@ -1,5 +1,6 @@
 import CellularAutomata.proofs.uniform_local.pace.archive
 import CellularAutomata.proofs.advice_theory.chunks.balance
+import CellularAutomata.proofs.advice_theory.chunks.inverse
 import Mathlib.Algebra.BigOperators.Intervals
 
 /-!
@@ -27,15 +28,35 @@ def support (n : ℕ) (v : ℕ → I → Y) (y : Y) :=
 def window (j n : ℕ) (v : ℕ → I → Y) (y : Y) :=
   (Finset.Ico j n ×ˢ (Finset.univ : Finset I)).filter fun z => v z.1 z.2 = y
 
-private def weight (b : ℕ) (y : Y) (r : Bool × (I → Y)) :=
-  List.replicate (if r.1 then b*(Finset.univ.filter (fun i => r.2 i = y)).card else 1) ()
+private theorem scaled {X : Type} [Alphabet X] (q : ℕ) (hq : 0 < q) (f : X → Word Unit) :
+    MenuTests.Test fun w => q*w.length ≤ (w.flatMap f).length := by
+  let read (x : Option X) := x.elim [] f
+  let pad (x : X) := some x :: List.replicate (q-1) none
+  have blank : (List.replicate (q-1) (none : Option X)).flatMap read = [] := by
+    simp [List.flatMap_eq_nil_iff,read]
+  refine ((MenuTests.Test.iff_rt.mpr (Chunks.Balance.length_ge_rt read)).flatMap pad).congr
+    fun w => ?_
+  have size : (w.flatMap pad).length = q*w.length := by
+    induction w with
+    | nil => simp
+    | cons x w ih =>
+      rw [List.flatMap_cons,List.length_append,ih]
+      simp only [pad,List.length_cons,List.length_replicate,Nat.mul_succ]
+      omega
+  have value : (w.flatMap pad).flatMap read = w.flatMap f := by
+    rw [List.flatMap_assoc]
+    simp only [pad,List.flatMap_cons,blank,List.append_nil,read,Option.elim_some]
+  rw [size,value]
 
-private theorem count (b : ℕ) (v : ℕ → Bool × (I → Y)) (y : Y) (j n : ℕ)
+private def weight (q b : ℕ) (y : Y) (r : Bool × (I → Y)) :=
+  List.replicate (if r.1 then b*(Finset.univ.filter (fun i => r.2 i = y)).card else q) ()
+
+private theorem count (q b : ℕ) (v : ℕ → Bool × (I → Y)) (y : Y) (j n : ℕ)
     (le : j ≤ n) (on : ∀ t < n, (v t).1 = decide (j ≤ t)) :
-    (((List.range n).map v).flatMap (weight b y)).length =
-      j + b*(window j n (fun t => (v t).2) y).card := by
-  have sum (m : ℕ) : (((List.range m).map v).flatMap (weight b y)).length =
-      ∑ t ∈ Finset.range m, (weight b y (v t)).length := by
+    (((List.range n).map v).flatMap (weight q b y)).length =
+      q*j + b*(window j n (fun t => (v t).2) y).card := by
+  have sum (m : ℕ) : (((List.range m).map v).flatMap (weight q b y)).length =
+      ∑ t ∈ Finset.range m, (weight q b y (v t)).length := by
     induction m with
     | zero => simp
     | succ m ih =>
@@ -45,24 +66,24 @@ private theorem count (b : ℕ) (v : ℕ → Bool × (I → Y)) (y : Y) (j n : �
     Finset.mul_sum]
   congr 1
   · calc
-      _ = ∑ _ ∈ Finset.range j, 1 := by
+      _ = ∑ _ ∈ Finset.range j, q := by
         refine Finset.sum_congr rfl fun t ht => ?_
         have lt := Finset.mem_range.mp ht
         simp [weight,on t (lt.trans_le le),lt.not_ge]
-      _ = j := by simp
+      _ = q*j := by simp [mul_comm]
   · refine Finset.sum_congr rfl fun t ht => ?_
     obtain ⟨lo,hi⟩ := Finset.mem_Ico.mp ht
     simp only [weight,on t hi,decide_eq_true lo,ite_true,List.length_replicate,Finset.card_filter]
 
-private theorem bound (b : ℕ) (v : ℕ → I → Y) (j n : ℕ) (pos : j < n) (s : Finset Y)
-    (each : ∀ y ∈ s, n-j ≤ b*(window j n v y).card) : s.card ≤ b*Fintype.card I := by
+private theorem bound (q b : ℕ) (v : ℕ → I → Y) (j n : ℕ) (pos : j < n) (s : Finset Y)
+    (each : ∀ y ∈ s, q*(n-j) ≤ b*(window j n v y).card) : q*s.card ≤ b*Fintype.card I := by
   have disjoint : (s : Set Y).PairwiseDisjoint (window j n v) := by
     intro x _ y _ ne
     exact Finset.disjoint_left.mpr fun _ hx hy =>
       ne ((Finset.mem_filter.mp hx).2.symm.trans (Finset.mem_filter.mp hy).2)
   apply Nat.le_of_mul_le_mul_right _ (Nat.sub_pos_of_lt pos)
   calc
-    s.card*(n-j) = ∑ _ ∈ s, (n-j) := by simp
+    q*s.card*(n-j) = ∑ _ ∈ s, q*(n-j) := by simp [mul_comm q s.card,mul_assoc]
     _ ≤ ∑ y ∈ s, b*(window j n v y).card := Finset.sum_le_sum each
     _ = b*(s.biUnion (window j n v)).card := by rw [Finset.card_biUnion disjoint,Finset.mul_sum]
     _ ≤ b*(Finset.Ico j n ×ˢ (Finset.univ : Finset I)).card :=
@@ -77,31 +98,31 @@ theorem trace_compose {X : Type} [Alphabet X] (D : CArtTransducer X Y)
   simpa only [Function.comp_apply,trace_rt,List.length_map,List.length_range,
     List.getElem?_map,List.getElem?_range lt,Option.map_some,Option.some.injEq] using eq
 
-/-- Idle ticks pay exactly one unit each, cancelling that part of the
-deadline. Only votes from the first enabled tick onwards count. -/
-theorem gated (b : ℕ) (G : CArtTransducer α Bool) (V : CArtTransducer α (I → Y)) :
+/-- Idle ticks pay exactly `q` units each, cancelling that part of the
+scaled deadline. Only votes from the first enabled tick onwards count. -/
+theorem gated (q b : ℕ) (hq : 0 < q) (G : CArtTransducer α Bool) (V : CArtTransducer α (I → Y)) :
     ∃ M : CArtTransducer α (Finset Y), ∀ (p : Word α) (j : ℕ), j < p.length →
       (∀ t < p.length, G.trace p t = decide (j ≤ t)) →
       let s := M.trace p (p.length-1)
-      s.card ≤ b*Fintype.card I ∧
-        ∀ y, y ∈ s ↔ p.length-j ≤ b*(window j p.length (V.trace p) y).card := by
-  choose C ok using fun y : Y =>
-    ℒ_CA_rt_iff.mp (Chunks.Balance.length_ge_rt (weight (I := I) b y))
+      q*s.card ≤ b*Fintype.card I ∧
+        ∀ y, y ∈ s ↔ q*(p.length-j) ≤ b*(window j p.length (V.trace p) y).card := by
+  choose C ok using fun y : Y => scaled q hq (weight (I := I) q b y)
   let D := ProdCA fun y => (C y).toCellAutomaton
   let U := G ⨂ V
   let M := (D.compose_trace_rt U).map_project (fun r => Finset.univ.filter (fun y => r y = true))
   refine ⟨M,fun p j pos on => ?_⟩
   have mem (y) : y ∈ M.trace p (p.length-1) ↔
-      p.length-j ≤ b*(window j p.length (V.trace p) y).card := by
+      q*(p.length-j) ≤ b*(window j p.length (V.trace p) y).card := by
     unfold M
     rw [trace_of_map_project,Function.comp_apply,trace_compose _ _ _ _ (by omega),Finset.mem_filter]
     unfold D
     rw [trace_eq_comp,ProdCA.comp]
     change _ ∧ (C y).trace (U.trace_rt p) (p.length-1) = true ↔ _
-    rw [and_iff_right (Finset.mem_univ _),← trace_rt_len U p,trace_L,ok,Set.mem_ofPred_eq,
-      trace_rt_len,trace_rt,count b _ _ j _ pos.le (by simpa [U,ca_zip_trac] using on)]
-    simp only [U,ca_zip_trac,Nat.sub_le_iff_le_add,add_comm j]
-  exact ⟨bound b _ _ _ pos _ (fun y h => (mem y).mp h),mem⟩
+    rw [and_iff_right (Finset.mem_univ _),← trace_rt_len U p,trace_L,ok]
+    dsimp only
+    rw [trace_rt_len,trace_rt,count q b _ _ j _ pos.le (by simpa [U,ca_zip_trac] using on)]
+    simp only [U,ca_zip_trac,Nat.mul_sub,Nat.sub_le_iff_le_add,add_comm (q*j)]
+  exact ⟨bound q b _ _ _ pos _ (fun y h => (mem y).mp h),mem⟩
 
 theorem collect (b : ℕ) (V : CArtTransducer α (I → Y)) :
     ∃ M : CArtTransducer α (Finset Y), ∀ p : Word α, p ≠ [] →
@@ -109,9 +130,9 @@ theorem collect (b : ℕ) (V : CArtTransducer α (I → Y)) :
       s.card ≤ b*Fintype.card I ∧
         ∀ y, y ∈ s ↔ p.length ≤ b*(support p.length (V.trace p) y).card := by
   let G := (ca_trace_id_word α).map_project fun _ => true
-  obtain ⟨M,h⟩ := gated b G V
+  obtain ⟨M,h⟩ := gated 1 b (by decide) G V
   refine ⟨M,fun p ne => ?_⟩
-  simpa only [Nat.sub_zero,window,Nat.Ico_zero_eq_range,support] using
+  simpa only [one_mul,Nat.sub_zero,window,Nat.Ico_zero_eq_range,support] using
     h p 0 (List.length_pos_of_ne_nil ne) (by simp [G,trace_of_map_project])
 
 end Votes
