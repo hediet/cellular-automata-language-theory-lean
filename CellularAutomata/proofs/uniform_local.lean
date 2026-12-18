@@ -8,6 +8,13 @@ import CellularAutomata.proofs.uniform_local.branching
 import CellularAutomata.proofs.uniform_local.bursts
 import CellularAutomata.proofs.uniform_local.diagonal
 import CellularAutomata.proofs.uniform_local.hardness
+import CellularAutomata.proofs.uniform_local.moving.cover
+import CellularAutomata.proofs.uniform_local.unit.extract
+import CellularAutomata.proofs.uniform_local.pace.extract
+import CellularAutomata.proofs.uniform_local.pace.aliases
+import CellularAutomata.proofs.uniform_local.pace.quorum
+import CellularAutomata.proofs.uniform_local.pace.guarded
+import CellularAutomata.proofs.uniform_local.unlifted.archive
 
 /-!
 # Uniform opaque-state local simulation
@@ -21,8 +28,8 @@ or otherwise inspect the target's internal state representation.
 
 Programs admit static composition: an outer wrapper targets the entire inner
 compiled CA. This remains a local CA, not a scheduled sequence of computations.
-The syntax deliberately permits finite nesting; no flattening theorem into a
-single primitive `LocalRule` is claimed.
+The syntax permits finite nesting. `Program.flatten` supplies a single
+primitive rule up to a state homomorphism for each target.
 
 `CellAutomaton.IsUniformlyLocal f` asserts that one such program implements
 `f` for every target. Endpoint correctness is an independent predicate,
@@ -47,4 +54,13 @@ bounds how far back a varying suffix can force many distinct prefixes,
 independently of the common stem's length. Even on unary inputs, exact middle
 and asymptotically accurate interior rational markers cannot be simulated.
 This is not semantic nonclosure: `hardness` identifies the missing step.
+
+`pace` compares general compilers with chunked advice. They give exact
+prefix readings (`archive_fixed_slope`), not necessarily at the same
+time as the input cut. A single synchronized transcript together with an
+RT graph test is equivalent to chunking (`chunked_iff_synchronized`).
+`unlifted.archive` shows why coverage of individual prefixes alone does
+not suffice. `local_lists` gives a linear total charge for marked readings;
+`guarded_lists` covers every mark using one extra bit track. The causal
+choice of bits is not asserted to be computable in real time.
 -/
