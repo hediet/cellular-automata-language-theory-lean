@@ -138,4 +138,25 @@ theorem finite_iff_lt :
     guard A ∈ finiteStageAdvices (Tape α) β ↔ Nonempty A.IsLtAdvice :=
   ⟨fun h => chunked_iff_lt.mp (restartable_iff_chunked.mp (.old h)),fun ⟨a⟩ => finite a⟩
 
+theorem copy_closed (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (α : Type) [Alphabet α] :
+    Nonempty (copy α).rt_closed := by
+  have comp : (Advice.compress2 α).rt_closed := fun σ _ f =>
+    (Advice.weak_rt_closed_of_isNTimeAdvice _ (Advice.compress2_is_n_time_advice.lift f)
+      (Separation.collapse_of_binary collapse σ)).some
+  exact ⟨(Advice.compress2 α).rt_closed_retainInput comp⟩
+
 end CellularAutomata.Chunks.PackedCopy
+
+namespace CellularAutomata.Advice
+
+open Chunks.PackedCopy
+
+/-- Under language collapse the compressed input is eliminable, and
+the checked transducer on that input is unconditionally chunked. -/
+theorem IsLtAdvice.closed_of_collapse {α β : Type} [Alphabet α] [Alphabet β] {A : Advice α β}
+    (a : A.IsLtAdvice) (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) : Nonempty A.rt_closed := by
+  have use := (chunked_iff_lt.mpr ⟨a⟩).closed_and_menu.1
+  rw [← recover A]
+  exact ⟨rt_closed_compose_rt_closed _ _ (copy_closed collapse α).some use.some⟩
+
+end CellularAutomata.Advice

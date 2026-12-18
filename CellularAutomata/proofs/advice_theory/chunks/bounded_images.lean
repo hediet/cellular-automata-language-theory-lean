@@ -394,22 +394,17 @@ private theorem good_rt (rt : L ∈ ℒ (CA_rt X)) : Test (Good π L) := by
     rw [right_eq,left_eq,erase_padded]
     exact ⟨⟨p,_,rfl⟩,⟨v,n,rfl⟩,yes,proj⟩
 
-theorem closed (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (rt : L ∈ ℒ (CA_rt X)) :
-    Nonempty (answer π L).rt_closed := by
+theorem spatial (rt : L ∈ ℒ (CA_rt X)) :
+    Nonempty ((answer π L).IsTimeAdvice (fun n => 4*n)) := by
   classical
-  have rev : (Advice.rev (Option X)).rt_closed := fun σ _ f =>
-    (Advice.weak_rt_closed_of_isNTimeAdvice _ (Separation.reverseAtN.lift f)
-      (Separation.collapse_of_binary collapse σ)).some
-  have first : (arrange X Y).rt_closed :=
-    Advice.rt_closed_compose_rt_closed _ _ (Advice.rt_closed_zip _ _
-      (UniformLocal.letterwise_simulatable Prod.fst).toRtClosed
-      (Advice.rt_closed_compose_rt_closed _ _ (UniformLocal.letterwise_simulatable
-        Prod.snd).toRtClosed rev)) (UniformLocal.letterwise_simulatable tagged).toRtClosed
+  have first : (arrange X Y).IsTimeAdvice (fun n => 1*n) := by
+    simp only [one_mul]
+    exact (((Advice.identity_isTimeAdvice _).map Prod.fst).zip
+      (Separation.reverseAtN.lift Prod.snd)).map tagged
   let D : Language (Y ⊕ Option X) := {z | Good π L z}
   let B := Advice.broadcastLanguage D
   let read := fun a : (Y ⊕ Option X) × Bool => if a.2 then out a.1 else none
-  have guard := (Advice.broadcastLanguage_two_stage_of_language_rt D
-    (Test.iff_rt.mp (good_rt rt))).rt_closed
+  have guard := Advice.broadcastLanguage_two_stage_of_language_rt D (Test.iff_rt.mp (good_rt rt))
   have eq : (arrange X Y).compose (B.retainInput.map read) = answer π L := by
     apply advice_eq_iff
     funext w
@@ -419,8 +414,18 @@ theorem closed (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (rt : L ∈ ℒ 
     by_cases ok : Good π L (arrange X Y w) <;>
       simp [Advice.compose,B,Advice.broadcastLanguage,mem,ok,read,answer]
   rw [← eq]
-  exact ⟨Advice.rt_closed_compose_rt_closed _ _ first (Advice.rt_closed_compose_rt_closed _ _
-    (B.rt_closed_retainInput guard) (UniformLocal.letterwise_simulatable read).toRtClosed)⟩
+  have time : B.IsTimeAdvice (fun n => 3*n) := by
+    unfold B
+    rw [← guard.spec]
+    exact Chunks.Spatial.twoStage _
+  have second : (B.retainInput.map read).IsTimeAdvice (fun n => 3*n) :=
+    ((Advice.identity_isTimeAdvice _).zip time).map read
+  rw [show (fun n : ℕ => 4*n) = (fun n => 1*n + 3*n) by funext n;omega]
+  exact ⟨Chunks.Spatial.sequence first second⟩
+
+theorem closed (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (rt : L ∈ ℒ (CA_rt X)) :
+    Nonempty (answer π L).rt_closed :=
+  (Chunks.Spatial.linear (spatial rt).some).closed_of_collapse collapse
 
 omit [Alphabet X] in
 private theorem unpad (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
@@ -436,10 +441,7 @@ private theorem unpad (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
       rfl
   have check := ((test.pull (·,none)).flatMap expand).packed.pull
     (Prod.snd : Tape Y → _)
-  have comp : (Advice.compress2 Y).rt_closed := fun σ _ f =>
-    (Advice.weak_rt_closed_of_isNTimeAdvice _ (Advice.compress2_is_n_time_advice.lift f)
-      (Separation.collapse_of_binary collapse σ)).some
-  refine (check.read ((Advice.compress2 Y).rt_closed_retainInput comp)).congr fun p => ?_
+  refine (check.read (copy_closed collapse Y).some).congr fun p => ?_
   change R (((Separation.Blocks.expand ((copy Y p).map Prod.snd)).flatMap expand).map
     (·,none)) ↔ _
   rw [valid_copy,List.flatMap_append,blanks,advice_len,copy,Advice.zip_apply,
