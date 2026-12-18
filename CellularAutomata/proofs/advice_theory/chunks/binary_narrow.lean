@@ -1,5 +1,6 @@
 import CellularAutomata.proofs.advice_theory.chunks.binary_guard
 import CellularAutomata.proofs.advice_theory.chunks.screened
+import CellularAutomata.proofs.advice_theory.chunks.spread
 
 /-!
 # Reading an answer from a binary width-two prediction
@@ -9,6 +10,10 @@ The prediction must therefore reach the delimiter. Guess the state and
 the at most two bits emitted at the last header cell, reblock the rest
 on the original input and strip the last one and all subsequent zeros.
 The blank answer is one additional guess, checked by the same RT graph.
+
+Conversely, spread a chunk over the header, skipping one bit per block.
+Both plain menus and chunks transfer in both directions when the spacing
+may vary. The spacing for a reader need not be the one for its menu.
 -/
 
 namespace CellularAutomata
@@ -225,6 +230,94 @@ theorem live_menu (m : A.HasLiveMenu false 0) (r : ℕ) : (advice r A).HasLiveMe
   obtain ⟨v,ok,read⟩ := transport s live
   obtain ⟨pre,len⟩ := hit v ok
   simpa using read u pre ((Nat.sub_le ..).trans (by simpa using len))
+
+/-- For each prediction keep both the word itself and the part before
+its last one. The former works before reaching the delimiter, the latter
+after reaching it. One extra unit of slope pays for the header end. -/
+theorem menu_of_guard {K : ℕ} (m : (advice r A).HasPrefixMenu K 1) :
+    A.HasPrefixMenu (2*K+2) (2*r+22) := by
+  intro p
+  obtain ⟨t,size,hit⟩ := m (front r p)
+  let keep := t ∪ t.image fun u => (cut u).2
+  have small : keep.card ≤ 2*K := by
+    rw [two_mul]
+    exact (Finset.card_union_le ..).trans (Nat.add_le_add size (Finset.card_image_le.trans size))
+  refine ⟨insert (List.replicate p.length false) (insert (A p) keep),
+    (Finset.card_insert_le ..).trans (Nat.succ_le_succ ((Finset.card_insert_le ..).trans
+      (Nat.succ_le_succ small))),fun s => ?_⟩
+  by_cases empty : s = []
+  · exact ⟨A p,by simp,by simp [empty],by simp [empty]⟩
+  by_cases blank : A (p ++ s) = List.replicate (p ++ s).length false
+  · exact ⟨List.replicate p.length false,by simp,by simp [blank,List.prefix_replicate_iff],by simp⟩
+  obtain ⟨v,len,out⟩ := complete r A _ blank
+  obtain ⟨u,mem,pre,long⟩ := hit (front r s ++ [true] ++ v)
+  simp only [header,front,List.flatMap_append,List.append_assoc] at pre out
+  rw [out] at pre
+  have need : p.length - (2*r+22)*s.length ≤ u.length := by
+    rw [one_mul,List.length_append,List.length_append,List.length_singleton,front_length,
+      front_length,len,List.length_append,Nat.mul_add] at long
+    simp only [Nat.add_mul,Nat.mul_assoc] at long ⊢
+    have := List.length_pos_of_ne_nil empty
+    omega
+  by_cases short : u.length ≤ (A (p ++ s)).length
+  · exact ⟨u,Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_union_left _ mem)),
+      List.prefix_of_prefix_length_le pre (List.prefix_append ..) short,need⟩
+  refine ⟨(cut u).2,Finset.mem_insert_of_mem (Finset.mem_insert_of_mem
+    (Finset.mem_union_right _ (Finset.mem_image_of_mem _ mem))),?_⟩
+  rw [decoded _ _ _ pre (by omega),advice_len,List.length_append]
+  exact ⟨List.prefix_rfl,by omega⟩
+
+theorem menu_iff (A : Advice Bool Bool) :
+    (∃ r K, (advice r A).HasPrefixMenu K 1) ↔ ∃ K c, A.HasPrefixMenu K c :=
+  ⟨fun ⟨_,_,m⟩ => ⟨_,_,menu_of_guard m⟩,
+    fun ⟨_,c,m⟩ => ⟨c,_,menu (m.slack (by omega))⟩⟩
+
+private def pad : Pair ⊕ Bool → Piece (Option Bool) 1
+  | .inr true => ⟨[some true],by decide⟩
+  | _ => ⟨[none,none],le_rfl⟩
+
+theorem spread (h : A.IsChunkedAt (2*(r+6)+7)) : (advice r A).IsChunkedAt 1 := by
+  obtain ⟨g,guess,ok⟩ := Retiming.spread_guess h pad
+  obtain ⟨T,parse⟩ := parse_header
+  let get := fun b : Option Bool => b.getD false
+  let read := fun v : Bits => (g ((T.advice v).flatMap Option.toList)).map get
+  have yes : GuessAt read 1 := by
+    obtain ⟨X,inst,U,f,size,eq⟩ := guess.precomp Option.toList (b := 0) (d := 1)
+      (by rintro (_|_) <;> simp) le_rfl
+    refine ⟨_,_,compose_two_stage U T,fun x => (f x).map get,fun x => by simpa using size x,?_⟩
+    intro v
+    rw [compose_two_stage_spec,Function.comp_apply,← List.map_flatMap,eq]
+  have no : GuessAt (fun v : Bits => List.replicate v.length false) 1 :=
+    ⟨_,_,T,fun _ => [false],by simp,fun v => by
+      rw [← List.map_eq_flatMap,List.map_const',advice_len]⟩
+  have graph := A.graph_language_in_ca_rt h.chunked.closed_and_menu.1.some
+  have cl := (wide graph r).chunked.closed_and_menu.1.some
+  refine of_guesses_at ((advice r A).graph_language_in_ca_rt cl)
+    (fun i : Bool => if i then read else fun v => List.replicate v.length false)
+    (by rintro (_|_);exact no;exact yes) (fun v => ?_)
+  rcases cases_advice r A v with blank|⟨w,⟨t,rfl⟩,len,_,out⟩
+  · exact ⟨false,blank.symm⟩
+  refine ⟨true,?_⟩
+  have n : t.length = (r+10)*w.length := by
+    simp only [List.length_append,header_length,BinaryGuard.size,Nat.add_mul,Nat.mul_assoc] at len ⊢
+    omega
+  have fill (k : ℕ) : (List.replicate k (.inr false : Pair ⊕ Bool)).flatMap
+      (fun b => (pad b).val) = List.replicate (2*k) none := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [List.replicate_succ,List.flatMap_cons,ih,Nat.mul_succ,add_comm (2*k),List.replicate_add]
+      rfl
+  change read _ = _
+  unfold read
+  rw [out,parse,ok,List.flatMap_cons,fill]
+  simp [n,pad,get,padded,Function.comp_def,Nat.mul_assoc]
+
+theorem narrow_iff (graph : A.graph_language ∈ ℒ (CA_rt Pair)) :
+    (∃ r, (advice r A).IsChunkedAt 1) ↔ A.IsChunked := by
+  refine ⟨fun ⟨_,h⟩ => narrow graph h,fun h => ?_⟩
+  obtain ⟨c,X,inst,T,f,width,run⟩ := Advice.isChunked_iff_exists_chunkedAt.mp h
+  exact ⟨c,spread ⟨X,inst,T,f,fun x => (width x).trans (by omega),run⟩⟩
 
 end Chunks.BinaryGuard
 

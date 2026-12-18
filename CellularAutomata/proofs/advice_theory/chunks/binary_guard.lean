@@ -67,26 +67,87 @@ private def scan (s : State) : Bits → Word Event
 
 private def log := scan .ready
 
-private theorem trace : ∃ T : TwoStageAdvice Bool Event, T.advice.f = log := by
-  let next := fun q : State × Event => step q.1
-  let start := (State.ready,Event.more)
+private theorem trace_scan {X : Type} [Alphabet X] (report : State → Bool → X)
+    (run : State → Bits → Word X) (nil : ∀ s, run s [] = [])
+    (cons : ∀ s b v, run s (b :: v) = report s b :: run (step s b).1 v) :
+    ∃ T : TwoStageAdvice Bool X, T.advice.f = run .ready := by
+  let next := fun (q : State × X) b => ((step q.1 b).1,report q.1 b)
+  let start := (State.ready,(default : X))
   obtain ⟨C,hit⟩ := trace_of_tests (fun v : Bits => (v.foldl next start).2)
-    (fun e => Test.fold next start (·.2 = e))
-  have snoc (q : State × Event) (p : Bits) (a : Bool) :
-      scan q.1 (p ++ [a]) = scan q.1 p ++ [((p ++ [a]).foldl next q).2] := by
+    (fun x => Test.fold next start (·.2 = x))
+  have snoc (q : State × X) (p : Bits) (a : Bool) :
+      run q.1 (p ++ [a]) = run q.1 p ++ [((p ++ [a]).foldl next q).2] := by
     induction p generalizing q with
-    | nil => rfl
-    | cons b p ih => exact congrArg ((step q.1 b).2 :: ·) (ih (next q b))
+    | nil => simp [cons,nil,next]
+    | cons b p ih =>
+      rw [List.cons_append,cons,cons,List.cons_append]
+      exact congrArg (report q.1 b :: ·) (ih (next q b))
   refine ⟨ca_to_two_stage C,?_⟩
   rw [ca_to_two_stage_spec]
   funext w
   induction w using List.reverseRecOn with
-  | nil => rfl
+  | nil => rw [nil];rfl
   | append_singleton p a ih =>
     have h : C.trace (p ++ [a]) p.length = ((p ++ [a]).foldl next start).2 := by
       simpa using hit (p ++ [a])
     rw [C.trace_rt_snoc,ih,h]
     exact (snoc start p a).symm
+
+private theorem trace : ∃ T : TwoStageAdvice Bool Event, T.advice.f = log :=
+  trace_scan (fun s b => (step s b).2) scan (fun _ => rfl) (fun _ _ _ => rfl)
+
+private abbrev Token := Retiming.Token Bool Bool
+
+private def mark : State → Bool → Option Token
+  | .ready,false => none
+  | .ready,true => some (.inr (.inr true))
+  | .bit,b => some (.inl (some b))
+  | .skip,_ => some (.inl none)
+  | _,_ => some (.inr (.inr false))
+
+private def parse (s : State) : Bits → Word (Option Token)
+  | [] => []
+  | b :: v => mark s b :: parse (step s b).1 v
+
+/-- Erase just the block starts. The remaining cells form a spaced
+header, then a delimiter token and one padding token per suffix bit. -/
+theorem parse_header :
+    ∃ T : TwoStageAdvice Bool (Option (Retiming.Token Bool Bool)), ∀ r w v,
+      (T.advice (header r w ++ v)).flatMap Option.toList =
+        Retiming.front (r+6) w ++
+          ((Sum.inr true :: List.replicate v.length (Sum.inr false)).map Sum.inr) := by
+  obtain ⟨T,eq⟩ := trace_scan mark parse (fun _ => rfl) (fun _ _ _ => rfl)
+  refine ⟨T,fun r w v => ?_⟩
+  have tail (u : Bits) (s : State) (h : s ≠ .ready ∧ s ≠ .bit ∧ s ≠ .skip) :
+      (parse s u).flatMap Option.toList =
+        List.replicate u.length (Sum.inr (Sum.inr false)) := by
+    induction u generalizing s with
+    | nil => rfl
+    | cons a u ih =>
+      have t := ih (step s a).1 (by cases s <;> cases a <;> simp_all [step])
+      rw [parse,List.flatMap_cons,t,List.length_cons,List.replicate_succ]
+      cases s <;> simp_all [mark]
+  have skip (n : ℕ) (t : Bits) :
+      (parse .skip (List.replicate n false ++ true :: t)).flatMap Option.toList =
+        List.replicate (n+1) (.inl none) ++ (parse .ready t).flatMap Option.toList := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      rw [List.replicate_succ,List.replicate_succ]
+      exact congrArg (Sum.inl none :: ·) ih
+  rw [eq]
+  induction w with
+  | nil =>
+    simp only [header,front,List.flatMap_nil,List.nil_append,List.singleton_append,
+      parse,step,mark,List.flatMap_cons,tail v .check (by decide),Option.toList_some,
+      List.singleton_append,List.map_cons,List.map_replicate]
+    rfl
+  | cons a w ih =>
+    have first : header r (a :: w) = block r a ++ header r w := by simp [header,front]
+    rw [first,block,show a::w = [a] ++ w from rfl,Retiming.front_append,
+      Retiming.front_singleton]
+    simp only [List.append_assoc,List.cons_append,List.nil_append]
+    exact congrArg (Sum.inl (some a) :: ·) ((skip (r+8) _).trans (by rw [ih]))
 
 private def raw : Event → Bits
   | .head b => [b]
