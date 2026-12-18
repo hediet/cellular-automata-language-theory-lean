@@ -241,6 +241,88 @@ theorem HasSparseFutures.chunked_iff (sparse : A.HasSparseFutures) (unique : RtB
   exact ((sparse.chunkedAt_iff unique (Nat.succ_pos c)).mpr
     ⟨closed,K,menu.slack (Nat.le_succ c)⟩).chunked
 
+/-- Recognize a representative by decoding it back from its own visible
+answer. A zero-slack menu bounds the number of such fixed points even
+though it need not identify any of the correct ones. -/
+theorem HasSparseFutures.of_replay (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
+    (cl : A.rt_closed) (menu : A.HasPrefixMenu K 0) [Fintype I] (decode : I → β → α)
+    (replay : ∀ p s : Word α, s.length ≤ p.length → ∃ i,
+      rel_repr A p (((A (p ++ s)).take s.length).reverse.map (decode i)) = rel_repr A p s) :
+    A.HasSparseFutures := by
+  let candidate (i : I) (n : ℕ) (v : Word β) := (v.take n).reverse.map (decode i)
+  obtain ⟨R,test,spec⟩ : ∃ R : Word (α ⊕ α) → Prop, Test R ∧ ∀ p s : Word α,
+      R (p.map Sum.inl ++ s.map Sum.inr) ↔
+        s.length ≤ p.length ∧ ∃ i, s = candidate i s.length (A (p ++ s)) := by
+    let src := Sum.elim (id : α → α) (id : α → α)
+    let tail := Sum.elim (fun _ : α => ([] : Word α)) (fun a : α => [a])
+    let l := Sum.elim (fun _ : α => [()]) (fun _ : α => [])
+    let r := Sum.elim (fun _ : α => []) (fun _ : α => [()])
+    have rev : (Advice.rev (α ⊕ α)).rt_closed := fun σ _ f =>
+      (weak_rt_closed_of_isNTimeAdvice _ (Separation.reverseAtN.lift f)
+        (Separation.collapse_of_binary collapse σ)).some
+    have lift : (A.lift src).rt_closed := rt_closed_compose_rt_closed _ A
+      (UniformLocal.letterwise_simulatable src).toRtClosed cl
+    let D := (Advice.rev _).zip (A.lift src)
+    have both : D.rt_closed := rt_closed_zip _ _ rev lift
+    have check := Test.any fun i =>
+      (Test.isPrefix (fun x => tail x.1) (fun x => [decode i x.2])).read both
+    refine ⟨_,(Test.isPrefix r l).conj check,fun p s => and_congr ?_ (exists_congr fun i => ?_)⟩
+    · have empty (v : Word α) : v.flatMap (fun _ => ([] : Word Unit)) = [] := by simp
+      simp [r,l,List.flatMap_map,← List.map_eq_flatMap,List.map_const',empty,List.prefix_replicate_iff]
+    unfold D candidate
+    rw [← List.flatMap_map Prod.fst tail,← List.flatMap_map Prod.snd (fun b => [decode i b]),
+      ← List.map_eq_flatMap,zip_apply,List.map_fst_zip (by simp),List.map_snd_zip (by simp)]
+    simp only [Advice.rev,Advice.lift,List.reverse_append,← List.map_reverse,
+      List.flatMap_append,List.flatMap_map,tail,src,List.map_append,List.map_map,Function.comp_def,
+      Sum.elim_inl,Sum.elim_inr,id_eq,List.map_id',List.flatMap_singleton']
+    rw [show p.reverse.flatMap (fun _ => ([] : Word α)) = [] by simp,List.append_nil,
+      List.prefix_iff_eq_take,List.length_reverse,← List.map_take]
+    exact ⟨fun eq => by rw [List.map_reverse,← eq,List.reverse_reverse],
+      fun eq => by simpa [List.map_reverse] using congrArg List.reverse eq⟩
+  refine ⟨K * Fintype.card I,R,test,fun p n => ?_,fun p s short => ?_⟩
+  · obtain ⟨m,size,hit⟩ := menu p
+    refine ⟨(m ×ˢ Finset.univ).image (fun x => candidate x.2 n x.1),
+      Finset.card_image_le.trans (by rw [Finset.card_product,Finset.card_univ]
+                                     exact Nat.mul_le_mul_right _ size),?_⟩
+    rintro s rfl ok
+    obtain ⟨le,i,eq⟩ := (spec p s).mp ok
+    obtain ⟨v,mem,⟨z,e⟩,len⟩ := hit s
+    refine Finset.mem_image.mpr ⟨(v,i),Finset.mem_product.mpr ⟨mem,Finset.mem_univ i⟩,?_⟩
+    simp only [Nat.zero_mul,Nat.sub_zero] at len
+    unfold candidate at eq
+    rw [← e,List.take_append_of_le_length (le.trans len)] at eq
+    exact eq.symm
+  obtain ⟨i,eq⟩ := replay p s short
+  let t := candidate i s.length (A (p ++ s))
+  have len : t.length = s.length := by simp [t,candidate]
+  refine ⟨t,len.le,(spec p t).mpr ⟨len.le.trans short,i,?_⟩,eq⟩
+  have same := congrArg (List.take s.length) eq
+  simp only [rel_repr,List.take_take,min_eq_left short] at same
+  unfold candidate
+  rw [len,same]
+
 end Advice
+
+open MenuLanguage.Certificate in
+/-- Under binary collapse even two exact forecasts in this restricted
+class would give unique-witness projection. -/
+theorem unique_images_of_sparse_two (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
+    (claim : ∀ (α β : Type) [Alphabet α] [Alphabet β] (A : Advice α β),
+      A.HasSparseFutures → A.rt_closed → A.HasPrefixMenu 2 0 → A.IsChunked) :
+    RtBoundedImages 1 := by
+  intro X Y _ _ π L rt bound
+  have cl := (closed (π := π) collapse rt).some
+  obtain ⟨decode,ok⟩ := replay π L
+  have sparse := Advice.HasSparseFutures.of_replay collapse cl (menu bound) decode
+    (fun p s _ => ok p s)
+  exact image_of_chunked collapse rt (claim _ _ _ sparse cl (menu bound))
+
+theorem unique_images_iff_sparse_menu (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) :
+    RtBoundedImages 1 ↔
+      ∀ (α β : Type) [Alphabet α] [Alphabet β] (A : Advice α β), A.HasSparseFutures →
+        (A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
+  ⟨fun unique _ _ _ _ _ sparse => sparse.chunked_iff unique,fun claim =>
+    unique_images_of_sparse_two collapse fun _ _ _ _ A sparse cl menu =>
+      (claim _ _ A sparse).mpr ⟨⟨cl⟩,2,0,menu⟩⟩
 
 end CellularAutomata

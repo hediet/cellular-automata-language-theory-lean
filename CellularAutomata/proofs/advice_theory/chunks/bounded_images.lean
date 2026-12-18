@@ -210,6 +210,80 @@ private theorem raw {w : Word (Input X Y)} {p : Word Y} {v : Word X} {n : ℕ}
   rw [List.map_fst_zip (by simp)] at h
   simpa [code,get,List.map_map,Function.comp_def,List.map_const'] using h
 
+private theorem nonblank {p s : Word (Input X Y)}
+    (h : rel_repr (answer π L) p s ≠ List.replicate p.length none) :
+    Good π L (arrange X Y (p ++ s)) ∧ s.map Prod.fst = List.replicate s.length none := by
+  classical
+  by_cases ok : Good π L (arrange X Y (p ++ s))
+  · refine ⟨ok,?_⟩
+    obtain ⟨u,v,n,eq,hv,proj⟩ := ok
+    have short : u.length ≤ p.length := by
+      by_contra! lt
+      apply h
+      have yes : Good π L (code u v n) := ⟨u,v,n,rfl,hv,proj⟩
+      simp only [rel_repr,answer,eq,ite_eq_left yes,spelled]
+      rw [List.take_append_of_le_length (by simp;omega),List.take_replicate,min_eq_left lt.le]
+    have tail := congrArg (List.drop p.length) (raw eq)
+    rw [List.map_append,List.drop_left' (by simp),List.drop_append,
+      List.drop_eq_nil_of_le (by simpa using short),List.nil_append,List.drop_replicate] at tail
+    have len := congrArg List.length tail
+    rw [List.length_map,List.length_replicate] at len
+    exact tail.trans (by rw [len])
+  exact (h (by simp [rel_repr,answer,ok,List.take_replicate])).elim
+
+private theorem overwrite (x : Word (Option Y)) (y : Word (Option X)) (k : ℕ) :
+    (x ⨂ ((((x ⨂ y).map tagged).map out).take k ++ y.drop k)).map tagged =
+      (x ⨂ y).map tagged := by
+  induction x generalizing y k with
+  | nil => simp
+  | cons a x ih =>
+    cases y with
+    | nil => simp
+    | cons b y =>
+      cases k with
+      | zero => simp
+      | succ k =>
+        simp only [List.zip_cons_cons,List.map_cons,List.take_succ_cons,List.drop_succ_cons,
+          List.cons_append,ih]
+        cases a <;> rfl
+
+/-- Two fixed letter maps on the reversed answer suffice to reconstruct
+a suffix giving the same visible prefix. On a blank answer force an
+invalid header. Otherwise only ignored second-track letters change. -/
+theorem replay [Inhabited Y] (π : X → Y) (L : Language X) :
+    ∃ decode : Bool → Option X → Input X Y, ∀ p s : Word (Input X Y), ∃ i,
+      rel_repr (answer π L) p (((answer π L (p ++ s)).take s.length).reverse.map (decode i)) =
+        rel_repr (answer π L) p s := by
+  classical
+  refine ⟨fun i b => if i then (none,b) else (some default,none),fun p s => ?_⟩
+  by_cases h : rel_repr (answer π L) p s = List.replicate p.length none
+  · refine ⟨false,?_⟩
+    simp only [Bool.false_eq_true,ite_false,List.map_const',List.length_reverse,List.length_take,
+      advice_len,List.length_append,min_eq_left (Nat.le_add_left ..)]
+    by_cases e : s = []
+    · simp [e]
+    rw [h]
+    by_contra bad
+    have impossible := (nonblank bad).2
+    simp [List.replicate_inj,e] at impossible
+  obtain ⟨ok,raw⟩ := nonblank h
+  let t : Word (Input X Y) := ((answer π L (p ++ s)).take s.length).reverse.map (none,·)
+  have first : (p ++ t).map Prod.fst = (p ++ s).map Prod.fst := by
+    simp [t,List.map_map,Function.comp_def,List.map_const',raw]
+  have second : ((p ++ t).map Prod.snd).reverse =
+      ((arrange X Y (p ++ s)).map out).take s.length ++
+      ((p ++ s).map Prod.snd).reverse.drop s.length := by
+    rw [List.map_append,List.map_append,List.reverse_append,List.reverse_append,
+      List.drop_left' (by simp)]
+    simp [t,answer,ok,List.map_map,Function.comp_def]
+  have same : arrange X Y (p ++ t) = arrange X Y (p ++ s) := by
+    change ((_ ⨂ _).map tagged) = _
+    rw [first,second]
+    exact overwrite _ _ _
+  refine ⟨true,?_⟩
+  change rel_repr (answer π L) p t = _
+  simp only [rel_repr,answer,same,ite_eq_left ok]
+
 theorem menu {K : ℕ} (bound : BoundedFibers π L K) :
     (answer π L).HasPrefixMenu (K+1) 0 := by
   classical
