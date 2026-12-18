@@ -36,6 +36,7 @@ import CellularAutomata.proofs.advice_theory.natural_weak_rt_closed
 import CellularAutomata.proofs.advice_theory.local_horizon
 import CellularAutomata.proofs.advice_theory.bounded_anticipation
 import CellularAutomata.proofs.advice_theory.three_stage
+import CellularAutomata.proofs.advice_theory.chunks.binary_narrow
 import CellularAutomata.proofs.advice_theory.chunks.spatial_menu
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.lists
@@ -1593,6 +1594,33 @@ theorem result_chunked_list_cover :
     RtListCover 1 ↔ ℒ (CA_rt Bool) = ℒ (CA_lt Bool) ∧
       ∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu 2 0 → A.IsChunked :=
   listCover_iff_collapse_and_two
+
+open Chunks.Retiming in
+/-- The checked copy always has width three. Its slope-one menus
+and width-two readers transfer with the same parameter `2*r+7`. -/
+theorem result_chunked_retiming (graph : A.graph_language ∈ ℒ (CA_rt (α × Γ))) (r : ℕ) :
+    let B := advice r A
+    B.IsChunkedAt 2 ∧
+    ((∃ K, B.HasPrefixMenu K 1) ↔ ∃ K, A.HasPrefixMenu K (2*r+7)) ∧
+    (B.IsChunkedAt 1 ↔ A.IsChunkedAt (2*r+7)) :=
+  ⟨wide graph r,menu_iff A r,narrow_iff graph r⟩
+
+open Chunks.BinaryGuard in
+/-- Both alphabets can be binary if the spacing is allowed to vary.
+The guard checks the graph, not the existence of a menu or a reader. -/
+theorem result_chunked_binary_retiming (A : Advice Bool Bool)
+    (graph : A.graph_language ∈ ℒ (CA_rt Pair)) :
+    (∀ r, (advice r A).IsChunkedAt 2) ∧
+    ((∃ r K, (advice r A).HasPrefixMenu K 1) ↔ ∃ K c, A.HasPrefixMenu K c) ∧
+    ((∃ r, (advice r A).IsChunkedAt 1) ↔ A.IsChunked) :=
+  ⟨wide graph,menu_iff A,narrow_iff graph⟩
+
+/-- Under binary collapse, even the single nonblank prediction case
+of narrowing from three letters to two gives the list-cover property. -/
+theorem result_list_cover_narrowing :
+    RtListCover 1 ↔ ℒ (CA_rt Bool) = ℒ (CA_lt Bool) ∧
+      ∀ B : Advice Bool Bool, B.IsChunkedAt 2 → B.HasLiveMenu false 1 → B.IsChunkedAt 1 :=
+  listCover_iff_collapse_and_narrowing
 
 /-- The list hypothesis recovers chunks at every positive slope, even
 though there is no effectiveness requirement on the menu. -/

@@ -7,7 +7,7 @@ import Mathlib.Data.Set.Lattice
 import Mathlib.Data.Nat.Lattice
 import Mathlib.Data.Fintype.Prod
 import CellularAutomata.defs
-import CellularAutomata.proofs.advice_theory.chunks.screened
+import CellularAutomata.proofs.advice_theory.chunks.binary_narrow
 import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.near
@@ -297,6 +297,35 @@ theorem chunkedPrefixMenu_iff_exact_of_collapse (collapse : (lt_eq_rt Bool).stat
       (chunkedPrefixMenu_and_collapse_iff_listCover.mp ⟨h,collapse⟩) pos
   exact fun h => (chunkedPrefixMenu_iff_two_of_collapse collapse).mpr fun A cl m =>
     ((h Bool Bool A).mpr ⟨⟨cl⟩,2,m.slack (Nat.zero_le c)⟩).chunked
+
+open Chunks.BinaryGuard in
+/-- Every guarded reader here already has width three. It is enough
+to find width two at *some* spacing, not necessarily the spacing that
+gave the slope-one menu. No language-collapse premise is used. -/
+theorem chunkedPrefixMenu_iff_guarded_narrowing :
+    chunkedPrefixMenu.statement ↔
+      ∀ A : Advice Bool Bool, A.rt_closed → (∃ r K, (advice r A).HasPrefixMenu K 1) →
+        ∃ r, (advice r A).IsChunkedAt 1 := by
+  rw [chunkedPrefixMenu_iff_binary]
+  constructor
+  · intro h A cl m
+    obtain ⟨K,c,menu⟩ := (menu_iff A).mp m
+    exact (narrow_iff (A.graph_language_in_ca_rt cl)).mpr (h A cl K c menu)
+  intro h A cl K c m
+  exact (narrow_iff (A.graph_language_in_ca_rt cl)).mp (h A cl ((menu_iff A).mpr ⟨K,c,m⟩))
+
+theorem chunkedPrefixMenu_of_binary_narrowing
+    (shrink : ∀ B : Advice Bool Bool, B.IsChunkedAt 2 → ∀ K, B.HasPrefixMenu K 1 →
+      B.IsChunkedAt 1) : chunkedPrefixMenu.statement :=
+  chunked_menu_of_binary_narrowing shrink
+
+/-- Under collapse it suffices to handle one prediction besides blanks,
+and the input to the narrowing step is already a binary chunk reader. -/
+theorem chunkedPrefixMenu_iff_live_narrowing_of_collapse (collapse : (lt_eq_rt Bool).statement) :
+    chunkedPrefixMenu.statement ↔
+      ∀ B : Advice Bool Bool, B.IsChunkedAt 2 → B.HasLiveMenu false 1 → B.IsChunkedAt 1 :=
+  (and_iff_left collapse).symm.trans (chunkedPrefixMenu_and_collapse_iff_listCover.trans
+    (listCover_iff_collapse_and_narrowing.trans (and_iff_right collapse)))
 
 /-- Conditional only: `RtSeparatesImages.collapse` shows that even this
 separation hypothesis already implies RT = LT on every alphabet. -/
