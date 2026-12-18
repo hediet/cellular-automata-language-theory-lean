@@ -132,10 +132,8 @@ theorem LinkedMenu.guesses_of_tests {I : Type} [Fintype I] {u : Word α → I �
   classical
   obtain ⟨i0,_⟩ := linked.2.1 []
   let : Inhabited I := ⟨i0⟩
-  let Piece := {z : Word β // z.length ≤ c+1}
-  let : Inhabited Piece := ⟨⟨[],by simp⟩⟩
-  let : Fintype Piece := (List.finite_length_le β (c+1)).fintype
-  let E := I × I × Piece
+  let _ := MenuLinks.pieceAlphabet (β := β) c
+  let E := I × I × MenuLinks.Piece β c
   choose C ok using fun e : E => ℒ_CA_rt_iff.mp (tests e.1 e.2.1 e.2.2.val e.2.2.property)
   let B : CArtTransducer α (E → Bool) := ProdCA fun e => (C e).toCellAutomaton
   let probe := B.final_output_probe A

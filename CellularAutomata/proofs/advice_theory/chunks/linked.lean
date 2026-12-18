@@ -1,3 +1,4 @@
+import Mathlib.Data.Set.Finite.List
 import CellularAutomata.proofs.advice_theory.chunks.menu
 
 /-!
@@ -44,6 +45,12 @@ theorem LinkedMenu.prefixMenu [Fintype I] {u : Word α → I → Word β}
   exact ⟨_,Finset.mem_image_of_mem _ (Finset.mem_univ j),pre,by omega⟩
 
 namespace MenuLinks
+
+abbrev Piece (β : Type) (c : ℕ) := {z : Word β // z.length ≤ c+1}
+
+noncomputable abbrev pieceAlphabet [Alphabet β] (c : ℕ) : Alphabet (Piece β c) where
+  fin := (List.finite_length_le β (c+1)).fintype
+  inh := ⟨⟨[],by simp⟩⟩
 
 variable [DecidableEq β]
 

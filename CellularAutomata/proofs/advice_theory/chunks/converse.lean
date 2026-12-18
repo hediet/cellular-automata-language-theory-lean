@@ -120,11 +120,7 @@ private theorem ready_test (proj : RtLetterImages) (cl : A.rt_closed) (pos : 0 <
   have := Nat.le_mul_of_pos_left s.length pos
   exact ⟨i,by rw [eq];exact List.nil_prefix,by omega⟩
 
-private abbrev Piece (β : Type) (c : ℕ) := {z : Word β // z.length ≤ c+1}
-
-private noncomputable instance (c : ℕ) : Alphabet (Piece β c) where
-  fin := (List.finite_length_le β (c+1)).fintype
-  inh := ⟨⟨[],by simp⟩⟩
+attribute [local instance] pieceAlphabet
 
 private abbrev Move (I β : Type) (c : ℕ) := I → I × Piece β c
 

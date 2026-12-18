@@ -120,19 +120,32 @@ private theorem diary_snoc [Alphabet Δ] (probe : A.RtProbe Δ) (p : Word α) (a
 
 variable [Alphabet α]
 
-theorem IsChunkedAt.observableMenu (h : A.IsChunkedAt c) : A.HasObservableMenuAt c := by
+theorem IsChunkedAt.table (h : A.IsChunkedAt c) :
+    ∃ (I : Type) (_ : Alphabet I) (last : I) (u : Word α → I → Word β)
+      (X : Type) (_ : Alphabet X) (C : CArtTransducer α X)
+      (move : X → I → I × MenuLinks.Piece β c),
+      (∀ i, u [] i = []) ∧ (∀ w, u w last = A w) ∧
+      ∀ p a i, let r := move ((C.final_output_probe A).value (p ++ [a])) i
+               u (p ++ [a]) i = u p r.1 ++ r.2.val := by
   obtain ⟨X,inst,T,f,width,run⟩ := h
   let probe := T.C.final_output_probe A
   let u := fun w i => (T.M.scanr_q i (probe.disclosure w)).flatMap f
-  refine ⟨T.M.Q,inferInstance,u,fun _ => rfl,fun w => ⟨T.M.q0,?_⟩,
-    T.β,inferInstance,probe,fun d i => ⟨T.M.δ i d,f (T.M.f (T.M.δ i d)),width _,?_⟩⟩
+  refine ⟨T.M.Q,inferInstance,T.M.q0,u,T.β,inferInstance,T.C,
+    fun d i => (T.M.δ i d,⟨f (T.M.f (T.M.δ i d)),width _⟩),fun _ => rfl,fun w => ?_,?_⟩
   · unfold u probe
     rw [CArtTransducer.final_output_probe_disclosure]
     exact run w
-  · rintro p a rfl
+  · intro p a i
     unfold u
     rw [diary_snoc,scanr_q_append,List.flatMap_append]
     exact congrArg (_ ++ ·) (List.flatMap_singleton f _)
+
+theorem IsChunkedAt.observableMenu (h : A.IsChunkedAt c) : A.HasObservableMenuAt c := by
+  obtain ⟨I,inst,last,u,X,fin,C,move,empty,done,step⟩ := h.table
+  refine ⟨I,inst,u,empty,fun w => ⟨last,done w⟩,X,fin,C.final_output_probe A,fun d i =>
+    ⟨(move d i).1,(move d i).2.val,(move d i).2.property,?_⟩⟩
+  rintro p a rfl
+  exact step p a i
 
 theorem IsChunked.observableMenu (h : A.IsChunked) : A.HasObservableMenu := by
   obtain ⟨d,g⟩ := isChunked_iff_exists_chunkedAt.mp h
