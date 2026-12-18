@@ -17,14 +17,19 @@ open Motion (arrival)
 variable {α β : Type} (T : Table (Option α) (Option β))
     {w u : Word α} {v : Word β} {t n d r D : ℕ} {p : ℤ} {i : T.Slot}
 
-theorem same_run (pre : w <+: u) (inside : t+p.natAbs < w.length) :
+theorem run_before (pre : w <+: u) (inside : frame t p < w.length) :
     T.run u t p = T.run w t p := by
   obtain ⟨s,rfl⟩ := pre
   apply UnitRate.local_run
   intro j lo hi
   rw [word_to_config_apply,word_to_config_apply]
+  unfold frame at inside
   simp only [List.length_append]
   split_ifs <;> first | rfl | omega | rw [List.getElem_append_left (by omega)]
+
+theorem same_run (pre : w <+: u) (inside : t+p.natAbs < w.length) :
+    T.run u t p = T.run w t p :=
+  run_before T pre ((frame_bounds ..).1.trans_lt inside)
 
 variable [Alphabet α] [Alphabet β]
 

@@ -15,8 +15,7 @@ import CellularAutomata.proofs.uniform_local.pace.aliases
 import CellularAutomata.proofs.uniform_local.pace.quorum
 import CellularAutomata.proofs.uniform_local.pace.guarded
 import CellularAutomata.proofs.uniform_local.pace.punctual
-import CellularAutomata.proofs.uniform_local.pace.anchor
-import CellularAutomata.proofs.uniform_local.pace.cuts
+import CellularAutomata.proofs.uniform_local.pace.trajectory
 import CellularAutomata.proofs.uniform_local.unlifted.archive
 
 /-!
@@ -68,6 +67,9 @@ not suffice. `local_lists` gives a linear total charge for marked readings;
 binary subtree, without an extra track. `guarded_lists` covers every
 mark using one extra bit track. `punctual` places exact readings on
 that kind of lift between the requested length and the cut, inclusive.
+`trajectory` controls the cuts of one register history: its emitted
+length never leads the input by more than a constant, and each nonempty
+past has high copies at a whole interval of physical times.
 The causal choice of bits is not asserted to be computable in real time.
 `Diagonal.History.chunked_iff_narrow` uses a different criterion:
 a bounded number of intact histories per frame, with a late hit and
