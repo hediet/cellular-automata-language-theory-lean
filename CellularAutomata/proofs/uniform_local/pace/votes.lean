@@ -101,38 +101,67 @@ def FrequentLists (A : Advice α β) (c b K : ℕ) : Prop :=
 
 variable [Alphabet α] [Alphabet β] {A : Advice α β}
 
-theorem Archives.lists [Alphabet I] {c : ℕ} {F : I → Table (Option α) (Option (α × β))}
-    (read : Archives A 2 c F) (b : ℕ) : FrequentLists A c b (b*Fintype.card I) := by
-  intro Y _ D
-  let V := ProdCA (fun i => (F i).compile D)
-  obtain ⟨M,out⟩ := Votes.collect b V
-  refine ⟨M,fun p ne => ⟨(out p ne).1,fun s y h => ?_⟩⟩
-  obtain ⟨lengths,size,good⟩ := h
-  apply ((out p ne).2 y).mpr
-  apply size.trans
-  apply Nat.mul_le_mul_left
+variable [Alphabet I] {c : ℕ} {F : I → Table (Option α) (Option (α × β))}
+
+/-- The same table/tick pairs answer every probe; the consumer is not
+used to decide which pairs witness a prefix. -/
+theorem Archives.slots (read : Archives A 2 c F) (p s : Word α) (ne : p ≠ [])
+    (lengths : Finset ℕ) (good : ∀ r ∈ lengths, 0 < r ∧ r+c*s.length ≤ p.length) :
+    ∃ sites : Finset (ℕ × I), lengths.card ≤ sites.card ∧
+      ∀ z ∈ sites, z.1 < p.length ∧ ∃ r ∈ lengths,
+        endpoint (F z.2) (p.take (z.1+1)) = root ((A.retainInput (p ++ s)).take r) := by
+  classical
+  let sites := (Finset.range p.length ×ˢ (Finset.univ : Finset I)).filter fun z =>
+    ∃ r ∈ lengths, endpoint (F z.2) (p.take (z.1+1)) = root ((A.retainInput (p ++ s)).take r)
+  refine ⟨sites,?_,fun _ hz => ?_⟩
+  case refine_2 =>
+    obtain ⟨mem,hit⟩ := Finset.mem_filter.mp hz
+    exact ⟨Finset.mem_range.mp (Finset.mem_product.mp mem).1,hit⟩
   apply Finset.card_le_card_of_surjOn (fun z : ℕ × I =>
     (endpoint (F z.2) (p.take (z.1+1))).payload.length)
   intro r hr
-  obtain ⟨pos,paid,vote⟩ := good r hr
+  obtain ⟨pos,paid⟩ := good r hr
   obtain ⟨x,le,late,i,hit⟩ := read p s r paid
   have nonzero : 0 < x := by have := List.length_pos_of_ne_nil ne;omega
   let v := (A.retainInput (p ++ s)).take r
   have len : v.length = r := by simp [v];omega
   refine ⟨(x-1,i),Finset.mem_filter.mpr ⟨Finset.mem_product.mpr
-    ⟨Finset.mem_range.mpr (by dsimp;omega),Finset.mem_univ _⟩,?_⟩,?_⟩
-  · have exactVote := congrArg (fun t => D.project (t.eval D)) hit
-    change D.project ((endpoint (F i) _).eval D) = D.project ((root v).eval D) at exactVote
-    rw [endpoint_eval,List.length_take_of_le le,eval_root _ _ (List.ne_nil_of_length_pos
-      (by omega)),len] at exactVote
-    change V.trace p (x-1) i = y
-    unfold V
-    rw [trace_eq_comp,ProdCA.comp,← vote,← exactVote,trace_eq_comp]
-    exact LocalHorizon.comp_eq_take_of_cone _ p (x-1) 0 x (by omega)
+    ⟨Finset.mem_range.mpr (by dsimp;omega),Finset.mem_univ _⟩,r,hr,?_⟩,?_⟩
+  · simpa only [Nat.sub_add_cancel nonzero] using hit
   · change (endpoint (F i) (p.take (x-1+1))).payload.length = r
     rw [Nat.sub_add_cancel nonzero,hit]
     change (root v).payload.length = r
     rw [root,tip_payload _ _ (by omega),len]
+
+omit [Alphabet α] [Alphabet β] in
+theorem Votes.answer [Alphabet Y] (F : I → Table (Option α) (Option (α × β)))
+    (D : CArtTransducer (α × β) Y) {p : Word α} {t r : ℕ} {i : I} {v : Word (α × β)}
+    (lt : t < p.length) (pos : 0 < r) (len : v.length = r)
+    (hit : endpoint (F i) (p.take (t+1)) = root v) :
+    (ProdCA fun j => (F j).compile D).trace p t i = D.trace v (r-1) := by
+  have exactVote := congrArg (fun e => D.project (e.eval D)) hit
+  rw [endpoint_eval,List.length_take_of_le lt,eval_root _ _ (List.ne_nil_of_length_pos
+    (by omega)),len] at exactVote
+  rw [trace_eq_comp,ProdCA.comp,← exactVote,trace_eq_comp]
+  exact LocalHorizon.comp_eq_take_of_cone _ p t 0 (t+1) (by omega)
+
+theorem Archives.lists (read : Archives A 2 c F) (b : ℕ) :
+    FrequentLists A c b (b*Fintype.card I) := by
+  intro Y _ D
+  obtain ⟨M,out⟩ := Votes.collect b (ProdCA fun i => (F i).compile D)
+  refine ⟨M,fun p ne => ⟨(out p ne).1,fun s y h => ?_⟩⟩
+  obtain ⟨lengths,size,good⟩ := h
+  obtain ⟨sites,many,ok⟩ := read.slots p s ne lengths fun r hr => ⟨(good r hr).1,(good r hr).2.1⟩
+  apply ((out p ne).2 y).mpr
+  apply size.trans
+  apply Nat.mul_le_mul_left
+  apply many.trans
+  apply Finset.card_le_card
+  intro z hz
+  obtain ⟨lt,r,hr,hit⟩ := ok z hz
+  obtain ⟨pos,paid,vote⟩ := good r hr
+  exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨Finset.mem_range.mpr lt,Finset.mem_univ _⟩,
+    (Votes.answer F D lt pos (by simp;omega) hit).trans vote⟩
 
 /-- The suffix slope and the number of slots per tick are fixed *before*
 choosing either the frequency threshold or the observation alphabet. -/
