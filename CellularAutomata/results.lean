@@ -36,8 +36,8 @@ import CellularAutomata.proofs.advice_theory.natural_weak_rt_closed
 import CellularAutomata.proofs.advice_theory.local_horizon
 import CellularAutomata.proofs.advice_theory.bounded_anticipation
 import CellularAutomata.proofs.advice_theory.three_stage
+import CellularAutomata.proofs.advice_theory.chunks.bounded_images
 import CellularAutomata.proofs.advice_theory.chunks.factor
-import CellularAutomata.proofs.advice_theory.chunks.inverse
 import CellularAutomata.proofs.advice_theory.chunks.lists
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
@@ -1525,6 +1525,17 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+/-- The hypothesis here is just the proposed converse for binary advice
+with two exact predictions. Even without it, bounded projection implies
+collapse, and the unique-witness case implies every fixed bound. -/
+theorem result_bounded_images {K : ℕ} (pos : 0 < K) :
+    (RtBoundedImages 1 → RtBoundedImages K) ∧
+    (RtBoundedImages K → ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) ∧
+    ((∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu 2 0 → A.IsChunked) →
+      ℒ (CA_rt Bool) = ℒ (CA_lt Bool) → RtBoundedImages K) :=
+  ⟨fun unique => unique.of_unique K,fun images => images.collapse pos Bool,
+    fun claim => (boundedImages_iff_collapse_of_two claim pos).mpr⟩
 
 /-- One language compares two marked positions of a prefix. There are
 boundedly many classes, and each input admits a factorization of its answer

@@ -7,6 +7,7 @@ import Mathlib.Data.Set.Lattice
 import Mathlib.Data.Nat.Lattice
 import Mathlib.Data.Fintype.Prod
 import CellularAutomata.defs
+import CellularAutomata.proofs.advice_theory.chunks.bounded_images
 import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
@@ -227,6 +228,27 @@ theorem chunkedPrefixMenu_implies_uniform (h : chunkedPrefixMenu.statement) (A :
   exact ⟨⟨Advice.IsChunked.uniform,fun u => eq.mpr u.closed_and_menu⟩,
     ⟨Advice.IsUniformlyLocallySimulatable.closed_and_menu,fun m => (eq.mpr m).uniform⟩⟩
 
+/-- With the converse, binary collapse would suffice for existential
+projection whenever the number of witnesses has a constant bound. -/
+theorem chunkedPrefixMenu_bounded_images (h : chunkedPrefixMenu.statement)
+    {K : ℕ} (pos : 0 < K) : RtBoundedImages K ↔ (lt_eq_rt Bool).statement :=
+  boundedImages_iff_collapse_of_two (fun A cl => chunkedPrefixMenu_iff_binary.mp h A cl 2 0) pos
+
+/-- Under collapse, the question is unchanged if we replace semantic
+closure by the apparently weaker requirement of an RT graph test. -/
+theorem chunkedPrefixMenu_iff_graph_of_collapse (collapse : (lt_eq_rt Bool).statement) :
+    chunkedPrefixMenu.statement ↔
+    ∀ (α Γ : Type) [Alphabet α] [Alphabet Γ] (A : Advice α Γ),
+      A.IsChunked ↔ A.graph_language ∈ ℒ (CA_rt (α × Γ)) ∧ ∃ K c, A.HasPrefixMenu K c := by
+  constructor
+  · intro h α Γ _ _ A
+    have unique := (chunkedPrefixMenu_bounded_images h Nat.zero_lt_one).mpr collapse
+    exact (h α Γ A).trans (and_congr
+      ⟨fun ⟨cl⟩ => A.graph_language_in_ca_rt cl,unique.closed_of_graph⟩ Iff.rfl)
+  intro h α Γ _ _ A
+  exact ⟨Advice.IsChunked.closed_and_menu,fun ⟨⟨cl⟩,menu⟩ =>
+    (h α Γ A).mpr ⟨A.graph_language_in_ca_rt cl,menu⟩⟩
+
 /-- Conditional only: `RtSeparatesImages.collapse` shows that even this
 separation hypothesis already implies RT = LT on every alphabet. -/
 theorem chunkedPrefixMenu_of_separation (sep : RtSeparatesImages) :
@@ -236,5 +258,9 @@ theorem chunkedPrefixMenu_of_separation (sep : RtSeparatesImages) :
 theorem chunkedPrefixMenu_of_letter_images (proj : RtLetterImages) :
     chunkedPrefixMenu.statement :=
   chunkedPrefixMenu_of_separation proj.separates
+
+theorem RtSeparatesImages.bounded (sep : RtSeparatesImages) (K : ℕ) : RtBoundedImages K :=
+  ((chunkedPrefixMenu_bounded_images (chunkedPrefixMenu_of_separation sep) Nat.zero_lt_one).mpr
+    (sep.collapse Bool)).of_unique K
 
 end CellularAutomata
