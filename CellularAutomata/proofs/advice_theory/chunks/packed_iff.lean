@@ -16,7 +16,7 @@ open CellAutomaton Compress2Sim Fractional LocalHorizon MarkedPrefix LT
 
 variable {α β : Type} [Alphabet α] [Alphabet β] {A : Advice α β}
 
-private theorem valid_eq {v : Word (Tape α)} (h : Valid v) : copy α (v.map Prod.fst) = v := by
+theorem valid_eq {v : Word (Tape α)} (h : Valid v) : copy α (v.map Prod.fst) = v := by
   let w := v.map Prod.fst
   have same : (copy α w).map Prod.fst = w := List.map_fst_zip (by simp)
   have pairs : (copy α w).map Prod.snd = v.map Prod.snd := by

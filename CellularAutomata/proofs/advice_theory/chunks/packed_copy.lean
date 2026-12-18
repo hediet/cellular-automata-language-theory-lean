@@ -54,6 +54,15 @@ theorem valid_rt [Alphabet α] : Test (Valid (α := α)) := by
 
 def copy (α : Type) [Alphabet α] := (Advice.identity α).zip (Advice.compress2 α)
 
+def unpackPrefix (p : Word (Tape α)) := erase (expand (p.map Prod.snd))
+
+theorem unpackPrefix_eq {p s : Word (Tape α)} (ok : Valid (p ++ s)) :
+    unpackPrefix p = ((p ++ s).map Prod.fst).take (2*p.length) := by
+  have pre : expand (p.map Prod.snd) <+: expand ((p ++ s).map Prod.snd) :=
+    ((List.prefix_append p s).map Prod.snd).flatMap _
+  rw [ok,List.prefix_iff_eq_take,length,List.length_map] at pre
+  rw [unpackPrefix,pre,List.take_append,← List.map_take,List.take_replicate,erase_padded]
+
 theorem valid_copy [Alphabet α] (w : Word α) : Valid (copy α w) := by
   rw [Valid,advice_len,copy,Advice.zip_apply,Advice.identity_apply,
     List.map_fst_zip (by simp),List.map_snd_zip (by simp)]
@@ -90,19 +99,14 @@ noncomputable def guard (A : Advice α β) : Advice (Tape α) β where
 theorem menu (A : Advice α β) : (guard A).HasPrefixMenu 2 1 := by
   classical
   intro p
-  let raw := erase (expand (p.map Prod.snd))
+  let raw := unpackPrefix p
   let yes := if raw.length < 2*p.length then A raw else []
   refine ⟨{yes,List.replicate p.length default},(Finset.card_insert_le ..).trans
     (by simp),fun s => ?_⟩
   by_cases ok : Valid (p ++ s)
   · let w := (p ++ s).map Prod.fst
     have size : w.length = p.length+s.length := by simp [w]
-    have pre : expand (p.map Prod.snd) <+: expand ((p ++ s).map Prod.snd) :=
-      ((List.prefix_append p s).map Prod.snd).flatMap _
-    rw [ok,List.prefix_iff_eq_take,length,List.length_map] at pre
-    have eq : raw = w.take (2*p.length) := by
-      rw [show raw = _ from congrArg erase pre,List.take_append,← List.map_take,
-        List.take_replicate,erase_padded]
+    have eq : raw = w.take (2*p.length) := unpackPrefix_eq ok
     refine ⟨yes,by simp,?_⟩
     simp only [guard,ite_eq_left ok,yes,eq,List.length_take,size]
     split
