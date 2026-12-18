@@ -26,16 +26,16 @@ theorem frame_bounds (t : ℕ) (p : ℤ) : frame t p ≤ arrival t p ∧ arrival
   unfold frame arrival
   omega
 
-private def dir (right : Bool) : Fin 3 := if right then 2 else 0
-private def skip (side : Bool) (d : Fin 3) (prev : Bool) : Fin 2 :=
+def dir (right : Bool) : Fin 3 := if right then 2 else 0
+def skip (side : Bool) (d : Fin 3) (prev : Bool) : Fin 2 :=
   if d = 1 ∨ side ≠ prev then 0 else 1
 
-private theorem stay (t : ℕ) (p : ℤ) :
+theorem stay (t : ℕ) (p : ℤ) :
     let q := p+move (dir (decide (0 ≤ p)))
     frame t q = frame (t+1) p ∧ decide (0 ≤ q) = decide (0 ≤ p) := by
   by_cases h : 0 ≤ p <;> simp [dir,h,move,frame] <;> omega
 
-private theorem leave (t : ℕ) (p : ℤ) (d : Fin 3) (exit : d ≠ dir (decide (0 ≤ p))) :
+theorem leave (t : ℕ) (p : ℤ) (d : Fin 3) (exit : d ≠ dir (decide (0 ≤ p))) :
     let q := p+move d
     frame t q + (skip (decide (0 ≤ p)) d (decide (0 ≤ q))).val + 1 = frame (t+1) p := by
   fin_cases d <;> by_cases h : 0 ≤ p <;>
@@ -49,16 +49,18 @@ def Stored (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ) (p : ℤ)
 
 variable (T : Table (Option α) (Option β)) (C : CArtTransducer α (T.Slot → X)) (w : Word α)
 
-def Earlier (t : ℕ) (p : ℤ) (x : Fin 2 × X) (u : Word β) :=
+def Predecessor (label : ℕ → ℤ → T.Slot → X) (t : ℕ) (p : ℤ) (x : Fin 2 × X) (u : Word β) :=
   ∃ s q i, s < t ∧ arrival s q ≤ arrival t p ∧ frame s q + x.1.val + 1 = frame t p ∧
-    C.comp w s q i = x.2 ∧ Stored T w s q i u
+    label s q i = x.2 ∧ Stored T w s q i u
 
-private def memory (k : ℕ) (X : Type) := T.Control × Bool × (T.Slot → Summary k β (Fin 2 × X))
+def Earlier := Predecessor T w (fun s q => C.comp w s q)
 
-private def init (k : ℕ) (a : Option α) : memory T k X :=
+def memory (k : ℕ) (X : Type) := T.Control × Bool × (T.Slot → Summary k β (Fin 2 × X))
+
+def init (k : ℕ) (a : Option α) : memory T k X :=
   ((T.start a).1,a.isSome,fun i => reduce Empty.elim ((T.start a).2 i))
 
-private def update {k : ℕ} (f : Fin 3 → memory T k X) (names : Fin 3 → T.Slot → X) :
+def update {k : ℕ} (f : Fin 3 → memory T k X) (names : Fin 3 → T.Slot → X) :
     memory T k X :=
   let step := T.step (fun d => (f d).1)
   let right := (f 1).2.1
@@ -150,15 +152,23 @@ theorem reindex {Y : Type} [Alphabet Y] (D : CArtTransducer α (T.Slot → Y))
     · rw [relabel_name,(ih _).2.2]
       simp only [G,Prod.map_apply,id_eq,keys]
 
-private def ok (t : ℕ) (p : ℤ) :=
-  let a := state T C w t p
-  a.1 = (T.run w t p).1 ∧ a.2.1 = decide (0 ≤ p) ∧
-    ∀ i, Valid (Earlier T C w t p) ((T.run w t p).2 i).close
-      (distance T (dir (decide (0 ≤ p))) w t p i) (a.2.2 i)
+section Labels
 
-private theorem correct (t : ℕ) (p : ℤ) (inside : arrival t p < w.length) : ok T C w t p := by
+omit [Alphabet X]
+
+variable (label : ℕ → ℤ → T.Slot → X) (data : ℕ → ℤ → memory T (budget T) X)
+    (start : ∀ p, data 0 p = init T _ (word_to_config w p))
+    (tick : ∀ t p, data (t+1) p = update T (fun d => data t (p+move d))
+      (fun d => label t (p+move d)))
+
+include start tick in
+private theorem correct (t : ℕ) (p : ℤ) (inside : arrival t p < w.length) :
+    (data t p).1 = (T.run w t p).1 ∧ (data t p).2.1 = decide (0 ≤ p) ∧
+    ∀ i, Valid (Predecessor T w label t p) ((T.run w t p).2 i).close
+      (distance T (dir (decide (0 ≤ p))) w t p i) ((data t p).2.2 i) := by
   induction t generalizing p with
   | zero =>
+    rw [start]
     refine ⟨rfl,?_,fun i => good_reduce (f := Empty.elim) (d := Empty.elim)
       (fun j => j.elim) ((T.start (word_to_config w p)).2 i)⟩
     change (word_to_config w p).isSome = decide (0 ≤ p)
@@ -167,7 +177,7 @@ private theorem correct (t : ℕ) (p : ℤ) (inside : arrival t p < w.length) : 
     split_ifs <;> simp <;> omega
   | succ t ih =>
     let right := decide (0 ≤ p)
-    let f := fun d => state T C w t (p+move d)
+    let f := fun d => data t (p+move d)
     have prior (d) : arrival t (p+move d) ≤ arrival (t+1) p := by
       have := UnitRate.bounds d
       unfold arrival
@@ -177,8 +187,7 @@ private theorem correct (t : ℕ) (p : ℤ) (inside : arrival t p < w.length) : 
     have same : (f 1).2.1 = right := by rw [flag];simp [move,right]
     have control : (fun d => (f d).1) = fun d => (row T w t p d).1 := by
       funext d;rw [at_dir];exact (valid d).1
-    unfold ok
-    rw [step]
+    rw [tick]
     unfold f at flag same control
     simp only [update,control,same]
     refine ⟨rfl,rfl,fun i => ?_⟩
@@ -200,13 +209,25 @@ private theorem correct (t : ℕ) (p : ℤ) (inside : arrival t p < w.length) : 
       intro h v hit fits
       exact ⟨t,p+move d,j,by omega,prior d,leave t p d eq,rfl,h,hit,fits⟩
 
+include start tick in
+/-- The labels in the mathematical recurrence need not be finite.
+Only a finite observation of them will be carried by a machine. -/
+theorem labelled_search {t : ℕ} {p : ℤ} {i : T.Slot} {v : Word β}
+    (inside : arrival t p < w.length) (hit : Stored T w t p i v) :
+    Solves (Predecessor T w label t p) v (finish ((data t p).2.2 i)) := by
+  obtain ⟨h,hit,fits⟩ := hit
+  exact ((correct T w label data start tick t p inside).2.2 i).finish hit fits
+    (bound T _ w hit fits)
+
+end Labels
+
 /-- The letter block has length at most `2 * budget T + 1` independently
 of the word, height, elapsed time, and the naming machine. -/
 theorem search_spec {t : ℕ} {p : ℤ} {i : T.Slot} {v : Word β}
     (inside : arrival t p < w.length) (hit : Stored T w t p i v) :
     Solves (Earlier T C w t p) v ((search T C).comp w t p i) := by
-  obtain ⟨h,hit,fits⟩ := hit
-  exact ((correct T C w t p inside).2.2 i).finish hit fits (bound T _ w hit fits)
+  exact labelled_search T w (fun s q => C.comp w s q) (state T C w) (fun _ => rfl)
+    (step T C w) inside hit
 
 theorem search_center {P : T.Slot → Prop} (tracks : T.Tracks P) {i : T.Slot} (ok : P i)
     {t : ℕ} {x : Fin 2 × X} (link : ((search T C).comp w (t+1) 0 i).1 = some x) :
