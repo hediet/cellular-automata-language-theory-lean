@@ -214,6 +214,20 @@ variable [Alphabet α] [Alphabet β]
 
 attribute [local instance] MenuLinks.pieceAlphabet
 
+theorem probe_of_rt_bits [Alphabet X] (A : Advice α β) (b : Word α → X → Bool)
+    (test : ∀ i, {w | b w i = true} ∈ ℒ (CA_rt α)) :
+    ∃ B : CArtTransducer α (X → Bool), (B.final_output_probe A).value = b := by
+  choose C ok using fun i => ℒ_CA_rt_iff.mp (test i)
+  let B : CArtTransducer α (X → Bool) := ProdCA fun i => (C i).toCellAutomaton
+  refine ⟨B,?_⟩
+  funext w i
+  apply Bool.eq_iff_iff.mpr
+  change B.trace w (w.length-1) i = true ↔ w ∈ {w | b w i = true}
+  rw [← ok,trace_eq_comp]
+  unfold B
+  rw [ProdCA.comp]
+  exact trace_L ..
+
 theorem chunkedAt_iff_separatedCuts :
     A.IsChunkedAt c ↔ A.HasSeparatedCutsAt (ℒ (CA_rt α)) c := by
   constructor
@@ -231,18 +245,9 @@ theorem chunkedAt_iff_separatedCuts :
   let : Inhabited I := ⟨D.last⟩
   obtain ⟨n,pos,b,test,reads⟩ := h.probes
     ⟨_,ℒ_CA_rt_iff.mpr ⟨toRtCa ((idCA _).map_project fun _ => false),rfl⟩⟩
-  choose C ok using fun i => ℒ_CA_rt_iff.mp (test i)
-  let B : CArtTransducer α (Fin n → Bool) := ProdCA fun i => (C i).toCellAutomaton
+  obtain ⟨B,obs⟩ := probe_of_rt_bits A b test
   let probe := B.final_output_probe A
-  have observes (w : Word α) : probe.value w = b w := by
-    funext i
-    apply Bool.eq_iff_iff.mpr
-    change B.trace w (w.length-1) i = true ↔ w ∈ {w | b w i = true}
-    rw [← ok,trace_eq_comp]
-    unfold B
-    rw [ProdCA.comp]
-    exact trace_L ..
-  rw [← show probe.value = b from funext observes] at reads
+  rw [← obs] at reads
   obtain ⟨u,empty,done,step⟩ := reads.rows
   have g := guesses_of_updates empty probe B (fun w => (B.final_output_probe_disclosure A w).symm)
     step D.last
