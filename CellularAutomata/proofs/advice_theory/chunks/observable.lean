@@ -1,4 +1,4 @@
-import CellularAutomata.proofs.advice_theory.chunks.menu
+import CellularAutomata.proofs.advice_theory.chunks.linked
 import CellularAutomata.proofs.advice_theory.chunks.guesses
 
 /-!
@@ -24,29 +24,14 @@ def HasObservableMenu (A : Advice α β) : Prop :=
 
 theorem HasObservableMenu.prefixMenu (h : A.HasObservableMenu) :
     ∃ K c, A.HasPrefixMenu K c := by
-  obtain ⟨I,inst,u,_,hit,X,fin,probe,step⟩ := h
+  obtain ⟨I,inst,u,empty,hit,X,fin,probe,step⟩ := h
   choose parent emit link using step
   let c := Finset.univ.sup fun x : X × I => (emit x.1 x.2).length
-  refine ⟨Fintype.card I,c,fun p => ⟨Finset.univ.image (u p),
-    Finset.card_image_le.trans_eq Finset.card_univ,fun s => ?_⟩⟩
-  have walk (t : Word α) (i : I) : ∃ j, u p j <+: u (p ++ t) i ∧
-      (u (p ++ t) i).length ≤ (u p j).length + (c+1)*t.length := by
-    induction t using List.reverseRecOn generalizing i with
-    | nil => exact ⟨i,by simp,by simp⟩
-    | append_singleton t a ih =>
-      let d := probe.value ((p ++ t) ++ [a])
-      obtain ⟨j,pre,len⟩ := ih (parent d i)
-      have small : (emit d i).length ≤ c := Finset.le_sup
-        (f := fun x : X × I => (emit x.1 x.2).length) (Finset.mem_univ (d,i))
-      rw [← List.append_assoc,link d i _ _ rfl]
-      refine ⟨j,pre.trans (List.prefix_append ..),?_⟩
-      rw [List.length_append,List.length_append,List.length_singleton,Nat.mul_succ]
-      omega
-  obtain ⟨i,eq⟩ := hit (p ++ s)
-  obtain ⟨j,pre,len⟩ := walk s i
-  rw [eq] at pre len
-  rw [advice_len,List.length_append,Nat.succ_mul] at len
-  exact ⟨_,Finset.mem_image_of_mem _ (Finset.mem_univ j),pre,by omega⟩
+  refine ⟨_,c,LinkedMenu.prefixMenu (u := u) ⟨empty,hit,fun p a i => ?_⟩⟩
+  let d := probe.value (p ++ [a])
+  refine ⟨parent d i,emit d i,?_,link d i p a rfl⟩
+  exact (Finset.le_sup (f := fun x : X × I => (emit x.1 x.2).length)
+    (Finset.mem_univ (d,i))).trans (Nat.le_succ _)
 
 private theorem diary_snoc [Alphabet Δ] (probe : A.RtProbe Δ) (p : Word α) (a : α) :
     probe.disclosure (p ++ [a]) = probe.disclosure p ++ [probe.value (p ++ [a])] := by
