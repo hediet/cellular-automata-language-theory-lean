@@ -12,7 +12,8 @@ The final one distinguishes trailing zeros of the answer from padding.
 
 Only the guard depends on the given advice. It checks the header
 against the certificate, the overall size and the expansion length.
-The exact order of the filler bits after the first zero is immaterial.
+All-zero answers take the blank branch so that the delimiter cannot
+make a blank answer look live. The order of the remaining filler is immaterial.
 -/
 
 namespace CellularAutomata.Chunks.BinaryGuard
@@ -146,8 +147,9 @@ variable {A : Advice Bool Bool} {r : ℕ}
 
 private def ok (r : ℕ) (A : Advice Bool Bool) (t : Word Event) :=
   let z := t.flatMap data
-  z ∈ A.graph_language ∧ t.flatMap raw = header r (z.map Prod.fst) ∧
-  t.length = size r z.length ∧ (t.flatMap emit).length = t.length
+  (z ∈ A.graph_language ∧ z.map Prod.snd ≠ List.replicate z.length false) ∧
+    t.flatMap raw = header r (z.map Prod.fst) ∧
+    t.length = size r z.length ∧ (t.flatMap emit).length = t.length
 
 private def guard (r : ℕ) (A : Advice Bool Bool) : Language Bool := {v | ok r A (log v)}
 
@@ -181,7 +183,10 @@ private theorem guard_rt (graph : A.graph_language ∈ ℒ (CA_rt Pair)) (r : �
           add_comm _ (2*r+21),List.replicate_add]
     rw [same,← List.replicate_succ',List.replicate_inj]
     simp [size]
-  have checked : Test (ok r A) := ((Test.iff_rt.mpr graph).flatMap data).conj
+  have live : Test fun z : Word Pair => z.map Prod.snd ≠ List.replicate z.length false := by
+    refine (Test.equal (fun x : Pair => [x.2]) (fun _ => [false])).neg.congr fun z => ?_
+    rw [← List.map_eq_flatMap,← List.map_eq_flatMap,List.map_const']
+  have checked : Test (ok r A) := (((Test.iff_rt.mpr graph).conj live).flatMap data).conj
     (first.conj (len.conj (Test.iff_rt.mpr (Balance.length_rt emit))))
   exact Test.iff_rt.mp ((checked.read (two_stage_is_rt_closed T)).congr (fun v => by rw [eq]))
 
@@ -197,19 +202,21 @@ theorem wide (graph : A.graph_language ∈ ℒ (CA_rt Pair)) (r : ℕ) :
 
 theorem cases_advice (r : ℕ) (A : Advice Bool Bool) (v : Bits) :
     advice r A v = List.replicate v.length false ∨
-    ∃ w, header r w <+: v ∧ v.length = size r w.length ∧ advice r A v = padded r (A w) := by
+    ∃ w, header r w <+: v ∧ v.length = size r w.length ∧
+      A w ≠ List.replicate w.length false ∧ advice r A v = padded r (A w) := by
   classical
   by_cases valid : v ∈ guard r A
   · obtain ⟨T,eq⟩ := trace
     have n : (log v).length = v.length := by rw [← eq,advice_len]
-    have ⟨graph,first,len,balanced⟩ := valid
+    have ⟨⟨graph,live⟩,first,len,balanced⟩ := valid
     let z := (log v).flatMap data
     have proj : z.map Prod.snd = A (z.map Prod.fst) := graph
     obtain ⟨pre,_,_,out⟩ := shape .ready v
     change (log v).flatMap raw <+: v at pre
     rw [first] at pre
     rw [n] at len balanced
-    refine .inr ⟨z.map Prod.fst,pre,by rw [List.length_map];exact len,?_⟩
+    refine .inr ⟨z.map Prod.fst,pre,by rw [List.length_map];exact len,
+      by rw [← proj,List.length_map];exact live,?_⟩
     simp only [advice,ite_eq_left valid,padded,← proj,List.length_map]
     have h : (log v).flatMap emit = z.map Prod.snd ∨
         ∃ k, (log v).flatMap emit = z.map Prod.snd ++ true :: List.replicate k false :=
@@ -290,11 +297,14 @@ private theorem code_log (r : ℕ) (z : Word Pair) (pos : 0 < z.length) :
   have nothing (v : Bits) : v.flatMap (fun _ => ([] : Bits)) = [] := by simp
   simp [← List.map_eq_flatMap,nothing,List.replicate_succ]
 
-/-- Every nonempty input has a checked completion. Only its length
+/-- Every live input has a checked completion. Only its length
 matters, not the particular certificate bits used to achieve it. -/
-theorem complete (r : ℕ) (A : Advice Bool Bool) (w : Bits) (ne : w ≠ []) :
+theorem complete (r : ℕ) (A : Advice Bool Bool) (w : Bits)
+    (live : A w ≠ List.replicate w.length false) :
     ∃ t : Bits, t.length = (r+10)*w.length ∧
       advice r A (header r w ++ t) = padded r (A w) := by
+  have ne : w ≠ [] := fun e => live (List.length_eq_zero_iff.mp (by simp [e]) |>.trans
+    (by simp [e]))
   let z := w ⨂ A w
   have first : z.map Prod.fst = w := List.map_fst_zip (A.len w).ge
   have len : z.length = w.length := by rw [← List.length_map (f := Prod.fst),first]
@@ -314,7 +324,8 @@ theorem complete (r : ℕ) (A : Advice Bool Bool) (w : Bits) (ne : w ≠ []) :
       rw [← eq,advice_len,size_ok]
     change ok r A _
     simp only [ok,cert,head,first,l,out,true_and]
-    refine ⟨(A.zip_mem_graph_language_iff w _ (A.len w)).mpr rfl,?_⟩
+    refine ⟨⟨(A.zip_mem_graph_language_iff w _ (A.len w)).mpr rfl,
+      by rw [snd,len];exact live⟩,?_⟩
     simp only [padded,List.length_append,List.length_cons,List.length_replicate,advice_len,size,len]
     ring
   exact ⟨tail r z,n,by simp only [advice,ite_eq_left valid,out]⟩
