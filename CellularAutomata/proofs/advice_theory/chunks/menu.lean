@@ -23,6 +23,20 @@ def Chunks.GuessAt [Alphabet α] (g : Word α → Word β) (c : ℕ) : Prop :=
   ∃ (X : Type) (_ : Alphabet X) (T : TwoStageAdvice α X) (f : X → Word β),
     (∀ x, (f x).length ≤ c+1) ∧ ∀ w, (T.advice w).flatMap f = g w
 
+theorem Chunks.prefix_of_pieces {X : Type} {v : Word X} {f : X → Word β} {p s : Word α}
+    (width : ∀ x, (f x).length ≤ c+1) (len : v.length = (p ++ s).length)
+    (eq : v.flatMap f = A (p ++ s)) :
+    (v.take p.length).flatMap f <+: A (p ++ s) ∧
+      p.length - c*s.length ≤ ((v.take p.length).flatMap f).length := by
+  have split : (v.take p.length).flatMap f ++ (v.drop p.length).flatMap f = A (p ++ s) := by
+    rw [← List.flatMap_append,List.take_append_drop,eq]
+  refine ⟨⟨_,split⟩,?_⟩
+  have tail := flatMap_length_le f width (v.drop p.length)
+  rw [List.length_drop,len,List.length_append,Nat.add_sub_cancel_left,Nat.succ_mul] at tail
+  have size := congrArg List.length split
+  rw [List.length_append,advice_len,List.length_append] at size
+  omega
+
 abbrev Advice.IsChunkedAt [Alphabet α] (A : Advice α β) (c : ℕ) : Prop :=
   Chunks.GuessAt A.f c
 
@@ -223,17 +237,8 @@ theorem hasPrefixMenu_of_chunks [Alphabet Γ] (T : TwoStageAdvice α Γ) (f : Γ
   intro p
   refine ⟨(possible_advice_prefixes T p).image (List.flatMap f),
     Finset.card_image_le.trans (two_stage_restriction_cardinality T p),fun s => ?_⟩
-  let tail := (T.advice (p ++ s)).drop p.length
-  have split : (rel_repr T.advice p s).flatMap f ++ tail.flatMap f = A (p ++ s) := by
-    unfold tail rel_repr
-    rw [← List.flatMap_append,List.take_append_drop,run]
-  refine ⟨_,Finset.mem_image.mpr ⟨_,two_stage_advice_in_possible T p s,rfl⟩,⟨_,split⟩,?_⟩
-  have bound : (tail.flatMap f).length ≤ (c+1)*s.length := by
-    simpa [tail] using Chunks.flatMap_length_le f width tail
-  have len := congrArg List.length split
-  rw [List.length_append,advice_len,List.length_append] at len
-  rw [Nat.succ_mul] at bound
-  omega
+  exact ⟨_,Finset.mem_image.mpr ⟨_,two_stage_advice_in_possible T p s,rfl⟩,
+    Chunks.prefix_of_pieces width (advice_len ..) (run _)⟩
 
 theorem IsChunkedAt.prefixMenu (h : A.IsChunkedAt c) : ∃ K, A.HasPrefixMenu K c := by
   obtain ⟨X,inst,T,f,width,run⟩ := h
