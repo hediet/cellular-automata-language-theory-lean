@@ -14,7 +14,7 @@ namespace CellularAutomata.UniformLocal
 
 variable {α Γ R S : Type}
 
-private theorem fill_twice (t : Term (α ⊕ R)) (f : R → Term (α ⊕ S))
+theorem Term.fill_twice (t : Term (α ⊕ R)) (f : R → Term (α ⊕ S))
     (g : S → Term (α ⊕ Empty)) :
     (t.fill f).fill g = t.fill (fun i => (f i).fill g) := by
   induction t with
@@ -123,7 +123,7 @@ theorem plan_advance (row : Fin 3 → T.Symbolic Empty) (i : T.Request) :
   have sub : T.plan (T.advance row) i = t.fill f := by
     rcases i with _|(_|i)
     · rfl
-    · exact (fill_twice (T.read (T.step d).1) (T.step d).2 f).symm
+    · exact (Term.fill_twice (T.read (T.step d).1) (T.step d).2 f).symm
     · rfl
   rw [sub]
   exact Term.spine_fill f t

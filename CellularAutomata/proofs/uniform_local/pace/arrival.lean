@@ -162,4 +162,31 @@ theorem search_spec {t : ℕ} {p : ℤ} {i : T.Slot} {v : Word β}
   obtain ⟨h,hit,fits⟩ := hit
   exact ((correct T C w t p inside).2.2 i).finish hit fits (bound T _ w hit fits)
 
+theorem search_center {P : T.Slot → Prop} (tracks : T.Tracks P) {i : T.Slot} (ok : P i)
+    {t : ℕ} {x : Fin 2 × X} (link : ((search T C).comp w (t+1) 0 i).1 = some x) :
+    ∃ j, P j ∧ x = (0,C.comp w t 0 j) := by
+  let f := fun d => state T C w t (move d)
+  let g := fun j : Fin 3 × T.Slot =>
+    let s := (f j.1).2.2 j.2
+    if j.1 = dir (f 1).2.1 then s else
+      name (skip (f 1).2.1 j.1 (f j.1).2.1,C.comp w t (move j.1) j.2) s
+  let Q := fun z : Fin 2 × X => ∃ j, P j ∧ z = (0,C.comp w t 0 j)
+  let s := fun d => (f d).1
+  have marked (j : Fin 3 × T.Slot) (hj : j.1 = 1 ∧ P j.2) (b) :
+      ∃ a, (g j).2.2 b = some a ∧ ∀ z, a.1 = some z → Q z := by
+    obtain ⟨d,j⟩ := j
+    obtain ⟨rfl,hj⟩ : d = 1 ∧ P j := hj
+    have diff : (1 : Fin 3) ≠ dir (f 1).2.1 := by unfold dir;split <;> decide
+    simp only [g,ite_eq_right diff,name,Option.some.injEq]
+    refine ⟨_,rfl,fun z eq => ⟨j,hj,?_⟩⟩
+    simpa [skip,move] using eq.symm
+  obtain ⟨a,found,good⟩ := middle_first (tracks.step s i ok) g Q marked
+    (Fin.last (budget T)) (middle_bound T s i)
+  change (finish ((state T C w (t+1) 0).2.2 i)).1 = some x at link
+  rw [step] at link
+  simp only [zero_add] at link
+  change (finish (reduce g ((T.step s).2 i))).1 = some x at link
+  rw [finish,found,Option.getD_some] at link
+  exact good x link
+
 end CellularAutomata.UniformLocal.Diagonal

@@ -28,6 +28,10 @@ def cost (c : R → ℕ) : Term (Option β ⊕ R) → ℕ
   | .leaf (.inr j) => c j
   | .node l m _ => min (cost c l) (cost c m) + 1
 
+def middle {γ : Type} : Term γ → ℕ
+  | .leaf _ => 0
+  | .node _ m _ => middle m + 1
+
 variable (T : Table (Option α) (Option β)) (d : Fin 3) (w : Word α)
 
 def distance : ℕ → ℤ → T.Slot → ℕ
@@ -125,6 +129,33 @@ private theorem size (t : ℕ) (p : ℤ) : (board T d w t p).card ≤ width T :=
       (f := fun s => (expressions T (T.step s).2).card) (Finset.mem_univ _))
 
 def budget := 2 * width T
+
+theorem middle_bound (s : Fin 3 → T.Control) (i : T.Slot) :
+    middle ((T.step s).2 i) ≤ budget T := by
+  have sub (u : Term (Option β ⊕ Fin 3 × T.Slot)) :
+      ∀ j ≤ middle u, ∃ y ∈ u.nodes, middle y = j := by
+    induction u with
+    | leaf x =>
+      intro j le
+      exact ⟨_,Term.mem_nodes _,(Nat.eq_zero_of_le_zero le).symm⟩
+    | node l m r _ ih _ =>
+      intro j le
+      rcases eq_or_lt_of_le le with rfl|lt
+      · exact ⟨_,Term.mem_nodes _,rfl⟩
+      obtain ⟨y,mem,h⟩ := ih j (Nat.le_of_lt_succ lt)
+      exact ⟨y,by simp [Term.nodes,mem],h⟩
+  let u := (T.step s).2 i
+  have inc : Finset.range (middle u+1) ⊆ (expressions T (T.step s).2).image middle := by
+    intro j hj
+    obtain ⟨y,mem,h⟩ := sub u j (Nat.le_of_lt_succ (Finset.mem_range.mp hj))
+    exact Finset.mem_image.mpr ⟨y,Finset.mem_biUnion.mpr ⟨i,Finset.mem_univ _,mem⟩,h⟩
+  have small := (Finset.card_le_card inc).trans Finset.card_image_le
+  rw [Finset.card_range] at small
+  have le := Finset.le_sup (f := fun d => (expressions T (T.step d).2).card)
+    (Finset.mem_univ s)
+  unfold budget width
+  unfold u at small
+  omega
 
 theorem bound {h t : ℕ} {v : Word β} {p : ℤ} {i : T.Slot}
     (hit : ((T.run w t p).2 i).close = tip h v)

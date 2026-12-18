@@ -96,7 +96,7 @@ private theorem follow {m : ℕ} {x : X} {v : Word β} {b : ℕ} (path : Path f 
     change play (step K) f (m+1+d.val) (ready K y 0 d s) ++ unpack z = _
     rw [delay,eq]
 
-private theorem later_zero (x : X) (m n : ℕ) (le : n ≤ m) : later f x m n = 0 := by
+theorem later_zero (x : X) (m n : ℕ) (le : n ≤ m) : later f x m n = 0 := by
   induction n with
   | zero => rfl
   | succ n ih => simp [later,ih (by omega),show ¬m ≤ n by omega]

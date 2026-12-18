@@ -64,18 +64,38 @@ def literal (a : Option β) : Summary k β X :=
 def name (x : X) (s : Summary k β X) : Summary k β X :=
   (s.1,s.2.1,fun _ => some (some x,pack _ []))
 
+/-- Prefer the middle whenever there is room. In particular a stationary
+middle chain is never displaced by an equally usable side reference. -/
 def join (l m r : Summary k β X) : Summary k β X :=
   (r.1,pack _ (unpack l.2.1 ++ m.1.toList ++ r.1.toList),fun b =>
     if b.val = 0 then none else
       let j : Fin (k+1) := ⟨b.val-1,by omega⟩
-      match l.2.2 j with
-      | some a => some (add a (m.1.toList ++ r.1.toList))
-      | none => (m.2.2 j).map fun a => add a r.1.toList)
+      match m.2.2 j with
+      | some a => some (add a r.1.toList)
+      | none => (l.2.2 j).map fun a => add a (m.1.toList ++ r.1.toList))
 
 def reduce (f : R → Summary k β X) : Term (Option β ⊕ R) → Summary k β X
   | .leaf (.inl a) => literal a
   | .leaf (.inr i) => f i
   | .node l m r => join (reduce f l) (reduce f m) (reduce f r)
+
+theorem middle_first {F : R → Prop} {u : Term (Option β ⊕ R)} (h : u.follows F)
+    (g : R → Summary k β X) (Q : X → Prop)
+    (ok : ∀ i, F i → ∀ b, ∃ a, (g i).2.2 b = some a ∧ ∀ x, a.1 = some x → Q x)
+    (b : Fin (k+1)) (room : middle u ≤ b.val) :
+    ∃ a, (reduce g u).2.2 b = some a ∧ ∀ x, a.1 = some x → Q x := by
+  induction u generalizing b with
+  | leaf x =>
+    cases x with
+    | inl => exact ⟨_,rfl,fun _ e => nomatch e⟩
+    | inr i => exact ok i h b
+  | node l m r _ ih _ =>
+    rw [middle] at room
+    let j : Fin (k+1) := ⟨b.val-1,by omega⟩
+    obtain ⟨a,eq,good⟩ := ih h j (by unfold j;dsimp;omega)
+    unfold j at eq
+    exact ⟨add a (reduce g r).1.toList,by simp only
+      [reduce,join,ite_eq_right (show b.val ≠ 0 by omega),eq],good⟩
 
 structure Valid (P : X → Word β → Prop) (t : Term (Option β)) (c : ℕ)
     (s : Summary k β X) : Prop where
@@ -146,13 +166,13 @@ private theorem good_join {l m r : Term (Option β)} {a b e : ℕ}
     · simp_all
     next nz =>
       let j : Fin (k+1) := ⟨u.val-1,by omega⟩
-      have left := hl.found j
-      cases eq : x.2.2 j <;> rw [eq] at left
-      · simp only [Option.isSome_none,Bool.false_eq_true,false_iff] at left
-        simp only [Option.isSome_map,hm.found]
-        unfold j at left;dsimp at left;omega
-      · simp only [Option.isSome_some,true_iff] at left ⊢
-        unfold j at left;dsimp at left;omega
+      have mid := hm.found j
+      cases eq : y.2.2 j <;> rw [eq] at mid
+      · simp only [Option.isSome_none,Bool.false_eq_true,false_iff] at mid
+        simp only [Option.isSome_map,hl.found]
+        unfold j at mid;dsimp at mid;omega
+      · simp only [Option.isSome_some,true_iff] at mid ⊢
+        unfold j at mid;dsimp at mid;omega
   · rintro (_|h) v hit fits u out eq
     · contradiction
     rw [tip,Term.node.injEq] at hit
@@ -167,21 +187,21 @@ private theorem good_join {l m r : Term (Option β)} {a b e : ℕ}
       let j : Fin (k+1) := ⟨u.val-1,by omega⟩
       have val : j.val+1 = u.val := by unfold j;dsimp;omega
       rw [hm.last,hr.last,tip_last,tip_last] at eq
-      cases left : x.2.2 j with
+      cases mid : y.2.2 j with
       | some i =>
-        rw [left] at eq
+        rw [mid] at eq
         cases eq
+        obtain ⟨sol,len⟩ := hm.read rfl (by simp;omega) j i mid
+        constructor
+        · simpa only [snoc] using sol.add v.getLast?.toList (by omega)
+        · simp only [add,unpack_pack,List.length_take,List.length_append];omega
+      | none =>
+        rw [mid] at eq
+        obtain ⟨i,left,rfl⟩ := Option.map_eq_some_iff.mp eq
         obtain ⟨sol,len⟩ := hl.read rfl (by simp;omega) j i left
         constructor
         · simpa only [← List.append_assoc,snoc] using sol.add
             (v.dropLast.getLast?.toList ++ v.getLast?.toList) (by rw [List.length_append];omega)
-        · simp only [add,unpack_pack,List.length_take,List.length_append];omega
-      | none =>
-        rw [left] at eq
-        obtain ⟨i,right,rfl⟩ := Option.map_eq_some_iff.mp eq
-        obtain ⟨sol,len⟩ := hm.read rfl (by simp;omega) j i right
-        constructor
-        · simpa only [snoc] using sol.add v.getLast?.toList (by omega)
         · simp only [add,unpack_pack,List.length_take,List.length_append];omega
 
 theorem good_reduce {f : R → Term (Option β ⊕ Empty)} {g : R → Summary k β X}
