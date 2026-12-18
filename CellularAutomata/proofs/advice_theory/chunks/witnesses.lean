@@ -1,4 +1,4 @@
-import CellularAutomata.proofs.advice_theory.chunks.observable
+import CellularAutomata.proofs.advice_theory.chunks.forecasts
 import CellularAutomata.proofs.advice_theory.packet_restarts.skew
 import CellularAutomata.proofs.constructions.right_quotient_rt
 
@@ -118,14 +118,6 @@ namespace Witnesses
 
 variable [Alphabet α] [Alphabet β] [Alphabet I]
 
-private def equal (B D : Advice α β) (b : B.rt_closed) (d : D.rt_closed) : CA_rt α :=
-  (rt_closed_implies_weak_rt_closed b).map (D.graphCa d)
-
-private theorem equal_spec (B D : Advice α β) (b : B.rt_closed) (d : D.rt_closed)
-    (p : Word α) : p ∈ (equal B D b d).L ↔ B p = D p := by
-  rw [equal,(rt_closed_implies_weak_rt_closed b).spec]
-  exact D.graphCa_accepts_zip_iff d p (B p) (by simp)
-
 omit [Alphabet α] in
 private theorem trace_snoc {X : Type} [Alphabet X] (C : CArtTransducer α X)
     (p : Word α) (a : α) :
@@ -136,82 +128,17 @@ private theorem trace_snoc {X : Type} [Alphabet X] (C : CArtTransducer α X)
   rw [List.take_of_length_le size.le,LCellAutomaton.scan_temporal_independence] at split
   simpa only [trace_rt,List.getElem_map,List.getElem_range] using split
 
-private theorem last (B : Advice α β) (b : B.rt_closed) (p : Word α) (a : α) :
-    let C := B.last_symbol_probe.cart (rt_closed_implies_weak_rt_closed b)
-    (B.fixedFuture [a]) p ++ [C.trace (p ++ [a]) p.length] = B (p ++ [a]) := by
-  intro C
-  have h := B.last_symbol_probe.cart_trace_spec (rt_closed_implies_weak_rt_closed b) (p ++ [a])
-  have l := congrArg (fun w => w[p.length]?) h
-  simp only [trace_rt,RtProbe.disclosure,FreeProbe.disclosure,List.getElem?_map,
-    List.length_append,List.length_singleton,List.getElem?_range (Nat.lt_succ_self _),
-    Option.map_some,Option.some.injEq,List.take_of_length_le (by simp :
-      (p ++ [a]).length ≤ p.length + 1)] at l
-  have ne : B (p ++ [a]) ≠ [] := by simp
-  change (B (p ++ [a])).take p.length ++
-    [(B.last_symbol_probe.cart _).trace (p ++ [a]) p.length] = _
-  rw [l]
-  simpa [last_symbol_probe,List.getLast?_eq_getLast_of_ne_nil ne] using
-    List.take_append_getLast? (B (p ++ [a]))
-
-private noncomputable def pick (test : I → Bool) : I :=
-  if h : ∃ j, test j then h.choose else default
-
-private theorem picked {test : I → Bool} (h : ∃ j, test j) : test (pick test) := by
-  rw [pick,dite_eq_left h]
-  exact h.choose_spec
-
-/-- The parent need not be given in advance. The previous tick has tested
-all possible new letters and all pairs of entries in parallel. -/
-private theorem table (B : I → Advice α β) (cl : ∀ i, (B i).rt_closed)
-    (prev : ∀ p a i, ∃ j, B j p = ((B i).fixedFuture [a]) p) :
-    ∃ C : CArtTransducer α (I → I × β), ∀ (p : Word α) (a : α) (i : I),
-      let d := C.trace (word_to_config (p ++ [a])) p.length i
-      B i (p ++ [a]) = B d.1 p ++ [d.2] := by
-  let E := fun x : α × I × I => equal (B x.2.2) ((B x.2.1).fixedFuture [x.1])
-    (cl _) (fixedFuture_rt_closed (cl _) _)
-  let tests := ProdCA fun x => (E x).toCellAutomaton
-  let letters := ProdCA fun i => (B i).last_symbol_probe.cart (rt_closed_implies_weak_rt_closed (cl i))
-  let C := (ca_trace_id_word α ⨂ lag 1 tests ⨂ letters).map_project
-    (fun d i => (pick (fun j => d.2.1 (d.1,i,j)),d.2.2 i))
-  refine ⟨C,fun p a i => ?_⟩
-  have raw_eq := trace_snoc (ca_trace_id_word α) p a
-  simp only [ca_trace_id_scan_temporal,id_eq,List.append_cancel_left_eq,List.cons.injEq,
-    and_true] at raw_eq
-  simp only [C,trace_of_map_project,Function.comp_apply,ca_zip_trac,← raw_eq,lag_trace]
-  let test := fun j => tests.trace (p ++ [a]) (p.length-1) (a,i,j)
-  have parent : B (pick test) p = ((B i).fixedFuture [a]) p := by
-    by_cases pos : p = []
-    · simp [pos]
-    have ok (j : I) : test j ↔ B j p = ((B i).fixedFuture [a]) p := by
-      have short : p.length-1 < p.length := by have := List.length_pos_of_ne_nil pos;omega
-      have same : tests.trace (p ++ [a]) (p.length-1) = tests.trace p (p.length-1) :=
-        congrArg tests.project (LCellAutomaton.scan_temporal_independence_at_0 tests p [a] _ short)
-      rw [show test j = tests.trace p (p.length-1) (a,i,j) from congrFun same _,trace_eq_comp]
-      unfold tests
-      rw [ProdCA.comp]
-      exact equal_spec _ _ _ _ _
-    obtain ⟨j,hj⟩ := prev p a i
-    exact (ok _).mp (picked ⟨j,(ok j).mpr hj⟩)
-  change B i (p ++ [a]) = B (pick test) p ++ [letters.trace (p ++ [a]) p.length i]
-  rw [parent,trace_eq_comp]
-  unfold letters
-  rw [ProdCA.comp]
-  exact (last (B i) (cl i) p a).symm
-
 theorem twoStage (B : I → Advice α β) (cl : ∀ i, (B i).rt_closed)
     (prev : ∀ p a i, ∃ j, B j p = ((B i).fixedFuture [a]) p) (i : I) :
     Nonempty (B i).IsTwoStageAdvice := by
-  obtain ⟨C,step⟩ := table B cl prev
-  let M : FiniteStateTransducer (I → I × β) β :=
-    ⟨I × β,fun q d => d q.1,(i,default),Prod.snd⟩
-  refine ⟨⟨⟨_,C,M⟩,advice_eq_iff (funext fun w => ?_)⟩⟩
-  suffices ∀ q : M.Q, M.scanr_q q (C.trace_rt w) = B q.1 w from this M.q0
-  induction w using List.reverseRecOn with
-  | nil => intro q;simp [scanr_q]
-  | append_singleton p a ih =>
-    intro q
-    rw [trace_snoc,scanr_q_append,ih]
-    exact (step p a q.1).symm
+  refine twoStage_iff_closed_and_prefixCover.mpr
+    ⟨⟨cl i⟩,I,inferInstance,B,fun j => ⟨cl j⟩,fun p s => ?_⟩
+  induction s using List.reverseRecOn generalizing i with
+  | nil => exact ⟨i,(rel_repr_nil p).symm⟩
+  | append_singleton s a ih =>
+    obtain ⟨j,eq⟩ := prev (p ++ s) a i
+    obtain ⟨k,h⟩ := ih j
+    exact ⟨k,by simpa [rel_repr,eq,fixedFuture,List.take_take] using h⟩
 
 end Witnesses
 
@@ -245,17 +172,12 @@ finitely many fixed suffixes. No effective choice is needed. -/
 theorem HasFiniteWitnesses.twoStage (h : A.HasFiniteWitnesses) (cl : A.rt_closed) :
     Nonempty A.IsTwoStageAdvice := by
   obtain ⟨m,hit⟩ := h
-  let I := ↥(insert [] m)
-  let e : I := ⟨[],Finset.mem_insert_self ..⟩
-  let : Inhabited I := ⟨e⟩
-  let B := fun i : I => A.fixedFuture i.val
-  have same : B e = A := advice_eq_iff (funext fun p => rel_repr_nil p)
-  rw [← same]
-  apply Witnesses.twoStage B (fun i => fixedFuture_rt_closed cl i.val)
-  intro p a i
-  obtain ⟨z,hz,eq⟩ := hit p (a :: i.val)
-  refine ⟨⟨z,Finset.mem_insert_of_mem hz⟩,?_⟩
-  simpa [B,fixedFuture,rel_repr,List.take_take] using eq.symm
+  obtain ⟨z,hz,_⟩ := hit [] []
+  let : Inhabited ↥m := ⟨⟨z,hz⟩⟩
+  refine twoStage_iff_closed_and_prefixCover.mpr ⟨⟨cl⟩,↥m,inferInstance,
+    fun i => A.fixedFuture i.val,fun i => ⟨fixedFuture_rt_closed cl _⟩,fun p s => ?_⟩
+  obtain ⟨t,ht,eq⟩ := hit p s
+  exact ⟨⟨t,ht⟩,eq.symm⟩
 
 theorem HasFiniteWitnesses.chunked_iff_closed_and_menu (h : A.HasFiniteWitnesses) :
     A.IsChunked ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c := by

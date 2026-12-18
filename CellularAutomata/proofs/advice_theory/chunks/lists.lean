@@ -1,5 +1,4 @@
-import CellularAutomata.proofs.advice_theory.chunks.cuts
-import CellularAutomata.proofs.advice_theory.chunks.edits
+import CellularAutomata.proofs.advice_theory.chunks.forecasts
 import CellularAutomata.proofs.uniform_local.pace.values
 
 /-!
@@ -12,7 +11,7 @@ words. No test identifies that slot, and neither the other slots nor
 the number of paths have a bound.
 
 Unrestricted tests give exactly plain prefix menus. With RT tests,
-strong closure suffices to recover chunks even from these lists.
+strong closure suffices to recover chunks at the original width.
 -/
 
 namespace CellularAutomata.Advice
@@ -47,6 +46,13 @@ theorem snoc (p : Word α) (a : α) (i : I) (v : Word β) :
 
 /-- All the values at the parent can follow the same edge. Appending
 the same word is injective, so a small slot has only small predecessors. -/
+theorem parent_le {p : Word α} {a : α} {i j : I} {z : Piece β c}
+    (on : b.value (p ++ [a]) (i,j,z) = true) :
+    (outputs b p j).card ≤ (outputs b (p ++ [a]) i).card := by
+  apply Finset.card_le_card_of_injOn (· ++ z.val)
+  · exact fun _ h => (snoc b _ _ _ _).mpr ⟨j,z,on,_,h,rfl⟩
+  exact fun _ _ _ _ e => List.append_cancel_right e
+
 theorem cut (p s : Word α) (i : I) (v : Word β) (hv : v ∈ outputs b (p ++ s) i) :
     ∃ j u, u ∈ outputs b p j ∧ (outputs b p j).card ≤ (outputs b (p ++ s) i).card ∧
       u <+: v ∧ v.length ≤ u.length + (c+1)*s.length := by
@@ -55,12 +61,8 @@ theorem cut (p s : Word α) (i : I) (v : Word β) (hv : v ∈ outputs b (p ++ s)
   | append_singleton s a ih =>
     rw [← List.append_assoc] at hv ⊢
     obtain ⟨j,z,on,u,mem,rfl⟩ := (snoc b _ _ _ _).mp hv
-    have size : (outputs b (p ++ s) j).card ≤ (outputs b (p ++ s ++ [a]) i).card := by
-      apply Finset.card_le_card_of_injOn (· ++ z.val)
-      · exact fun _ h => (snoc b _ _ _ _).mpr ⟨j,z,on,_,h,rfl⟩
-      exact fun _ _ _ _ e => List.append_cancel_right e
     obtain ⟨k,t,ht,small,pre,len⟩ := ih j u mem
-    refine ⟨k,t,ht,small.trans size,pre.trans (List.prefix_append ..),?_⟩
+    refine ⟨k,t,ht,small.trans (parent_le b on),pre.trans (List.prefix_append ..),?_⟩
     rw [List.length_append,List.length_append,List.length_singleton,Nat.mul_succ]
     have := z.property
     omega
@@ -128,16 +130,47 @@ theorem prefixMenu_iff_lists :
 
 variable [Alphabet α]
 
+/-- The finite-value readers need not respect the desired width. Use them
+only to cover the values of small slots. Every path into a small slot
+uses only small slots, so it still witnesses the original width. -/
+theorem HasListMenuAt.forecasts (h : A.HasListMenuAt (ℒ (CA_rt α)) c) :
+    A.HasClosedForecastsAt c := by
+  obtain ⟨I,inst,b,K,test,hit⟩ := h
+  obtain ⟨tape⟩ := b.cart_of_rt_bits test
+  obtain ⟨R,fin,g,read,all⟩ := (net I β c).readers K
+  let u := fun (w : Word α) (r : R) => g r (b.disclosure w)
+  have route (w : Word α) (i : I) (v : Word β) (mem : v ∈ outputs b w i)
+      (few : (outputs b w i).card ≤ K) :
+      ∃ r, ReachableForecast c u w r ∧ u w r = v := by
+    induction w using List.reverseRecOn generalizing i v with
+    | nil =>
+      obtain ⟨r,eq⟩ := all _ i few _ mem
+      have nil : v = [] := Finset.mem_singleton.mp (show v ∈ ({[]} : Finset (Word β)) from mem)
+      exact ⟨r,(ReachableForecast.nil r).mpr (eq.trans nil),eq⟩
+    | append_singleton p a ih =>
+      obtain ⟨r,eq⟩ := all _ i few _ mem
+      obtain ⟨j,z,on,x,hx,rfl⟩ := (snoc b _ _ _ _).mp mem
+      obtain ⟨s,old,hs⟩ := ih j x hx ((parent_le b on).trans few)
+      exact ⟨r,(ReachableForecast.snoc ..).mpr ⟨s,_,old,z.property,by rw [hs];exact eq⟩,eq⟩
+  refine ⟨R,fin,u,fun w => ?_,fun r => ?_⟩
+  · obtain ⟨i,mem,few⟩ := hit w
+    exact route w i _ mem few
+  obtain ⟨X,instX,T,f,eq⟩ := read r
+  exact ⟨X,instX,_,rt_closed_compose_rt_closed _ _ tape.is_two_stage.rt_closed
+    (two_stage_is_rt_closed T),f,fun w => eq _⟩
+
+theorem listMenu_iff_rt_edits :
+    A.HasListMenuAt (ℒ (CA_rt α)) c ↔ A.HasMenuInAt (ℒ (CA_rt α)) c :=
+  ⟨fun h => closedForecasts_iff_rt_edits.mp h.forecasts, HasMenuInAt.lists⟩
+
+theorem chunkedAt_iff_closed_and_lists :
+    A.IsChunkedAt c ↔ Nonempty A.rt_closed ∧ A.HasListMenuAt (ℒ (CA_rt α)) c := by
+  rw [listMenu_iff_rt_edits,chunkedAt_iff_closed_and_menuIn_rt]
+
 theorem HasListMenu.chunked (h : A.HasListMenu (ℒ (CA_rt α)))
     (graph : A.graph_language ∈ ℒ (CA_rt (α × β))) : A.IsChunked := by
-  obtain ⟨c,I,inst,b,K,test,hit⟩ := h
-  obtain ⟨C,obs⟩ := probe_of_rt_bits A b.value test
-  have same : (C.final_output_probe A).toFreeProbe = b := congrArg FreeProbe.mk obs
-  have tape : Nonempty b.disclosure.IsTwoStageAdvice := by
-    rw [← same]
-    exact ⟨(show (C.final_output_probe A).disclosure.is_cart_advice from
-      ⟨C,advice_eq_iff (funext fun w => (C.final_output_probe_disclosure A w).symm)⟩).is_two_stage⟩
-  exact (net I β c).chunked K graph tape (fun w _ => hit w)
+  obtain ⟨_,m⟩ := h
+  exact ((listMenu_iff_rt_edits.mp m).chunked graph).chunked
 
 theorem chunked_iff_graph_and_lists :
     A.IsChunked ↔ A.graph_language ∈ ℒ (CA_rt (α × β)) ∧ A.HasListMenu (ℒ (CA_rt α)) := by
