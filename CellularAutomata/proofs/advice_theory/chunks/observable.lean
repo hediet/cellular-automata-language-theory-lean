@@ -22,16 +22,23 @@ def HasObservableMenu (A : Advice α β) : Prop :=
     ∃ (Δ : Type) (_ : Alphabet Δ) (probe : A.RtProbe Δ),
       ∀ d i, ∃ j z, ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z
 
+private theorem linked_of_updates {I : Type} [Alphabet I] [Alphabet Δ]
+    {u : Word α → I → Word β} (empty : ∀ i, u [] i = []) (hit : ∀ w, ∃ i, u w i = A w)
+    (probe : A.RtProbe Δ) (step : ∀ d i, ∃ j z, ∀ p a, probe.value (p ++ [a]) = d →
+      u (p ++ [a]) i = u p j ++ z) : ∃ c, A.LinkedMenu c u := by
+  choose parent emit link using step
+  let c := Finset.univ.sup fun x : Δ × I => (emit x.1 x.2).length
+  refine ⟨c,empty,hit,fun p a i => ?_⟩
+  let d := probe.value (p ++ [a])
+  refine ⟨parent d i,emit d i,?_,link d i p a rfl⟩
+  exact (Finset.le_sup (f := fun x : Δ × I => (emit x.1 x.2).length)
+    (Finset.mem_univ (d,i))).trans (Nat.le_succ _)
+
 theorem HasObservableMenu.prefixMenu (h : A.HasObservableMenu) :
     ∃ K c, A.HasPrefixMenu K c := by
   obtain ⟨I,inst,u,empty,hit,X,fin,probe,step⟩ := h
-  choose parent emit link using step
-  let c := Finset.univ.sup fun x : X × I => (emit x.1 x.2).length
-  refine ⟨_,c,LinkedMenu.prefixMenu (u := u) ⟨empty,hit,fun p a i => ?_⟩⟩
-  let d := probe.value (p ++ [a])
-  refine ⟨parent d i,emit d i,?_,link d i p a rfl⟩
-  exact (Finset.le_sup (f := fun x : X × I => (emit x.1 x.2).length)
-    (Finset.mem_univ (d,i))).trans (Nat.le_succ _)
+  obtain ⟨c,linked⟩ := linked_of_updates empty hit probe step
+  exact ⟨_,c,linked.prefixMenu⟩
 
 private theorem diary_snoc [Alphabet Δ] (probe : A.RtProbe Δ) (p : Word α) (a : α) :
     probe.disclosure (p ++ [a]) = probe.disclosure p ++ [probe.value (p ++ [a])] := by
@@ -58,24 +65,21 @@ theorem IsChunked.observableMenu (h : A.IsChunked) : A.HasObservableMenu := by
     rw [diary_snoc,scanr_q_append,List.flatMap_append]
     exact congrArg (_ ++ ·) (List.flatMap_singleton f _)
 
-theorem HasObservableMenu.chunked (h : A.HasObservableMenu) (closed : A.rt_closed) :
-    A.IsChunked := by
-  obtain ⟨I,inst,u,empty,hit,X,fin,probe,step⟩ := h
+theorem guesses_of_updates {I X : Type} [Alphabet I] [Alphabet X]
+    {u : Word α → I → Word β} (empty : ∀ i, u [] i = [])
+    (probe : A.RtProbe X) (C : CArtTransducer α X) (trace : ∀ w, C.trace_rt w = probe.disclosure w)
+    (step : ∀ d i, ∃ j z, ∀ p a, probe.value (p ++ [a]) = d → u (p ++ [a]) i = u p j ++ z)
+    (i : I) : Chunks.Guess (fun w => u w i) := by
   choose parent emit link using step
-  let C := probe.cart (rt_closed_implies_weak_rt_closed closed)
   let M (i : I) : FiniteStateTransducer X (I × X) :=
     { Q := I × I × X
       q0 := (i,default)
       δ q d := (parent d q.1,q.1,d)
       f := Prod.snd }
   let out := fun z : I × X => emit z.2 z.1
-  apply Fractional.restartable_iff_chunked.mp
-  apply Chunks.of_guesses (A.graph_language_in_ca_rt closed) (fun i w => u w i) _
-    (fun w _ => hit w)
-  intro i
   refine ⟨_,inferInstance,⟨_,C,M i⟩,out,fun w => ?_⟩
   change ((M i).scanr (C.trace_rt w)).flatMap out = _
-  rw [RtProbe.cart_trace_spec]
+  rw [trace]
   suffices ∀ q : (M i).Q, ((M i).scanr_q q (probe.disclosure w)).flatMap out = u w q.1 from
     this (M i).q0
   induction w using List.reverseRecOn with
@@ -84,6 +88,21 @@ theorem HasObservableMenu.chunked (h : A.HasObservableMenu) (closed : A.rt_close
     intro q
     rw [diary_snoc,scanr_q_append,List.flatMap_append,ih,link _ q.1 p a rfl]
     exact congrArg (_ ++ ·) (List.flatMap_singleton out _)
+
+theorem HasObservableMenu.guesses (h : A.HasObservableMenu) (cl : A.weak_rt_closed) :
+    ∃ (I : Type) (_ : Alphabet I) (c : ℕ) (u : Word α → I → Word β),
+      A.LinkedMenu c u ∧ ∀ i, Chunks.Guess (fun w => u w i) := by
+  obtain ⟨I,inst,u,empty,hit,X,fin,probe,step⟩ := h
+  obtain ⟨c,linked⟩ := linked_of_updates empty hit probe step
+  exact ⟨I,inst,c,u,linked,guesses_of_updates empty probe (probe.cart cl)
+    (probe.cart_trace_spec cl) step⟩
+
+theorem HasObservableMenu.chunked (h : A.HasObservableMenu) (closed : A.rt_closed) :
+    A.IsChunked := by
+  obtain ⟨I,inst,c,u,linked,g⟩ := h.guesses (rt_closed_implies_weak_rt_closed closed)
+  exact Fractional.restartable_iff_chunked.mp
+    (Chunks.of_guesses (A.graph_language_in_ca_rt closed) (fun i w => u w i) g
+      (fun w _ => linked.2.1 w))
 
 theorem chunked_iff_closed_and_observableMenu :
     A.IsChunked ↔ Nonempty A.rt_closed ∧ A.HasObservableMenu :=
