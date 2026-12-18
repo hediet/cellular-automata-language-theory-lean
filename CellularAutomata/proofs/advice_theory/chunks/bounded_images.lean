@@ -53,9 +53,25 @@ theorem RtBoundedImages.collapse {K : ℕ} (images : RtBoundedImages K) (pos : 0
   ca_rt_eq_ca_lt_of_compress2_weak_rt_closed
     (images.eliminate pos _ valid_rt valid_copy (fun _ => valid_eq))
 
+/-- Compare from the right to use just one bit of state. -/
+theorem MenuLanguage.wordOrder (X : Type) [Alphabet X] :
+    ∃ rank : Word X → Word (Fin (Fintype.card X)), Function.Injective rank ∧
+      Test fun z : Word (X × X) => rank (z.map Prod.snd) < rank (z.map Prod.fst) := by
+  let e := Fintype.equivFin X
+  let rank := fun w : Word X => (w.map e).reverse
+  refine ⟨rank,fun _ _ h => List.map_injective_iff.mpr e.injective (List.reverse_injective h),?_⟩
+  let step := fun (b : Bool) (a : X × X) =>
+    decide (e a.2 < e a.1 ∨ e a.2 = e a.1 ∧ b = true)
+  refine (Test.fold step false (· = true)).congr fun z => ?_
+  induction z using List.reverseRecOn with
+  | nil => simp [rank]
+  | append_singleton z a ih =>
+    simp [List.foldl_append,step,rank,List.cons_lt_cons_iff] at ih ⊢
+    rw [ih]
+
 /-- If there are at most `K+1` witnesses, a proposed witness has at most
 `K` strictly smaller competitors. Project those away first, then project
-the unique minimum. Compare from the right to use just one bit of state. -/
+the unique minimum. -/
 theorem RtBoundedImages.of_unique (unique : RtBoundedImages 1) (K : ℕ) : RtBoundedImages K := by
   induction K with
   | zero =>
@@ -67,20 +83,8 @@ theorem RtBoundedImages.of_unique (unique : RtBoundedImages 1) (K : ℕ) : RtBou
   | succ K ih =>
     intro X Y _ _ π L rt bound
     classical
-    let e := Fintype.equivFin X
-    let rank := fun w : Word X => (w.map e).reverse
-    have inj : Function.Injective rank :=
-      fun _ _ h => List.map_injective_iff.mpr e.injective (List.reverse_injective h)
+    obtain ⟨rank,inj,compare⟩ := wordOrder X
     let less := fun z : Word (X × X) => rank (z.map Prod.snd) < rank (z.map Prod.fst)
-    have compare : Test less := by
-      let step := fun (b : Bool) (a : X × X) =>
-        decide (e a.2 < e a.1 ∨ e a.2 = e a.1 ∧ b = true)
-      refine (Test.fold step false (· = true)).congr fun z => ?_
-      induction z using List.reverseRecOn with
-      | nil => simp [less]
-      | append_singleton z a ih =>
-        simp [List.foldl_append,step,less,rank,List.cons_lt_cons_iff] at ih ⊢
-        rw [ih]
     let pairs : Language (X × X) := {z | z.map Prod.fst ∈ L ∧ z.map Prod.snd ∈ L ∧
       (z.map Prod.snd).map π = (z.map Prod.fst).map π ∧ less z}
     have check : pairs ∈ ℒ (CA_rt (X × X)) := by

@@ -27,6 +27,96 @@ theorem RtListCover.images {K : ℕ} (lists : RtListCover K) : RtBoundedImages K
     Set.inter_eq_self_of_subset_right (fun v => sub v)
   simpa only [eq] using read L rt
 
+private theorem images_of_bounded (unique : RtBoundedImages 1)
+    {X Y : Type} [Alphabet X] [Alphabet Y] {π : X → Y} {D : Language X} {r : ℕ}
+    (rt : D ∈ ℒ (CA_rt X)) (few : BoundedFibers π D r) : ImagesIn π D (ℒ (CA_rt Y)) := by
+  intro T t
+  refine unique.of_unique r _ _ π _ ?_ ?_
+  · exact Test.iff_rt.mp ((Test.iff_rt.mpr rt).conj (Test.iff_rt.mpr t))
+  intro p
+  obtain ⟨s,le,hit⟩ := few p
+  exact ⟨s,le,fun v ok => hit v ok.1⟩
+
+private theorem has_smaller {X Y : Type} [Alphabet X] [Alphabet Y] (π : X → Y)
+    {P : Word X → Prop} (proj : Projected P) {rank : Word X → Word (Fin (Fintype.card X))}
+    (cmp : Test fun z : Word (X × X) => rank (z.map Prod.snd) < rank (z.map Prod.fst)) :
+    Projected fun w => ∃ u, P u ∧ u.map π = w.map π ∧ rank u < rank w := by
+  obtain ⟨Z,_,f,R,t,rfl⟩ := proj
+  let pair := Prod.map (id : X → X) f
+  have eq : Test fun z : Word (X × Z) =>
+      ((z.map Prod.snd).map f).map π = (z.map Prod.fst).map π := by
+    simp only [List.map_map]
+    simp only [List.map_eq_flatMap]
+    exact Test.equal _ _
+  refine (((t.pull Prod.snd).conj (eq.conj (cmp.pull pair))).project Prod.fst).congr ?_
+  intro w
+  have left (z : Word (X × Z)) : (z.map pair).map Prod.fst = z.map Prod.fst :=
+    List.map_map
+  have right (z : Word (X × Z)) : (z.map pair).map Prod.snd = (z.map Prod.snd).map f := by
+    rw [List.map_map,List.map_map]
+    rfl
+  simp only [left,right]
+  constructor
+  · rintro ⟨z,⟨ok,same,lt⟩,rfl⟩
+    exact ⟨_,⟨_,ok,rfl⟩,same,lt⟩
+  rintro ⟨_,⟨v,ok,rfl⟩,same,lt⟩
+  have len : v.length = w.length := by simpa using congrArg List.length same
+  refine ⟨w ⨂ v,?_⟩
+  rw [List.map_fst_zip len.ge,List.map_snd_zip len.le]
+  exact ⟨⟨ok,same,lt⟩,rfl⟩
+
+/-- Cover the nonminimum answers first. Removing even a *superset* of
+them leaves at most one answer, and the removal is an RT test. -/
+theorem RtListCover.of_unique (lists : RtListCover 1) (K : ℕ) : RtListCover K := by
+  induction K with
+  | zero =>
+    intro X Y _ _ π L proj bound
+    apply lists _ _ π L proj
+    intro w
+    obtain ⟨t,size,hit⟩ := bound w
+    exact ⟨t,size.trans (Nat.zero_le _),hit⟩
+  | succ K ih =>
+    intro X Y _ _ π L proj bound
+    classical
+    obtain ⟨rank,inj,cmp⟩ := wordOrder X
+    let rest : Language X := {w | w ∈ L ∧ ∃ u ∈ L, u.map π = w.map π ∧ rank u < rank w}
+    have few : BoundedFibers π rest K := by
+      intro p
+      obtain ⟨t,size,hit⟩ := bound p
+      by_cases live : t.Nonempty
+      · obtain ⟨v,hv,lo⟩ := t.exists_min_image rank live
+        refine ⟨t.erase v,Nat.le_of_lt_succ ((Finset.card_erase_lt_of_mem hv).trans_le size),?_⟩
+        rintro w ⟨ok,u,yes,same,lt⟩ rfl
+        exact Finset.mem_erase.mpr ⟨by
+          rintro rfl
+          exact not_lt.mpr (lo _ (hit u yes same)) lt,hit w ok rfl⟩
+      exact ⟨∅,by simp,fun v ok eq => (live ⟨v,hit v ok.1 eq⟩).elim⟩
+    obtain ⟨r,B,sub,rt,fewB,_⟩ := ih _ _ π rest (proj.conj (has_smaller π proj cmp)) few
+    let first : Language X := {w | w ∈ L ∧ w ∉ B}
+    have one : BoundedFibers π first 1 := by
+      intro p
+      by_cases live : p ∈ List.map π '' first
+      · obtain ⟨v,⟨yes,no⟩,rfl⟩ := live
+        refine ⟨{v},by simp,?_⟩
+        rintro w ⟨ok,out⟩ same
+        exact Finset.mem_singleton.mpr (inj (le_antisymm
+          (not_lt.mp fun lt => out (sub w ⟨ok,v,yes,same.symm,lt⟩))
+          (not_lt.mp fun lt => no (sub v ⟨yes,w,ok,same,lt⟩))))
+      exact ⟨∅,by simp,fun v ok eq => (live ⟨v,ok,eq⟩).elim⟩
+    obtain ⟨s,D,cover,test,fewD,_⟩ := lists _ _ π first
+      (proj.conj (.of_test (Test.iff_rt.mpr rt).neg)) one
+    let both : Language X := {v | v ∈ B ∨ v ∈ D}
+    have check : both ∈ ℒ (CA_rt X) :=
+      Test.iff_rt.mp ((Test.iff_rt.mpr rt).disj (Test.iff_rt.mpr test))
+    have count : BoundedFibers π both (r+s) := by
+      intro p
+      obtain ⟨a,sa,ha⟩ := fewB p
+      obtain ⟨b,sb,hb⟩ := fewD p
+      refine ⟨a ∪ b,(Finset.card_union_le ..).trans (Nat.add_le_add sa sb),?_⟩
+      exact fun v ok eq => Finset.mem_union.mpr (Or.imp (fun h => ha v h eq) (fun h => hb v h eq) ok)
+    exact ⟨_,both,fun w ok => or_iff_not_imp_left.mpr fun no => cover w ⟨ok,no⟩,
+      check,count,images_of_bounded lists.images check count⟩
+
 namespace MenuLanguage.Certificate
 
 variable {X Y Z : Type} [Alphabet X] [Alphabet Y] [Alphabet Z]
@@ -113,10 +203,6 @@ theorem listCover_of_zero_slack {K : ℕ} (collapse : ℒ (CA_rt Bool) = ℒ (CA
     (UniformLocal.letterwise_simulatable (Option.map f)).toRtClosed
   obtain ⟨r,B,sub,check,few⟩ := cover_of_chunked (π := π) (L := L) collapse f
     ((Advice.zero_slack_converse_iff_binary _).mpr claim _ _ _ cl m)
-  refine ⟨r,B,fun _ ok => sub ok,check,few,fun T t => unique.of_unique r _ _ π _ ?_ ?_⟩
-  · exact Test.iff_rt.mp ((Test.iff_rt.mpr check).conj (Test.iff_rt.mpr t))
-  intro p
-  obtain ⟨s,le,hit⟩ := few p
-  exact ⟨s,le,fun v ok => hit v ok.1⟩
+  exact ⟨r,B,fun _ ok => sub ok,check,few,images_of_bounded unique check few⟩
 
 end CellularAutomata
