@@ -147,14 +147,18 @@ theorem recover (A : Advice α β) : (copy α).compose (guard A) = A := by
   simp only [guard,ite_eq_left (valid_copy w)]
   rw [copy,Advice.zip_apply,Advice.identity_apply,List.map_fst_zip (by simp)]
 
-theorem spatial (h : (guard A).IsChunked) :
-    Nonempty (A.IsTimeAdvice (fun n => 6*n)) := by
+noncomputable def recover_time {d : ℕ} (h : (guard A).IsTimeAdvice (fun n => d*n)) :
+    A.IsTimeAdvice (fun n => (d+1)*n) := by
   have setup : (copy α).IsTimeAdvice (fun n => 1*n) := by
     simp only [one_mul]
     exact (Advice.identity_isTimeAdvice _).zip Advice.compress2_is_n_time_advice
-  have run := Spatial.sequence setup h.spatial.some
-  rw [recover,show (fun n : ℕ => 1*n + 5*n) = (fun n => 6*n) by funext n;omega] at run
-  exact ⟨run⟩
+  have run := Spatial.sequence setup h
+  rw [recover,show (fun n : ℕ => 1*n + d*n) = (fun n => (d+1)*n) by funext n;ring] at run
+  exact run
+
+theorem spatial (h : (guard A).IsChunked) :
+    Nonempty (A.IsTimeAdvice (fun n => 6*n)) :=
+  ⟨recover_time h.spatial.some⟩
 
 end CellularAutomata.Chunks.PackedCopy
 

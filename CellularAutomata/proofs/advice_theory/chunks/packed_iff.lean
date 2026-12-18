@@ -52,18 +52,6 @@ private def run (a : A.IsLtAdvice) : CArtTransducer (Tape α) (Fin 2 → β) :=
 private def row (a : A.IsLtAdvice) : Advice (Tape α) (Fin 2 → β) :=
   ⟨fun v => (List.range v.length).map fun i : ℕ => (run a).comp v (a.c*v.length) i,by simp⟩
 
-private theorem ready (a : A.IsLtAdvice) (w : Word α) (t : ℕ)
-    (enough : a.c*w.length ≤ t) :
-    (StableTransform.C a).comp w t = word_to_config (A w) := by
-  funext p
-  by_cases inside : p ∈ w.range
-  · have bounds : 0 ≤ p ∧ p < w.length := inside
-    rw [StableTransform.spec a w (by omega) t p inside,ite_eq_left enough,
-      word_to_config_apply,dite_eq_left (by rw [advice_len];exact bounds)]
-    rfl
-  rw [StableTransform.outside a w t p inside,word_to_config_apply,
-    dite_eq_right (by rw [advice_len];exact inside)]
-
 private theorem at_lane (a : A.IsLtAdvice) (w : Word α) (m : ℕ)
     (wide : w.length ≤ 2*m) (i : ℕ) (hi : i < w.length) :
     let v := (copy α w).take m
@@ -81,7 +69,7 @@ private theorem at_lane (a : A.IsLtAdvice) (w : Word α) (m : ℕ)
   change ((StableTransform.C a).comp w (2*(a.c*m)) (↑(i/2:ℕ)*2+j.val)).getD default = _
   have enough := Nat.mul_le_mul_left a.c wide
   rw [Nat.mul_left_comm] at enough
-  rw [ready a w _ enough,show (↑(i/2:ℕ):ℤ)*2+j.val = i by dsimp [j];omega,
+  rw [Spatial.ready a w _ enough,show (↑(i/2:ℕ):ℤ)*2+j.val = i by dsimp [j];omega,
     word_to_config_natcast_eq (by simpa using hi)]
   rfl
 

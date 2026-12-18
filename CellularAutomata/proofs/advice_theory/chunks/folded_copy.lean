@@ -225,17 +225,25 @@ private theorem unroll (A : Advice α β) :
     List.getElem?_eq_getElem rev]
   split_ifs <;> first | rfl | omega
 
-theorem folded_spatial (h : (folded A).IsChunked) :
-    Nonempty (A.IsTimeAdvice (fun n => 7*n)) := by
+private noncomputable def unfold_time {d : ℕ} (h : (folded A).IsTimeAdvice (fun n => d*n)) :
+    A.IsTimeAdvice (fun n => (d+2)*n) := by
   have decode : (unfoldRight β).IsNTimeAdvice :=
     ((Advice.identity_isTimeAdvice _).zip Separation.reverseAtN).map restore
-  have run := Spatial.sequence (spatial h).some decode
-  rw [unroll,show (fun n : ℕ => 6*n+n) = (fun n => 7*n) by funext n;omega] at run
-  exact ⟨run⟩
+  have run := Spatial.sequence (recover_time h) decode
+  rw [unroll,show (fun n : ℕ => (d+1)*n+n) = (fun n => (d+2)*n) by funext n;ring] at run
+  exact run
+
+theorem folded_spatial (h : (folded A).IsChunked) :
+    Nonempty (A.IsTimeAdvice (fun n => 7*n)) :=
+  ⟨unfold_time h.spatial.some⟩
 
 theorem folded_chunked_iff_lt : (folded A).IsChunked ↔ Nonempty A.IsLtAdvice :=
   ⟨fun h => ⟨Spatial.linear (folded_spatial h).some⟩,
     fun ⟨a⟩ => restartable_iff_chunked.mp (.old (folded_finite a))⟩
+
+theorem folded_lt_iff_lt : Nonempty (folded A).IsLtAdvice ↔ Nonempty A.IsLtAdvice :=
+  ⟨fun ⟨h⟩ => ⟨Spatial.linear (unfold_time (Spatial.snapshot h le_rfl))⟩,
+    fun h => (folded_chunked_iff_lt.mpr h).lt⟩
 
 end CellularAutomata.Chunks.PackedCopy
 

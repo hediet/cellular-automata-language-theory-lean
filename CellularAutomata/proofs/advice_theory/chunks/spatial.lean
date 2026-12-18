@@ -19,6 +19,26 @@ open CellAutomaton FiniteStateTransducer MarkedPrefix.LT
 variable {α β Γ : Type} [Alphabet α] [Alphabet β] [Alphabet Γ]
   {A : Advice α β} {B : Advice β Γ} {d : ℕ}
 
+theorem ready (a : A.IsLtAdvice) (w : Word α) (t : ℕ)
+    (enough : a.c*w.length ≤ t) :
+    (StableTransform.C a).comp w t = word_to_config (A w) := by
+  funext p
+  by_cases inside : p ∈ w.range
+  · have bounds : 0 ≤ p ∧ p < w.length := inside
+    rw [StableTransform.spec a w (by omega) t p inside,ite_eq_left enough,
+      word_to_config_apply,dite_eq_left (by rw [advice_len];exact bounds)]
+    rfl
+  rw [StableTransform.outside a w t p inside,word_to_config_apply,
+    dite_eq_right (by rw [advice_len];exact inside)]
+
+def snapshot (a : A.IsLtAdvice) (h : a.c ≤ d) : A.IsTimeAdvice (fun n => d*n) := by
+  refine ⟨(StableTransform.C a).map_project (·.getD default),fun w => ?_⟩
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  rw [List.getElem_map,List.getElem_range,comp_of_map_project,ready a _ _ (Nat.mul_le_mul_right _ h),
+    word_to_config_natcast_eq hi]
+  rfl
+
 def sequence {t : ℕ → ℕ} (a : A.IsTimeAdvice (fun n => d*n)) (b : B.IsTimeAdvice t) :
     (A.compose B).IsTimeAdvice (fun n => d*n + t n) := by
   let Q : QuiescentBorder := { C_orig := b.C }

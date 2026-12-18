@@ -170,8 +170,8 @@ theorem stagger_menu {K : ℕ} (h : A.HasPrefixMenu K 0) :
   · rw [same];exact List.take_prefix ..
   · rw [same];simp
 
-theorem restartable_of_stagger [Alphabet α] (h : Fractional.WithRestarts (stagger A)) :
-    Fractional.WithRestarts A := by
+theorem grouped_stagger (A : Advice (α × α) β) :
+    (grouped (stagger A)).map Prod.snd = A := by
   have eq : grouped (stagger A) = A.map (default,·) := by
     apply advice_eq_iff
     funext w
@@ -183,14 +183,14 @@ theorem restartable_of_stagger [Alphabet α] (h : Fractional.WithRestarts (stagg
     rw [List.take_of_length_le (by simp [copies,length]),
       List.take_of_length_le (by simp [spaced,length])] at full
     exact full
-  have paired := grouped_restartable h
-  rw [eq] at paired
-  have one : (A.map (fun x => ((default : β),x))).map Prod.snd = A := by
-    apply advice_eq_iff
-    funext w
-    simp
-  rw [← one]
-  exact paired.map _
+  rw [eq]
+  apply advice_eq_iff
+  funext w
+  simp
+
+theorem restartable_of_stagger [Alphabet α] (h : Fractional.WithRestarts (stagger A)) :
+    Fractional.WithRestarts A :=
+  grouped_stagger A ▸ (grouped_restartable h).map Prod.snd
 
 end PairCoding
 
@@ -198,18 +198,22 @@ namespace Advice
 
 open Fractional PairCoding Separation.Blocks
 
-private def Covers (bounds : ℕ → ℕ → Prop) (α : Type) [Alphabet α] :=
-  ∀ A : Advice α Bool, A.rt_closed → ∀ K c, bounds K c → A.HasPrefixMenu K c → WithRestarts A
+private def Covers (bounds : ℕ → ℕ → Prop)
+    (goal : ∀ (σ : Type) [Alphabet σ], Advice σ Bool → Prop) (α : Type) [Alphabet α] :=
+  ∀ A : Advice α Bool, A.rt_closed → ∀ K c, bounds K c → A.HasPrefixMenu K c → goal α A
 
-private theorem covers_all {bounds : ℕ → ℕ → Prop} (h : Covers bounds Bool)
-    (pair : ∀ σ [Alphabet σ], Covers bounds σ → Covers bounds (σ × σ))
-    {α β : Type} [Alphabet α] [Alphabet β] {A : Advice α β} (cl : A.rt_closed)
-    {K c : ℕ} (bound : bounds K c) (menu : A.HasPrefixMenu K c) : A.IsChunked := by
-  let P := fun σ => ∃ i : Alphabet σ, @Covers bounds σ i
+private theorem covers_all {bounds : ℕ → ℕ → Prop}
+    {goal : ∀ (σ : Type) [Alphabet σ], Advice σ Bool → Prop} (h : Covers bounds goal Bool)
+    (lift : ∀ {σ τ} [Alphabet σ] [Alphabet τ] {A : Advice σ Bool} (e : τ → σ),
+      goal σ A → goal τ (A.lift e))
+    (pair : ∀ σ [Alphabet σ], Covers bounds goal σ → Covers bounds goal (σ × σ))
+    (α : Type) [Alphabet α] : Covers bounds goal α := by
+  let P := fun σ => ∃ i : Alphabet σ, @Covers bounds goal σ i
   have step {σ : Type} [Alphabet σ] (s : P σ) : P (σ × σ) := by
     obtain ⟨i,cover⟩ := s
     exact ⟨@ProductAlphabet σ σ i i,@pair σ i cover⟩
   obtain ⟨σ,e,d,⟨inst,cover⟩,left⟩ := coding (P := P) ⟨_,h⟩ step α
+  intro A cl K c bound menu
   have lifted : (A.lift d).rt_closed := rt_closed_compose_rt_closed _ A
     (UniformLocal.letterwise_simulatable d).toRtClosed cl
   have eq : (A.lift d).lift e = A := by
@@ -218,11 +222,32 @@ private theorem covers_all {bounds : ℕ → ℕ → Prop} (h : Covers bounds Bo
     change A ((w.map e).map d) = _
     rw [List.map_map,left.id,List.map_id]
   rw [← eq]
+  exact lift e (cover _ lifted _ _ bound (menu.lift d))
+
+/-- A binary-output assertion transports to arbitrary finite input
+alphabets if it is stable under input relabeling and reflects staggering. -/
+theorem zero_slack_transfer {K : ℕ} (goal : ∀ (σ : Type) [Alphabet σ], Advice σ Bool → Prop)
+    (lift : ∀ {σ τ} [Alphabet σ] [Alphabet τ] {A : Advice σ Bool} (e : τ → σ),
+      goal σ A → goal τ (A.lift e))
+    (pair : ∀ {σ} [Alphabet σ] {A : Advice (σ × σ) Bool}, goal σ (stagger A) → goal _ A)
+    (bits : ∀ B : Advice Bool Bool, B.rt_closed → B.HasPrefixMenu K 0 → goal Bool B)
+    {α : Type} [Alphabet α] (A : Advice α Bool) (cl : A.rt_closed) (m : A.HasPrefixMenu K 0) :
+    goal α A := by
+  have cover : Covers (fun k c => k = K ∧ c = 0) goal Bool := by
+    rintro B closed _ _ ⟨rfl,rfl⟩ menu
+    exact bits B closed menu
+  refine covers_all cover lift ?_ α A cl _ _ ⟨rfl,rfl⟩ m
+  rintro σ _ h B closed _ _ ⟨rfl,rfl⟩ menu
+  exact pair (h _ (stagger_closed closed).some _ _ ⟨rfl,rfl⟩ (stagger_menu menu))
+
+private theorem of_tests {α β : Type} [Alphabet α] [Alphabet β] {A : Advice α β}
+    (cl : A.rt_closed) {K c : ℕ} (m : A.HasPrefixMenu K c)
+    (h : ∀ B : Advice α Bool, B.rt_closed → B.HasPrefixMenu K c → WithRestarts B) : A.IsChunked := by
   apply restartable_iff_chunked.mp
-  refine WithRestarts.lift (restartable_iff_tests.mpr fun y => ?_) e
+  refine restartable_iff_tests.mpr fun y => ?_
   let test := fun x => decide (x = y)
-  exact cover _ (rt_closed_compose_rt_closed _ _ lifted
-    (UniformLocal.letterwise_simulatable test).toRtClosed) _ _ bound ((menu.lift d).map test)
+  exact h _ (rt_closed_compose_rt_closed _ _ cl
+    (UniformLocal.letterwise_simulatable test).toRtClosed) (m.map test)
 
 theorem chunked_menu_iff_binary :
     (∀ (α β : Type) [Alphabet α] [Alphabet β] (A : Advice α β),
@@ -233,9 +258,10 @@ theorem chunked_menu_iff_binary :
   intro bits α β _ _ A
   refine ⟨IsChunked.closed_and_menu,?_⟩
   rintro ⟨⟨cl⟩,K,c,menu⟩
-  have cover : Covers (fun _ _ => True) Bool :=
+  have cover : Covers (fun _ _ => True) (fun _ _ A => WithRestarts A) Bool :=
     fun B closed k d _ m => restartable_iff_chunked.mpr (bits B closed k d m)
-  refine covers_all cover ?_ cl trivial menu
+  refine of_tests cl menu fun B closed m => covers_all cover (fun e h => h.lift e)
+    ?_ α B closed K c trivial m
   exact fun _ _ h _ closed _ _ _ m => restartable_of_serialize
     (h _ (serialize_closed closed).some _ _ trivial (serialize_menu m))
 
@@ -244,13 +270,9 @@ theorem zero_slack_converse_iff_binary (K : ℕ) :
       A.rt_closed → A.HasPrefixMenu K 0 → A.IsChunked) ↔
     (∀ A : Advice Bool Bool, A.rt_closed → A.HasPrefixMenu K 0 → A.IsChunked) := by
   refine ⟨fun all => all Bool Bool,fun bits α β _ _ A cl menu => ?_⟩
-  have cover : Covers (fun k c => k = K ∧ c = 0) Bool := by
-    rintro B closed _ _ ⟨rfl,rfl⟩ m
-    exact restartable_iff_chunked.mpr (bits B closed m)
-  refine covers_all cover ?_ cl ⟨rfl,rfl⟩ menu
-  rintro σ _ h B closed _ _ ⟨rfl,rfl⟩ m
-  exact restartable_of_stagger
-    (h _ (stagger_closed closed).some _ _ ⟨rfl,rfl⟩ (stagger_menu m))
+  exact of_tests cl menu (zero_slack_transfer (fun _ _ B => WithRestarts B)
+    (fun e h => h.lift e) restartable_of_stagger
+    (fun B closed m => restartable_iff_chunked.mpr (bits B closed m)))
 
 end Advice
 end CellularAutomata
