@@ -43,6 +43,7 @@ import CellularAutomata.proofs.advice_theory.chunks.lists
 import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
+import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.two
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
@@ -1565,6 +1566,19 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+open Advice.Smoothing in
+/-- Smooth any supplied family of prefix menus without increasing the
+slope. The explicit clock pays for appending *or deleting* a suffix;
+this is not yet a real-time test for bounded append-only links. -/
+theorem result_prefix_menu_smoothing {K c : ℕ} {M : Word α → Finset (Word Γ)}
+    (size : ∀ w, (M w).card ≤ K) (predict : Predicts A c M) :
+    let m := normalize c size
+    Predicts A c m.smooth ∧
+    (∀ w, A w ∈ m.smooth w ∧ (m.smooth w).card ≤ m.width ∧ m.clock w ≤ m.rate*w.length) ∧
+    ∀ w a, m.clock w ≤ m.clock (w ++ [a]) ∧
+      ∀ x ∈ m.smooth (w ++ [a]), ∃ y ∈ m.smooth w, Edit (m.clock (w ++ [a])-m.clock w) y x :=
+  smoothing size predict
 
 /-- At each RT cut commit the still unwritten part of the answer on the
 whole prefix. No increase in the number of letters per step is needed. -/
