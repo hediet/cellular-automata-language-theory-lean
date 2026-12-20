@@ -147,6 +147,26 @@ private theorem bracket (P : Word β → Prop) (ex : ∃ x, P x)
     have rx := (sides r x).1.eq_of_length_le len
     exact ⟨true,rx ▸ (sides r x).2.trans xy,(min_le_left ..).trans vr.length_le⟩
 
+/-- Bracket all the supplied predictions at once and close the result under forks. -/
+theorem brackets {J : Type} (raw : J → Word β) (u : I → Word β) (i : I)
+    (closed : ∀ j k, ∃ l, u l = fork (u j) (u k)) (c : ℕ) :
+    ∃ v : (J × Bool) × (J × Bool) → Word β,
+      (∀ j k, ∃ l, v l = fork (v j) (v k)) ∧
+      (∀ j y, raw j <+: y → ∀ x, Reach c u x → x <+: y →
+        ∃ l, v l <+: y ∧ min (raw j).length x.length ≤ (v l).length) ∧
+      ∀ j, Reach c u (v j) := by
+  have ex : ∃ x, Reach c u x := ⟨u i,i,List.prefix_rfl,by omega⟩
+  choose f ok cover using fun j => bracket (Reach c u) ex (reach_closed closed) (raw j)
+  let v := fun j : J × Bool => f j.1 j.2
+  refine ⟨pairs v,pairs_closed v,?_,fun j => reach_closed closed (ok _ _) (ok _ _)⟩
+  intro j y pre x hx xy
+  obtain ⟨b,sub,long⟩ := cover j y pre x hx xy
+  let l := (j,b)
+  have same : pairs v (l,l) = f j b :=
+    (sides (f j b) (f j b)).1.eq_of_length_le
+      (prefix_fork.mpr ⟨List.prefix_rfl,List.prefix_rfl⟩).length_le
+  exact ⟨(l,l),by rw [same];exact sub,by rw [same];exact long⟩
+
 def Valid (A : Advice α β) (c : ℕ) (p : Word α) (u : I → Word β) :=
   (∀ i j, ∃ k, u k = fork (u i) (u j)) ∧ ∀ s, ∃ i,
     u i <+: A (p ++ s) ∧ p.length - c*s.length ≤ (u i).length
@@ -164,11 +184,9 @@ theorem preserve (h : A.HasPrefixMenu K c) (w : Word α)
     ∃ v : Index K → Word β, (∀ j k, ∃ l, v l = fork (v j) (v k)) ∧
       (∀ s, Hits A c w u (c+1) s → Hits A c w v 0 s) ∧ ∀ j, Reach c u (v j) := by
   obtain ⟨m,size,hit⟩ := h w
-  have ex : ∃ x, Reach c u x := ⟨u i,i,List.prefix_rfl,by omega⟩
   let raw := fun j : Fin K => m.toList.getD j.val []
-  choose f ok cover using fun j => bracket (Reach c u) ex (reach_closed closed) (raw j)
-  let v := fun j : Fin K × Bool => f j.1 j.2
-  refine ⟨pairs v,pairs_closed v,?_,fun j => reach_closed closed (ok _ _) (ok _ _)⟩
+  obtain ⟨v,forks,cover,ok⟩ := brackets raw u i closed c
+  refine ⟨v,forks,?_,ok⟩
   rintro s ⟨k,old,wide⟩
   obtain ⟨x,hx,pre,len⟩ := hit s
   obtain ⟨n,hn,eq⟩ := List.mem_iff_getElem.mp (Finset.mem_toList.mpr hx)
@@ -178,13 +196,8 @@ theorem preserve (h : A.HasPrefixMenu K c) (w : Word α)
   let z := y.take ((u k).length + (c+1))
   have reach : Reach c u z := ⟨k,UniformLocal.prefix_of_shorter old _ (by omega),
     by simp [z]⟩
-  obtain ⟨b,sub,long⟩ := cover j y (raw_eq.symm ▸ pre) z reach (List.take_prefix ..)
-  let l := (j,b)
-  have same : pairs v (l,l) = f j b :=
-    (sides (f j b) (f j b)).1.eq_of_length_le
-      (prefix_fork.mpr ⟨List.prefix_rfl,List.prefix_rfl⟩).length_le
-  refine ⟨(l,l),same.symm ▸ sub,?_⟩
-  rw [same]
+  obtain ⟨l,sub,long⟩ := cover j y (raw_eq.symm ▸ pre) z reach (List.take_prefix ..)
+  refine ⟨l,sub,?_⟩
   apply le_trans _ long
   rw [raw_eq]
   refine le_min len ?_

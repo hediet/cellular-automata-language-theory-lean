@@ -44,6 +44,7 @@ import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
+import CellularAutomata.proofs.advice_theory.chunks.replay.linker
 import CellularAutomata.proofs.advice_theory.chunks.two
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
@@ -1591,6 +1592,20 @@ theorem result_prefix_menu_smoothing {K c : ℕ} {M : Word α → Finset (Word �
     ∀ w a, m.clock w ≤ m.clock (w ++ [a]) ∧
       ∀ x ∈ m.smooth (w ++ [a]), ∃ y ∈ m.smooth w, Edit (m.clock (w ++ [a])-m.clock w) y x :=
   smoothing size predict
+
+open Chunks.Replay MenuTests in
+/-- Under binary collapse, an eliminable stream of copies and edits suffices.
+There is no bound on the number of edits between two consecutive link signals.
+The resulting append-only links have width at most `c+1`. -/
+theorem result_chunked_of_edit_stream {J : Type} [Alphabet J] {c : ℕ}
+    (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (cl : A.rt_closed)
+    (raw : Word α → J → Word Γ) (pred : ∀ w, Predicts A c w (raw w))
+    (nil : ∀ i, raw [] i = []) (code : Word α → List (Option (Action J Γ))) (first : code [] = [])
+    (step : ∀ p a, ∃ steps : List (Action J Γ),
+      code (p ++ [a]) = code p ++ steps.map some ++ [none] ∧
+      steps.foldl act (raw p) = raw (p ++ [a]))
+    (read : ∀ P, Test P → Test fun w => P (code w)) : A.IsChunkedAt c :=
+  (Linker.observable collapse raw pred nil code first step read).chunked cl
 
 /-- At each RT cut commit the still unwritten part of the answer on the
 whole prefix. No increase in the number of letters per step is needed. -/
