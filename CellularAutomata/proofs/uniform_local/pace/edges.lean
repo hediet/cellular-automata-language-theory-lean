@@ -74,6 +74,13 @@ private theorem expansion (f : R → Term (Option β ⊕ Empty)) (u : Term (Opti
     simp only [Term.fill,Term.close,Term.payload,hl,source,ite_true,emit,
       Term.edge_fill,List.append_assoc]
 
+private theorem depth (f : R → Term (Option β ⊕ Empty)) (u : Term (Option β ⊕ R)) :
+    (u.fill f).close.height =
+      ((source false u).elim 0 fun j => (f j).close.height) + u.height := by
+  induction u with
+  | leaf x => cases x <;> rfl
+  | node _ _ r _ _ ih => exact congrArg Nat.succ ih
+
 variable (T : Table (Option α) (Option β))
 
 def Holds (w : Word α) (t : ℕ) (p : ℤ) (i : T.Slot) (h : ℕ) (v : Word β) :=
@@ -87,6 +94,13 @@ def instruction (i : T.Slot) : T.Event → Option (Fin 3 × T.Slot) × Word β
   | .inr s =>
     let u := (T.step fun j => (s j).1).2 i
     (source true u,emit (fun j => (s j.1).2 j.2) u)
+
+/-- The right path contributes a height increment instead of a payload block. -/
+def levels (i : T.Slot) : T.Event → Option (Fin 3 × T.Slot) × ℕ
+  | .inl a => (none,((T.beginCell a).2 i).close.height)
+  | .inr s =>
+    let u := (T.step fun j => (s j).1).2 i
+    (source false u,u.height)
 
 structure Bounds (D : ℕ) : Prop where
   initial : ∀ a i, span ((T.start a).2 i) ≤ D
@@ -115,6 +129,14 @@ theorem output (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ) (p : 
       (c.1.elim [] fun j => contents T w t (p+move j.1) j.2) ++ c.2 := by
   rw [T.log_succ]
   simp only [contents,run_step,expansion,instruction,Function.comp_apply,Table.summary,Table.map]
+  simp only [← at_dir T w t p,row]
+
+theorem height_step (T : Table (Option α) (Option β)) (w : Word α) (t : ℕ) (p : ℤ) (i : T.Slot) :
+    let c := levels T i (T.logCA.comp w (t+1) p)
+    ((T.run w (t+1) p).2 i).close.height =
+      (c.1.elim 0 fun j => ((T.run w t (p+move j.1)).2 j.2).close.height) + c.2 := by
+  rw [T.log_succ]
+  simp only [run_step,depth,levels,Function.comp_apply,Table.summary,Table.map]
   simp only [← at_dir T w t p,row]
 
 theorem descend (b : Bounds T D) (hit : Holds T w (t+1) p i h v) (tall : D < h)

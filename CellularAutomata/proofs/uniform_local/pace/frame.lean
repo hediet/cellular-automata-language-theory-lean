@@ -72,17 +72,24 @@ theorem mem_rim {v : Word α} {k : ℕ} {z : Term (Option β)} :
   · rintro ⟨t,p,⟨_,lt⟩,i,h⟩;exact ⟨t,p,i,lt,by omega,h⟩
   · rintro ⟨t,p,i,lt,_,h⟩;exact ⟨t,p,⟨by omega,lt⟩,i,h⟩
 
-private def evaluated [DecidableEq R] (u : T.Slot → Term (Option β ⊕ R))
+def evaluated [DecidableEq R] (u : T.Slot → Term (Option β ⊕ R))
     (f : R → Term (Option β ⊕ Empty)) :=
   (expressions T u).image fun z => (z.fill f).close
 
-private def work (w : Word α) : ℕ → ℤ → Finset (Term (Option β))
+def work (w : Word α) : ℕ → ℤ → Finset (Term (Option β))
   | 0,p => evaluated T (T.start (word_to_config w p)).2 Empty.elim
   | t+1,p => evaluated T (T.step fun d => (row T w t p d).1).2
       (fun j => (row T w t p j.1).2 j.2)
 
 /-- Expressions on a single frame, charged to its input prefix. -/
 def page (w : Word α) (r : ℕ) := strip {r} (work T w)
+
+theorem mem_page {v : Word α} {r : ℕ} {z : Term (Option β)} :
+    z ∈ page T v r ↔ ∃ t ≤ r, ∃ b : Bool,
+      z ∈ work T v t (if b then (r:ℤ)-t else -1-((r:ℤ)-t)) := by
+  simp only [page,strip,Finset.singleton_biUnion,Finset.mem_biUnion,Prod.exists,
+    Finset.mem_product,Finset.mem_univ,and_true,Finset.mem_range,Nat.lt_succ_iff]
+  grind
 
 theorem page_size [Alphabet α] (w : Word α) {n r : ℕ} (lt : r < n) :
     (page T w r).card ≤ n*2*width T := by

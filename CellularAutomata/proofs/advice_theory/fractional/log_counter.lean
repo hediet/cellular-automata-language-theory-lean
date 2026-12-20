@@ -121,6 +121,15 @@ private theorem gate_spec (w : Word α) (t p : ℕ) (hne : 0 < w.length) :
         ih p, divide, divide, Nat.add_sub_cancel]
       simp only [display, decide_eq_true_eq]
 
+/-- Read the parity of the quotient after exactly `n` pulses have
+reached gate `p`. The extra input cell also covers `n = 0`. -/
+theorem binary_reader : ∃ C : CArtTransducer Unit Bool, ∀ n p : ℕ,
+    C.comp (List.replicate (n+1) ()) (n+p) p = n.testBit p := by
+  refine ⟨{ machine Unit with project := fun c => c.gate.odd },fun n p => ?_⟩
+  change (cell (List.replicate (n+1) ()) (n+p) p).gate.odd = _
+  rw [gate_spec _ _ _ (by simp)]
+  simp [display,count,Nat.testBit_eq_decide_div_mod_eq]
+
 private theorem seen (w : Word α) (t p : ℕ) (hne : 0 < w.length) (ht : w.length+p ≤ t) :
     (cell w t p).gate.seen = true ↔ p ≤ Nat.log 2 w.length := by
   rw [gate_spec w t p hne, Nat.le_log_iff_pow_le Nat.one_lt_two hne.ne']

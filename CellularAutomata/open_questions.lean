@@ -10,6 +10,7 @@ import CellularAutomata.defs
 import CellularAutomata.proofs.advice_theory.chunks.binary_narrow
 import CellularAutomata.proofs.advice_theory.chunks.effective_links
 import CellularAutomata.proofs.advice_theory.chunks.factor
+import CellularAutomata.proofs.advice_theory.chunks.indexed.voting
 import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.two
@@ -248,6 +249,15 @@ theorem chunkedPrefixMenu_implies_uniform (h : chunkedPrefixMenu.statement) (A :
   have eq := h α Γ A
   exact ⟨⟨Advice.IsChunked.uniform,fun u => eq.mpr u.closed_and_menu⟩,
     ⟨Advice.IsUniformlyLocallySimulatable.closed_and_menu,fun m => (eq.mpr m).uniform⟩⟩
+
+/-- Binary collapse settles the first equivalence above. The second is
+still exactly the plain menu question: no simulator is supplied there. -/
+theorem chunkedPrefixMenu_iff_uniform_of_collapse (collapse : (lt_eq_rt Bool).statement) :
+    chunkedPrefixMenu.statement ↔
+      ∀ (α Γ : Type) [Alphabet α] [Alphabet Γ] (A : Advice α Γ),
+        A.IsUniformlyLocallySimulatable ↔ Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c :=
+  ⟨fun h _ _ _ _ A => (chunkedPrefixMenu_implies_uniform h A).2,
+    fun h α Γ _ _ A => (Advice.chunked_iff_uniform_of_collapse collapse A).trans (h α Γ A)⟩
 
 /-- With the converse, binary collapse would suffice for existential
 projection whenever the number of witnesses has a constant bound. -/

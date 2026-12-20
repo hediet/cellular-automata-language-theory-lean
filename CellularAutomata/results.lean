@@ -45,7 +45,7 @@ import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.replay.linker
-import CellularAutomata.proofs.advice_theory.chunks.indexed.compiler
+import CellularAutomata.proofs.advice_theory.chunks.indexed.voting
 import CellularAutomata.proofs.advice_theory.chunks.two
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
@@ -1572,7 +1572,7 @@ theorem result_chunked_implications (A : Advice α Γ) :
 open UniformLocal.Pace UniformLocal.Pace.Visibility in
 /-- A specific prefix menu from a labelled simulator and a retimed
 table. The extra entries are the empty word and the answer on the
-prefix itself. No time bound on the selection is asserted. -/
+prefix itself. This counting result does not assume RT = LT. -/
 theorem result_uniform_voting_menu (h : A.IsUniformlyLocallySimulatable) :
     ∃ T U : Machine α Γ,
       Advice.Smoothing.Predicts A (2*Ballot.loss T) (Ballot.menu T U A) ∧
@@ -1616,6 +1616,23 @@ theorem result_chunked_of_searchable_menu {K c : ℕ} {M : Word α → Finset (W
     (size : ∀ w, (M w).card ≤ K) (predict : Advice.Smoothing.Predicts A c M)
     (search : Indexed.Family M) : A.IsChunkedAt c :=
   Indexed.chunked_of_family collapse cl size predict search
+
+/-- Under binary collapse the simulator's own voting menu is searchable.
+No menu, edit tests or closure witness are required from the caller. -/
+theorem result_chunked_iff_uniform_of_collapse (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
+    (A : Advice α Γ) : A.IsChunked ↔ A.IsUniformlyLocallySimulatable :=
+  Advice.chunked_iff_uniform_of_collapse collapse A
+
+theorem result_restartable_eq_uniform_of_collapse (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) :
+    Fractional.restartableAdvices α Γ = Advice.uniformlyLocallySimulatableAdvices α Γ :=
+  Set.ext fun A => Fractional.restartable_iff_chunked.trans
+    (result_chunked_iff_uniform_of_collapse collapse A)
+
+/-- A separation over any advice alphabets would separate the binary clocks. -/
+theorem result_binary_strict_of_uniform_not_chunked (uniform : A.IsUniformlyLocallySimulatable)
+    (outside : ¬A.IsChunked) : ℒ (CA_rt Bool) ⊂ ℒ (CA_lt Bool) :=
+  ssubset_of_subset_of_ne ca_rt_subset_ca_lt fun collapse =>
+    outside ((result_chunked_iff_uniform_of_collapse collapse A).mpr uniform)
 
 /-- At each RT cut commit the still unwritten part of the answer on the
 whole prefix. No increase in the number of letters per step is needed. -/
