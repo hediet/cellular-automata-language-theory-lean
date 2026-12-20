@@ -45,6 +45,7 @@ import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.replay.linker
+import CellularAutomata.proofs.advice_theory.chunks.indexed.compiler
 import CellularAutomata.proofs.advice_theory.chunks.two
 import CellularAutomata.proofs.advice_theory.marked_prefix.lt.rt_closed
 import CellularAutomata.proofs.advice_theory.fractional
@@ -1606,6 +1607,15 @@ theorem result_chunked_of_edit_stream {J : Type} [Alphabet J] {c : ℕ}
       steps.foldl act (raw p) = raw (p ++ [a]))
     (read : ∀ P, Test P → Test fun w => P (code w)) : A.IsChunkedAt c :=
   (Linker.observable collapse raw pred nil code first step read).chunked cl
+
+/-- Under binary collapse it suffices to search the original menus.
+Neither a cumulative edit clock nor a readable command stream needs to
+be supplied, and the slope is unchanged. -/
+theorem result_chunked_of_searchable_menu {K c : ℕ} {M : Word α → Finset (Word Γ)}
+    (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (cl : A.rt_closed)
+    (size : ∀ w, (M w).card ≤ K) (predict : Advice.Smoothing.Predicts A c M)
+    (search : Indexed.Family M) : A.IsChunkedAt c :=
+  Indexed.chunked_of_family collapse cl size predict search
 
 /-- At each RT cut commit the still unwritten part of the answer on the
 whole prefix. No increase in the number of letters per step is needed. -/

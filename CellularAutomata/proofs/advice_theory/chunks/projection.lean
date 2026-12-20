@@ -147,20 +147,17 @@ theorem equal (f g : X → Word Y) : Test fun w => w.flatMap f = w.flatMap g :=
 theorem isPrefix (f g : X → Word Y) : Test fun w => w.flatMap f <+: w.flatMap g :=
   iff_rt.mpr ((raw f).prefix_rt (raw g))
 
-/-- Read the letter at the zero-based index given by the number of
-marks. A final pulse on the counting stream also rejects an out-of-range
-index: it must meet an actual `true` on the letter stream. -/
-theorem atCount (f : X → Y) (mark : X → Bool) (b : Y) :
-    Test fun w => (w.map f)[w.countP mark]? = some b := by
-  let letters := fun a : Option X => a.elim [] fun x => [decide (f x = b)]
-  let pulse := fun a : Option X => a.elim [true] fun x => if mark x then [false] else []
+/-- A final pulse on the counting stream must meet an actual `true`
+on the letter stream, so out-of-range indices are rejected too. -/
+theorem atLength (f : X → Word Y) (g : X → Word Unit) (b : Y) :
+    Test fun w => (w.flatMap f)[(w.flatMap g).length]? = some b := by
+  let letters := fun a : Option X => a.elim [] fun x => (f x).map fun y => decide (y = b)
+  let pulse := fun a : Option X => a.elim [true] fun x => (g x).map fun _ => false
   let R := fun x y : Option Bool => y = some true → x = some true
-  have endAt (w : Word X) : (w.map some).flatMap pulse = List.replicate (w.countP mark) false := by
-    induction w with
-    | nil => rfl
-    | cons x w ih =>
-      rw [List.map_cons,List.flatMap_cons,ih,List.countP_cons]
-      cases h : mark x <;> simp [pulse,h,List.replicate_succ]
+  have endAt (w : Word X) :
+      (w.map some).flatMap pulse = List.replicate (w.flatMap g).length false := by
+    rw [List.flatMap_map,← List.map_const' (l := w.flatMap g),List.map_flatMap]
+    rfl
   have only (n i : ℕ) : (List.replicate n false ++ [true])[i]? = some true ↔ i = n := by
     induction n generalizing i with
     | zero => cases i <;> simp
@@ -168,9 +165,20 @@ theorem atCount (f : X → Y) (mark : X → Bool) (b : Y) :
   have test := iff_rt.mpr ((raw letters).compare_rt (raw pulse) R (by simp [R]))
   refine ((test.snoc none).pull some).congr fun w => ?_
   simp only [R,List.flatMap_append,List.flatMap_singleton,endAt,letters,Option.elim_none,
-    List.append_nil,List.flatMap_map,Option.elim_some,← List.map_eq_flatMap,
+    List.append_nil,List.flatMap_map,Option.elim_some,← List.map_flatMap,
     show pulse none = [true] from rfl,only,forall_eq,List.getElem?_map]
-  cases w[w.countP mark]? <;> simp
+  cases (w.flatMap f)[(w.flatMap g).length]? <;> simp
+
+/-- Read the letter at the zero-based index given by the number of marks. -/
+theorem atCount (f : X → Y) (mark : X → Bool) (b : Y) :
+    Test fun w => (w.map f)[w.countP mark]? = some b := by
+  let g := fun x => if mark x then [()] else []
+  refine (atLength (fun x => [f x]) g b).congr fun w => ?_
+  have count : (w.flatMap g).length = w.countP mark := by
+    induction w with
+    | nil => rfl
+    | cons x w ih => cases h : mark x <;> simp [g,h] at ih ⊢ <;> omega
+  rw [count,← List.map_eq_flatMap]
 
 theorem prefixEnds (f g : X → Word Y) (a b : Word Y) :
     Test fun w => w.flatMap f ++ a <+: w.flatMap g ++ b := by

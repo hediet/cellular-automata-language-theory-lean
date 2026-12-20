@@ -204,6 +204,10 @@ private theorem le_rank {w : Word α} {r : Word β} {d i : ℕ} (pos : 0 < d) :
   have bound := (Finset.mem_filter.mp hv).2.trans (sides r v).1.length_le
   exact ⟨d,Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le bound),h⟩,le_rfl⟩
 
+theorem lt_rank {w : Word α} {r : Word β} {d i : ℕ} :
+    d < m.rank i w r ↔ i < ((m.menu w).filter fun v => d+1 ≤ common r v).card :=
+  m.le_rank (Nat.succ_pos d)
+
 theorem rank_anti {i j : ℕ} (le : i ≤ j) (w : Word α) (r : Word β) :
     m.rank j w r ≤ m.rank i w r := by
   by_cases pos : 0 < m.rank j w r
