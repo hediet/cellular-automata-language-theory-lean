@@ -16,7 +16,7 @@ import CellularAutomata.proofs.uniform_local.pace.quorum
 import CellularAutomata.proofs.uniform_local.pace.guarded
 import CellularAutomata.proofs.uniform_local.pace.punctual
 import CellularAutomata.proofs.uniform_local.pace.band
-import CellularAutomata.proofs.uniform_local.pace.frame
+import CellularAutomata.proofs.uniform_local.pace.ballot
 import CellularAutomata.proofs.uniform_local.unlifted.archive
 
 /-!
@@ -77,6 +77,10 @@ histories from one bank of size linear in the allowed lag.
 The causal choice of bits is not asserted to be computable in real time.
 `Frame.cut` follows a target path through a table: it reaches a register
 on the two frames before the cut or its base is evaluated after the cut.
+`Ballot.dense` chooses one counter label per prefix and finds linearly
+many useful register times for each short nonempty continuation.
+`Ballot.of_uniform` selects a bounded prefix menu by counting votes,
+without inspecting continuations. This does not time the selection.
 `Diagonal.History.chunked_iff_narrow` uses a different criterion:
 a bounded number of intact histories per frame, with a late hit and
 an RT graph test, suffices. A general compiler gives a tracked hit

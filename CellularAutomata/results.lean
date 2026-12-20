@@ -1567,6 +1567,18 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
 
+open UniformLocal.Pace UniformLocal.Pace.Visibility in
+/-- A specific prefix menu from a labelled simulator and a retimed
+table. The extra entries are the empty word and the answer on the
+prefix itself. No time bound on the selection is asserted. -/
+theorem result_uniform_voting_menu (h : A.IsUniformlyLocallySimulatable) :
+    ∃ T U : Machine α Γ,
+      Advice.Smoothing.Predicts A (2*Ballot.loss T) (Ballot.menu T U A) ∧
+      ∀ p, (Ballot.menu T U A p).card ≤ Ballot.scale U*Ballot.scale U+2 ∧
+        ∀ x ∈ Ballot.menu T U A p, x.length ≤ p.length := by
+  obtain ⟨T,U,predict⟩ := Ballot.of_uniform h
+  exact ⟨T,U,predict,fun p => ⟨Ballot.size ..,Ballot.short T U A p⟩⟩
+
 open Advice.Smoothing in
 /-- Smooth any supplied family of prefix menus without increasing the
 slope. The explicit clock pays for appending *or deleting* a suffix;

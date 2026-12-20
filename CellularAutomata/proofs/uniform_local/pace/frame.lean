@@ -81,6 +81,36 @@ private def work (w : Word α) : ℕ → ℤ → Finset (Term (Option β))
   | t+1,p => evaluated T (T.step fun d => (row T w t p d).1).2
       (fun j => (row T w t p j.1).2 j.2)
 
+/-- Expressions on a single frame, charged to its input prefix. -/
+def page (w : Word α) (r : ℕ) := strip {r} (work T w)
+
+theorem page_size [Alphabet α] (w : Word α) {n r : ℕ} (lt : r < n) :
+    (page T w r).card ≤ n*2*width T := by
+  rw [← one_mul (n*2*width T),← Finset.card_singleton r]
+  apply strip_size (J := {r}) (f := work T w) _ (by simpa using lt)
+  rintro (_|t) p
+  · exact Finset.card_image_le.trans (start_width T _)
+  · exact Finset.card_image_le.trans (step_width T _)
+
+private theorem local_work {w : Word α} {t : ℕ} {p : ℤ} :
+    work T w t p = work T (w.take (frame t p+1)) t p := by
+  by_cases long : frame t p < w.length
+  case neg => rw [List.take_of_length_le (by omega)]
+  cases t with
+  | zero =>
+    have same : word_to_config w p = word_to_config (w.take (frame 0 p+1)) p := by
+      have len : (w.take (frame 0 p+1)).length = frame 0 p+1 := List.length_take_of_le long
+      rw [word_to_config_apply,word_to_config_apply]
+      split_ifs <;> first | rfl | rw [List.getElem_take] | (unfold frame at *; omega)
+    rw [work,work,same]
+  | succ t =>
+    have same : row T w t p = row T (w.take (frame (t+1) p+1)) t p := by
+      funext d
+      rw [at_dir,at_dir]
+      have := UnitRate.bounds d
+      exact run_before T (List.take_prefix ..) (by rw [List.length_take_of_le long];unfold frame;omega)
+    rw [work,work,same]
+
 def after (w : Word α) (k : ℕ) := strip (Finset.Ico k w.length) (work T w)
 
 theorem after_size [Alphabet α] (w : Word α) (k : ℕ) :
@@ -115,6 +145,23 @@ private theorem link [DecidableEq R] (u : T.Slot → Term (Option β ⊕ R))
   apply (follow F i _ f on).imp_left
   rintro ⟨z,h,e⟩
   exact Finset.mem_image.mpr ⟨z,Finset.mem_biUnion.mpr ⟨j,Finset.mem_univ _,h⟩,e⟩
+
+theorem paid {w : Word α} {a t : ℕ} {p : ℤ} {j : T.Slot}
+    (inside : frame t p < a) (on : F.onPath i ((T.run w t p).2 j).close) :
+    ∃ r < a, F.base i ∈ page T (w.take (r+1)) r := by
+  have here {s q} (before : frame s q < a) (mem : F.base i ∈ work T w s q) :
+      ∃ r < a, F.base i ∈ page T (w.take (r+1)) r := by
+    rw [local_work] at mem
+    exact ⟨_,before,mem_strip.mpr ⟨_,_,Finset.mem_singleton_self _,mem⟩⟩
+  induction t generalizing p j with
+  | zero => exact here inside ((link T F i _ _ _ on).resolve_right (fun ⟨a,_⟩ => a.elim))
+  | succ t ih =>
+    rw [run_step] at on
+    rcases link T F i _ _ _ on with done|⟨a,prev⟩
+    · exact here inside done
+    rw [at_dir] at prev
+    have := UnitRate.bounds a.1
+    exact ih (by unfold frame at *;omega) prev
 
 theorem cut {v w : Word α} {k t : ℕ} {p : ℤ} {j : T.Slot} (pre : v <+: w)
     (sub : k ≤ v.length) (inside : frame t p < w.length) (late : k ≤ frame t p+2)

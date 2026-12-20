@@ -1,3 +1,4 @@
+import CellularAutomata.proofs.uniform_local.pace.arrival
 import CellularAutomata.proofs.uniform_local.pace.sampler
 
 /-!
@@ -148,6 +149,25 @@ private theorem raised (C : CArtTransducer α β) (t : ℕ) (v : Word α) :
       (fun j => .leaf (.inr (1,j))) (fun j => .leaf (.inr (2,j))) i).plug C _ = _
     unfold advance
     split_ifs <;> cases i <;> rfl
+
+/-- Retiming also works at every register, not just the endpoint. The
+same table and slot assignment serve all physical times and positions. -/
+theorem registers [Alphabet β] (T : Table (Option α) (Option β)) :
+    ∃ (U : Table (Option α) (Option β)) (f : T.Slot → U.Slot),
+      Function.Injective f ∧
+      ∀ w t p i h v, Holds T w t p i h v → 2*v.length ≤ 3*h+2 →
+        Diagonal.Stored U w t p (f i) v := by
+  refine ⟨T.comp (rise β),fun i => (i,Lane.top),fun _ _ eq => congrArg Prod.fst eq,
+    fun w t p i h v hit high =>
+    ⟨clock h v.length,?_,by unfold clock;omega⟩⟩
+  apply Probe.identify
+  intro C
+  rw [← Mesh.selected]
+  change (((Mesh.selectSlot T i).comp (rise β)).compile C).comp w t p = _
+  rw [← (Table.comp_hom (rise β) C _).some.comp_eq,Mesh.selected]
+  unfold Holds at hit
+  rw [hit,raised]
+  rfl
 
 private abbrev freeze (α : Type) : Table (Option α) (Option α) where
   Control := Bool
