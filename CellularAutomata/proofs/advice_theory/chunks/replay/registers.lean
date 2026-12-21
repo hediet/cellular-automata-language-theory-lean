@@ -208,9 +208,9 @@ private theorem runs : P.relay.Runs P.row := by
 
 set_option synthInstance.maxSize 1024 in
 theorem test [Alphabet α] [Alphabet I] [Alphabet β] [Alphabet Q]
-    (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool)) (accept : Q → (I → I → Bool) → Bool) :
+    (accept : Q → (I → I → Bool) → Bool) :
     Test fun w => accept (P.run w).1 (compare (P.run w).2) = true := by
-  refine (P.runs.test (fun z => accept z.1 (observe z.2)) collapse).congr fun w => ?_
+  refine (P.runs.test (fun z => accept z.1 (observe z.2))).congr fun w => ?_
   simp only [row,observation]
 
 end Program

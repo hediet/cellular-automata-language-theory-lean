@@ -143,7 +143,7 @@ private theorem next (v : List (Option (Action J β))) (q : Key J β c)
   rw [List.flatMap_append,List.flatMap_singleton,List.flatMap_append,
     List.foldl_append,List.foldl_append,old,perform,link]
 
-theorem observable {A : Advice α β} (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt Bool))
+theorem observable {A : Advice α β}
     (raw : Word α → J → Word β) (pred : ∀ w, Predicts A c w (raw w))
     (nil : ∀ i, raw [] i = []) (code : Word α → List (Option (Action J β))) (first : code [] = [])
     (step : ∀ p a, ∃ steps : List (Action J β),
@@ -158,7 +158,7 @@ theorem observable {A : Advice α β} (collapse : ℒ (CA_rt Bool) = ℒ (CA_lt 
   have start : log [] = [] := by simp [log]
   refine observable_of_log log key start snoc (fun d => read (fun v => (run c v).1 = d) ?_)
     fun w => ?_
-  · have test := (machine J β c).test collapse (fun q _ => decide (q = d))
+  · have test := (machine J β c).test (fun q _ => decide (q = d))
     exact (test.flatMap (expand c)).congr fun v => decide_eq_true_iff
   suffices Ready A c w (play (log w)) ∧
       run c (code w) = (key w,base c (raw w) (play (log w))) from this.1

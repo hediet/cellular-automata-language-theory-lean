@@ -54,7 +54,7 @@ theorem observable (h : Family m.menu) (speed : m.speed = c+1) (predict : Predic
     Commands.row (u := fun w => raw _) (v := fun w => raw _)
       ((h.clock u).sub (h.clock v))
       (fun j => (rows j).comp_empty (first j) v) (fun j => (rows j).comp_empty (first j) u)
-  refine Linker.observable Fact.out raw (fun w => ⟨hit _ _ (m.empty w),fun s => ?_⟩)
+  refine Linker.observable raw (fun w => ⟨hit _ _ (m.empty w),fun s => ?_⟩)
     first (stream block) (stream.nil _) (fun p a => ?_) (fun _ => code.read)
   · obtain ⟨x,hx,pre,len⟩ := Source.preserves speed predict w s
     obtain ⟨i,rfl⟩ := hit _ _ hx
