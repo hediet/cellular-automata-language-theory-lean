@@ -1857,6 +1857,28 @@ theorem result_zero_slack_not_computable :
       ¬ A.HasSeparatedCutsAt (Advice.computableTests Bool) 0 :=
   Chunks.zero_slack_not_computable
 
+open UniformLocal UniformLocal.Pace UniformLocal.Pace.Packing in
+/-- In one run, distinct full terms above three fifths of the target
+length force many distinct places displaying a long prefix. The
+constant is independent of the gain `W`; the threshold is not. -/
+theorem result_opaque_packing {T : Table (Option α) (Option Γ)}
+    {D n d W : ℕ} {w : Word α} (cost : Bounds T D) (shorter : w.length ≤ n)
+    (le : d ≤ n) (pos : 0 < W) (room : threshold T D W ≤ d)
+    (Y : Finset (Word Γ)) (hits : ∀ y ∈ Y, Early T w n y) :
+    W*(n*Y.card) ≤ overhead D*(occupied T w d Y).card :=
+  Packing.early cost shorter le pos room Y hits
+
+open UniformLocal.Pace UniformLocal.Pace.Packing in
+/-- For each input lift one covering table works for all labelled
+jobs. Charge `2^G` for a word having any full term at height at least
+`31*n/50` before the last `G` columns. The total charge is linear in
+the band height and the sum of the lengths of the job suffixes. -/
+theorem result_uniform_confinement {σ : Type} [Alphabet σ]
+    (h : A.IsUniformlyLocallySimulatable) (π : σ → α) :
+    ∃ (T : Packing.Reader σ Γ) (D C : ℕ), T.Covers (A.lift π).retainInput ∧ Bounds T D ∧
+      DiscardBudget T (A.lift π) D C :=
+  Packing.confinement h π
+
 end ChunkedResults
 
 end CellularAutomata.results

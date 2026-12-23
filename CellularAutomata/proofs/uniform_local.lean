@@ -17,6 +17,7 @@ import CellularAutomata.proofs.uniform_local.pace.guarded
 import CellularAutomata.proofs.uniform_local.pace.punctual
 import CellularAutomata.proofs.uniform_local.pace.band
 import CellularAutomata.proofs.uniform_local.pace.ballot
+import CellularAutomata.proofs.uniform_local.packing.discards
 import CellularAutomata.proofs.uniform_local.unlifted.archive
 
 /-!
@@ -85,4 +86,10 @@ without inspecting continuations. This does not time the selection.
 a bounded number of intact histories per frame, with a late hit and
 an RT graph test, suffices. A general compiler gives a tracked hit
 but not a known bound on the number of histories.
+
+`Pace.Packing` counts places on actual moving paths, with no lag
+hypothesis. `early` gives arbitrary amplification for sufficiently
+long suffixes. `confinement` bounds the total weight of labelled
+inputs with any high copy outside the final address columns. This is
+a counting theorem, not an algorithm recognizing those inputs.
 -/
