@@ -1,7 +1,7 @@
 # Time and advice in one-dimensional cellular automata
 
 [![Build and axiom audit](https://github.com/hediet/cellular-automata-language-theory-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/hediet/cellular-automata-language-theory-lean/actions/workflows/ci.yml)
-**119 KLOC across 577 Lean files** · [Papers](papers/) · [Formal statements](CellularAutomata/Challenge.lean) · [Proof guide](CellularAutomata/README.md)
+**121 KLOC across 593 Lean files** · [Papers](papers/) · [Formal statements](CellularAutomata/Challenge.lean) · [Proof guide](CellularAutomata/README.md)
 
 A line of identical cells updates in parallel. Each cell sees only itself and its two neighbors. After *n* − 1 rounds, the leftmost cell can first hear from the rightmost letter of an *n*-letter input.
 

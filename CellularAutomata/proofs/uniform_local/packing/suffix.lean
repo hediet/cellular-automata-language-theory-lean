@@ -31,20 +31,24 @@ variable (P : Kit β)
 def direct (n p : ℕ) :=
   P.spot.trace (List.replicate p false ++ List.replicate (n-p) true) (n-1)
 
-noncomputable def packet (H : ℕ) (r : Rectangle) (z : Fin 12) (ds : Word Bool) :=
-  let entries := r.collect P.T P.D H (epoch r.L) z P.C
+noncomputable def pick (entries : Finset (Word Bool × Word β)) (ds : Word Bool) :=
   ((entries.toList.find? fun a => decide (a.1 = ds)).map Prod.snd).getD []
+
+noncomputable def packet (H : ℕ) (r : Rectangle) (z : Fin 12) :=
+  pick (r.collect P.T P.D H (epoch r.L) z P.C)
 
 def containing (r : Rectangle) (p : ℕ) : Fin 11 :=
   ⟨min 10 ((p-(r.n-r.d))/(12*r.width)),by omega⟩
 
-noncomputable def lookup (H : ℕ) (r : Rectangle) (p : ℕ) :=
+def unpack (r : Rectangle) (p : ℕ) (get : Fin 12 → Word Bool → Word β) :=
   let u := r.stop-1-p
   let z : Fin 12 := ⟨u%12,by omega⟩
   let q := u/12
   let m := 2^r.k
-  let v := P.packet H r z (digits r.k (q%m))
+  let v := get z (digits r.k (q%m))
   v[q/m]?.getD default
+
+noncomputable def lookup (H : ℕ) (r : Rectangle) (p : ℕ) := unpack r p (P.packet H r)
 
 noncomputable def read (H n d p : ℕ) :=
   let r := shape P.a n d

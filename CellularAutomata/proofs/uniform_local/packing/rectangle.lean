@@ -70,7 +70,9 @@ def raw (ds : Word Bool) : Word (Label β) :=
 def query (ds : Word Bool) (v : Word (Option β)) :=
   r.input (ds.map Gate.bit ++ v.map Gate.check)
 
-def trunk (β : Type) (H : ℕ) := List.replicate (2*H) (⟨false,none,none,none⟩ : Label β)
+def blank (β : Type) : Label β := ⟨false,none,none,none⟩
+
+def trunk (β : Type) (H : ℕ) := List.replicate (2*H) (blank β)
 
 def name (u : Word (Label β)) :=
   let a := u.findIdx Label.start
@@ -127,6 +129,16 @@ theorem named {u v : Word (Label β)} (pre : u <+: r.header ++ v)
   unfold b a
   omega
 
+theorem plain_header (β : Type) :
+    r.header.take (r.n-r.d) = List.replicate (r.n-r.d) (blank β) := by
+  have left := valid.left
+  have right := valid.right
+  apply List.ext_getElem (by simp;omega)
+  intro i _ hi
+  have lt : i < r.n-r.d := by simpa using hi
+  simp [header,label,blank,lt.ne,show i ≠ r.n-r.d+r.d/4 by omega,
+    show ¬r.stop ≤ i+12*r.width by omega]
+
 theorem fits [Alphabet β] {T : Reader (Label β) β} {D H : ℕ}
     (band : H ≤ r.n ∧ r.n ≤ 2*H) (large : threshold T D (2^r.G) ≤ r.d) :
     (r.ask β).Fits T D H (trunk β H) name r.n := by
@@ -135,15 +147,10 @@ theorem fits [Alphabet β] {T : Reader (Label β) β} {D H : ℕ}
   have right := valid.right
   refine ⟨band,⟨large,valid.suffix⟩,?_,⟨valid.group.1,bits⟩,?_,?_⟩
   · simp [ask,input,Nat.add_assoc,eq]
-  · rw [trunk,List.prefix_replicate_iff]
-    refine ⟨by rw [List.length_take]; omega,?_⟩
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    have lt : i < r.n-r.d := by rw [List.length_take] at hi; exact lt_of_lt_of_le hi (min_le_left ..)
-    rw [List.getElem_replicate,List.getElem_take]
-    change (r.header ++ _)[i]'_ = _
-    rw [List.getElem_append_left (by rw [header_length];omega)]
-    simp [header,label,lt.ne,show i ≠ r.n-r.d+r.d/4 by omega,show ¬r.stop ≤ i+12*r.width by omega]
+  · simp only [ask,input,List.take_append_of_le_length
+      (by rw [header_length];omega : r.n-r.d ≤ (r.header (β := β)).length),plain_header valid]
+    rw [trunk,List.prefix_replicate_iff,List.length_replicate]
+    exact ⟨by omega,rfl⟩
   intro x mem u pre long
   obtain ⟨b,rfl⟩ := mem_variants.mp mem
   rw [address_eq] at pre

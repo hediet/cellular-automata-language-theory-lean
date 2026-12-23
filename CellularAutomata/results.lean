@@ -61,7 +61,7 @@ import CellularAutomata.proofs.advice_theory.intervals.colors
 import CellularAutomata.proofs.advice_theory.intervals.menu
 import CellularAutomata.proofs.causal_simulation
 import CellularAutomata.proofs.uniform_local
-import CellularAutomata.proofs.uniform_local.packing.batch
+import CellularAutomata.proofs.uniform_local.packing.rounds
 import CellularAutomata.frontier
 
 /-!
@@ -1602,6 +1602,16 @@ theorem result_unary_suffix_batch {B : Advice Unit Γ} (h : B.IsUniformlyLocally
       ∀ H n d, H ≤ n → n ≤ 2*H → d ≤ n →
         P.suffix H n d = (B (List.replicate n ())).drop (n-d) :=
   Kit.batch h
+
+open UniformLocal.Pace.Packing in
+/-- Shared lines for the direct probes, extraction, verification and
+repair. This counts running the loaded lines, not generating the tapes,
+updating the pages or putting the answers in order. -/
+theorem result_unary_suffix_runs {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    ∃ (P : Kit Γ) (C : ℕ), ∀ b : Batch, 0 < b.H → b.Fits →
+      b.rounds P ≤ C*(2*b.H+∑ n ∈ b.jobs, b.d n) ∧
+      ∀ n ∈ b.jobs, b.word P n = ((B (List.replicate n ())).drop (b.start n)).map some :=
+  Batch.runs h
 
 open Advice.Unary in
 /-- The same finite recipe for every horizon, with linear column and
