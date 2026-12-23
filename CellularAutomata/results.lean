@@ -61,6 +61,7 @@ import CellularAutomata.proofs.advice_theory.intervals.colors
 import CellularAutomata.proofs.advice_theory.intervals.menu
 import CellularAutomata.proofs.causal_simulation
 import CellularAutomata.proofs.uniform_local
+import CellularAutomata.proofs.uniform_local.packing.batch
 import CellularAutomata.frontier
 
 /-!
@@ -1591,6 +1592,16 @@ theorem result_unary_tier_trace {B : Advice Unit Γ} (h : B.IsUniformlyLocallySi
       ∀ N, ∑ n ∈ Finset.range (N+1), (e.label n).length ≤ rate c K*(N*(K*K)) := by
   obtain ⟨c,K,w,d⟩ := of_uniform h
   exact ⟨c,K,w,d,d.plan⟩
+
+open UniformLocal.Pace.Packing in
+/-- A single table and fixed tests recover every requested unary suffix.
+The column count, including repairs, is linear in the band size plus
+the sum of the actual requests. It does not count elapsed time. -/
+theorem result_unary_suffix_batch {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    ∃ (P : Kit Γ) (C : ℕ), P.Linear C ∧
+      ∀ H n d, H ≤ n → n ≤ 2*H → d ≤ n →
+        P.suffix H n d = (B (List.replicate n ())).drop (n-d) :=
+  Kit.batch h
 
 open Advice.Coalescence in
 /-- Reverse coalescence at every finite horizon, with one width bound

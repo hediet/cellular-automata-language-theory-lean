@@ -26,6 +26,9 @@ noncomputable def nodes (u : Word α) (f : ℕ → Bool → α) (l : ℕ) :=
 
 variable {n k l G D : ℕ} {f : ℕ → Bool → α} {u x : Word α}
 
+theorem mem_variants : x ∈ variants u f k ↔ ∃ b : Fin k → Bool, address u f b = x := by
+  simp [variants]
+
 theorem variants_spec (mem : x ∈ variants u f k) :
     u <+: x ∧ x.length = u.length+k := by
   obtain ⟨b,_,rfl⟩ := Finset.mem_image.mp mem

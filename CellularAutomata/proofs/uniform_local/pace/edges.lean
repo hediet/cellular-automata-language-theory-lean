@@ -106,6 +106,17 @@ structure Bounds (D : ℕ) : Prop where
   initial : ∀ a i, span ((T.start a).2 i) ≤ D
   step : ∀ d i, span ((T.step d).2 i) ≤ D
 
+private theorem right_le (u : Term β) : u.height ≤ span u := by
+  induction u with
+  | leaf => exact le_rfl
+  | node l _ r _ _ ih =>
+    exact Nat.succ_le_succ (ih.trans (le_max_right ..))
+
+theorem Bounds.right {T : Table (Option α) (Option β)} {D : ℕ}
+    (b : Bounds T D) (d : Fin 3 → T.Control) (i : T.Slot) :
+    ((T.step d).2 i).height ≤ D :=
+  (right_le _).trans (b.step d i)
+
 theorem bounded [Alphabet α] : ∃ D, Bounds T D := by
   let a := fun j : Option α × T.Slot => span ((T.start j.1).2 j.2)
   let s := fun j : (Fin 3 → T.Control) × T.Slot => span ((T.step j.1).2 j.2)
