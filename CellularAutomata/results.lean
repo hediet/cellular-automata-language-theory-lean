@@ -45,6 +45,7 @@ import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.path
 import CellularAutomata.proofs.advice_theory.chunks.autonomous
 import CellularAutomata.proofs.advice_theory.chunks.coalescence
+import CellularAutomata.proofs.advice_theory.chunks.tier_tests
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.replay.linker
@@ -1577,6 +1578,19 @@ costs no power, even at the exact `n-1` deadline. -/
 theorem result_unary_paced_iff_chunked (B : Advice Unit Γ) :
     (∃ k, 0 < k ∧ Advice.Unary.Paced B k) ↔ B.IsChunked :=
   Advice.Unary.paced_iff_chunked B
+
+open Advice.Tiers in
+/-- One real-time trace selects an old parent and all the installations.
+The resulting suffix requests have bounded overlap and total linear
+length. Their letters are not part of the decision trace. -/
+theorem result_unary_tier_trace {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    ∃ c K w, Decisions B c K w ∧
+      let e := edges (answers B) c K w
+      e.Valid ∧ e.Width (rate c K) (K*K) ∧
+      (∀ n, 0 < n → e.answer n = answers B n) ∧
+      ∀ N, ∑ n ∈ Finset.range (N+1), (e.label n).length ≤ rate c K*(N*(K*K)) := by
+  obtain ⟨c,K,w,d⟩ := of_uniform h
+  exact ⟨c,K,w,d,d.plan⟩
 
 open Advice.Coalescence in
 /-- Reverse coalescence at every finite horizon, with one width bound

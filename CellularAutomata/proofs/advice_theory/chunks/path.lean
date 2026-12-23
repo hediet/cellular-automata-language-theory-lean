@@ -87,21 +87,24 @@ theorem width (h : A.HasPrefixMenu K c) (lengths : ∀ i, (w i).length = i)
   exact le_antisymm (le_of_not_gt fun lt => distinct _ _ hn hi lt eq.symm)
     (le_of_not_gt fun lt => distinct _ _ hi hn lt eq)
 
-theorem total (bound : ∀ p (jobs : Finset ℕ), (∀ n ∈ jobs, Live y c p n) → jobs.card ≤ K)
-    (N : ℕ) : ∑ n ∈ Finset.range (N+1), cost y n ≤ (c+1)*(N*K) := by
+theorem total_of_width (charge : ℕ → ℕ) (le : ∀ n, charge n ≤ n)
+    (bound : ∀ p (jobs : Finset ℕ),
+      (∀ n ∈ jobs, p ≤ n ∧ (c+1)*(n-p) < charge n) → jobs.card ≤ K)
+    (N : ℕ) : ∑ n ∈ Finset.range (N+1), charge n ≤ (c+1)*(N*K) := by
   classical
+  let live := fun p n => p ≤ n ∧ (c+1)*(n-p) < charge n
   let P := Finset.Ioc 0 N
   have pay (n) (hn : n ∈ Finset.range (N+1)) :
-      cost y n ≤ (c+1)*∑ p ∈ P, if Live y c p n then 1 else 0 := by
-    let d := cost y n
+      charge n ≤ (c+1)*∑ p ∈ P, if live p n then 1 else 0 := by
+    let d := charge n
     let k := (d+c)/(c+1)
-    have dn : d ≤ n := Nat.sub_le ..
+    have dn : d ≤ n := le n
     have kn : k ≤ n := by
       apply Nat.le_of_lt_succ
       apply (Nat.div_lt_iff_lt_mul (by omega : 0 < c+1)).mpr
       rw [Nat.succ_mul,Nat.mul_add,Nat.mul_one]; omega
     rw [← Finset.sum_filter,Finset.sum_const,smul_eq_mul,mul_one]
-    have sub : Finset.Ioc (n-k) n ⊆ P.filter (fun p => Live y c p n) := by
+    have sub : Finset.Ioc (n-k) n ⊆ P.filter (fun p => live p n) := by
       intro p hp
       obtain ⟨lo,hi⟩ := Finset.mem_Ioc.mp hp
       have key := Nat.mul_le_mul_left (c+1) (show n-p+1 ≤ k by omega)
@@ -120,10 +123,14 @@ theorem total (bound : ∀ p (jobs : Finset ℕ), (∀ n ∈ jobs, Live y c p n)
   rw [← Finset.mul_sum,Finset.sum_comm]
   apply Nat.mul_le_mul_left
   have step (p) (_ : p ∈ P) :
-      (∑ n ∈ Finset.range (N+1), if Live y c p n then 1 else 0) ≤ K := by
+      (∑ n ∈ Finset.range (N+1), if live p n then 1 else 0) ≤ K := by
     rw [← Finset.sum_filter,Finset.sum_const,smul_eq_mul,mul_one]
     exact bound p _ fun _ hn => (Finset.mem_filter.mp hn).2
   simpa [P] using Finset.sum_le_sum step
+
+theorem total (bound : ∀ p (jobs : Finset ℕ), (∀ n ∈ jobs, Live y c p n) → jobs.card ≤ K)
+    (N : ℕ) : ∑ n ∈ Finset.range (N+1), cost y n ≤ (c+1)*(N*K) :=
+  total_of_width (cost y) (fun _ => Nat.sub_le ..) bound N
 
 /-- Each distinct nonempty output prefix is written once. Proper ancestors
 are strictly earlier, even within a tick. This does not bound the number
