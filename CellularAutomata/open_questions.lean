@@ -250,8 +250,8 @@ theorem chunkedPrefixMenu_implies_uniform (h : chunkedPrefixMenu.statement) (A :
   exact ⟨⟨Advice.IsChunked.uniform,fun u => eq.mpr u.closed_and_menu⟩,
     ⟨Advice.IsUniformlyLocallySimulatable.closed_and_menu,fun m => (eq.mpr m).uniform⟩⟩
 
-/-- Binary collapse settles the first equivalence above. The second is
-still exactly the plain menu question: no simulator is supplied there. -/
+/-- The first equivalence above holds unconditionally on unary inputs
+and under binary collapse in general. The plain menu supplies no simulator. -/
 theorem chunkedPrefixMenu_iff_uniform_of_collapse (collapse : (lt_eq_rt Bool).statement) :
     chunkedPrefixMenu.statement ↔
       ∀ (α Γ : Type) [Alphabet α] [Alphabet Γ] (A : Advice α Γ),

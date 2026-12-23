@@ -56,24 +56,26 @@ theorem mounted (r : Rectangle) (β : Type) :
   rw [show v.length+1+1 = v.length+2 from rfl]
   omega
 
+theorem span_bound {r : Rectangle} (ok : r.Valid) {l : ℕ} (bits : r.G = 2*l)
+    (pow : r.L = 2^l) : span r.G r.L ≤ 144*(2^l)^3 := by
+  have upper := group_size ok Unit
+  rw [mounted] at upper
+  have many : 2^r.G = 2^l*2^l := by rw [bits,two_mul,pow_add]
+  have square : r.G*r.G ≤ 8*2^l := by
+    rw [bits,show 2*l*(2*l) = 4*(l*l) by ring]
+    have := Fan.square l
+    omega
+  refine le_trans ((Nat.le_add_left ..).trans upper) ?_
+  rw [many,pow]
+  calc
+    _ ≤ 8*(2*(2^l*2^l)*(8*2^l+2^l)) :=
+      Nat.mul_le_mul_left 8 (Nat.mul_le_mul_left _ (by omega))
+    _ = _ := by ring
+
 theorem time {r : Rectangle} (ok : r.Valid) {l : ℕ} (bits : r.G = 2*l) (pow : r.L = 2^l) :
     span r.G r.L + work r.G r.L < stride * epoch r.L := by
-  have size : span r.G r.L ≤ 144*(2^l)^3 := by
-    have upper := group_size ok Unit
-    rw [mounted] at upper
-    have many : 2^r.G = 2^l*2^l := by rw [bits,two_mul,pow_add]
-    have square : r.G*r.G ≤ 8*2^l := by
-      rw [bits,show 2*l*(2*l) = 4*(l*l) by ring]
-      have := Fan.square l
-      omega
-    refine le_trans ((Nat.le_add_left ..).trans upper) ?_
-    rw [many,pow]
-    calc
-      _ ≤ 8*(2*(2^l*2^l)*(8*2^l+2^l)) :=
-        Nat.mul_le_mul_left 8 (Nat.mul_le_mul_left _ (by omega))
-      _ = _ := by ring
   rw [work,show epoch r.L = epoch (2^l) by rw [pow]]
-  exact (Station.Cursor.clock (by decide) size).trans_lt
+  exact (Station.Cursor.clock (by decide) (span_bound ok bits pow)).trans_lt
     (Nat.mul_lt_mul_of_pos_right (by decide : 144*144*128 < stride) (by unfold epoch; positivity))
 
 end Rectangle.Extract

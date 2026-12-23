@@ -45,7 +45,7 @@ import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.path
 import CellularAutomata.proofs.advice_theory.chunks.autonomous
 import CellularAutomata.proofs.advice_theory.chunks.coalescence
-import CellularAutomata.proofs.advice_theory.chunks.interior
+import CellularAutomata.proofs.advice_theory.chunks.unary
 import CellularAutomata.proofs.advice_theory.chunks.unary_cost
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
@@ -1636,8 +1636,8 @@ theorem result_unary_page_runs {B : Advice Unit Γ} (h : B.IsUniformlyLocallySim
 
 open Advice.Unary in
 /-- The same finite recipe for every horizon, with linear column and
-record transfer bounds. The remaining task is the elapsed time of a
-local planner; it need not coordinate different horizons. -/
+record transfer bounds. The unconditional proof below instead prints
+the requested letters directly from the forward ledger. -/
 theorem result_unary_recipe {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
     ∃ (P : Recipe Γ) (C : ℕ), P.Sound B ∧
       (∀ N, ∑ n ∈ Finset.Icc 1 N, P.columns n ≤ C*N) ∧
@@ -1744,6 +1744,24 @@ theorem result_unary_interior {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimu
       (∀ c, Flat B (edge c d)) ∧
       (Fits series (fun t => d (t+1)*d (t+1)) → B.IsChunked) :=
   interior h
+
+open Advice.Unary in
+/-- One finite printer fills every suffix in deadline order, including
+all preparation, verification, repair and reordering. The ledger
+supplies sizes and trunk advances, not the requested letters. -/
+theorem result_unary_ledger_printer {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable)
+    {I : Type} [Alphabet I] {e : Edges I Γ} (plan : e.Ledger) : Flat B e.lengths :=
+  plan.flat h
+
+/-- Unary input, arbitrary output alphabet. No clock collapse, supplied
+planner, or effectiveness hypothesis on prefix menus is needed. -/
+theorem result_unary_chunked_iff_uniform (B : Advice Unit Γ) :
+    B.IsChunked ↔ B.IsUniformlyLocallySimulatable :=
+  Advice.unary_chunked_iff_uniform B
+
+theorem result_unary_restartable_eq_uniform :
+    Fractional.restartableAdvices Unit Γ = Advice.uniformlyLocallySimulatableAdvices Unit Γ :=
+  Set.ext fun B => Fractional.restartable_iff_chunked.trans (result_unary_chunked_iff_uniform B)
 
 /-- At each RT cut commit the still unwritten part of the answer on the
 whole prefix. No increase in the number of letters per step is needed. -/
