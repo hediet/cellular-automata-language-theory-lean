@@ -42,6 +42,7 @@ import CellularAutomata.proofs.advice_theory.chunks.factor
 import CellularAutomata.proofs.advice_theory.chunks.lists
 import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
+import CellularAutomata.proofs.advice_theory.chunks.path
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.replay.linker
@@ -1568,6 +1569,19 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+open Advice.Suffixes in
+/-- On unary input, schedule each output-trie vertex once, with bounded
+work per microtick. An RT test recognizes the reused part of a given
+answer at a marked positive depth. Neither assertion supplies RT links. -/
+theorem result_unary_trie_schedule {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    let y := fun n => B (List.replicate n ())
+    (∃ K c time, Schedule y K c time) ∧
+    ∃ L ∈ ℒ (CA_rt Bool), ∀ n i, 0 < i → i ≤ n →
+      (List.replicate i true ++ List.replicate (n-i) false ∈ L ↔ i ≤ reuse y n) := by
+  obtain ⟨K,c,_,_,_,_,time,sched⟩ := h.unary_suffixes
+  obtain ⟨P,test,spec⟩ := reuse_test h.closed_and_menu.1.some
+  exact ⟨⟨K,c,time,sched⟩,⟨{w | P w},MenuTests.Test.iff_rt.mp test,spec⟩⟩
 
 open UniformLocal.Pace UniformLocal.Pace.Visibility in
 /-- A specific prefix menu from a labelled simulator and a retimed
