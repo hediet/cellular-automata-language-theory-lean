@@ -45,7 +45,7 @@ import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.path
 import CellularAutomata.proofs.advice_theory.chunks.autonomous
 import CellularAutomata.proofs.advice_theory.chunks.coalescence
-import CellularAutomata.proofs.advice_theory.chunks.flat
+import CellularAutomata.proofs.advice_theory.chunks.interior
 import CellularAutomata.proofs.advice_theory.chunks.unary_cost
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
@@ -1733,6 +1733,17 @@ theorem result_binary_strict_of_uniform_not_chunked (uniform : A.IsUniformlyLoca
     (outside : ¬A.IsChunked) : ℒ (CA_rt Bool) ⊂ ℒ (CA_lt Bool) :=
   ssubset_of_subset_of_ne ca_rt_subset_ca_lt fun collapse =>
     outside ((result_chunked_iff_uniform_of_collapse collapse A).mpr uniform)
+
+open Advice.Unary in
+/-- On one request schedule, fill every printable tail family whose
+lengths have linear sum of squares. In particular the last `c * sqrt d`
+letters (clipped to the request) are available for each fixed `c`. -/
+theorem result_unary_interior {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    ∃ (d : ℕ → ℕ), (∀ t, d (t+1) ≤ t+1) ∧ Meter series (fun t => d (t+1)) ∧
+      (∀ u, Tail d u → Flat B u ∧ (B.IsChunked ↔ Frames series (core B d u))) ∧
+      (∀ c, Flat B (edge c d)) ∧
+      (Fits series (fun t => d (t+1)*d (t+1)) → B.IsChunked) :=
+  interior h
 
 /-- At each RT cut commit the still unwritten part of the answer on the
 whole prefix. No increase in the number of letters per step is needed. -/

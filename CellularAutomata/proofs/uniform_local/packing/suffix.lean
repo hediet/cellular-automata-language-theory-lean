@@ -64,7 +64,7 @@ structure Correct (A : Advice Unit β) : Prop where
   sizes : ∀ H n d, H ≤ n → n ≤ 2*H → P.cutoff ≤ d → d ≤ n →
     (shape P.a n d).Sized P.T P.D H
 
-private theorem spot_exists (A : Advice Unit β) (cl : A.rt_closed) :
+theorem spot_exists (A : Advice Unit β) (cl : A.rt_closed) :
     ∃ C : CArtTransducer Bool β, ∀ n p, p < n →
       C.trace (List.replicate p false ++ List.replicate (n-p) true) (n-1) =
         (answer A n)[p]?.getD default := by

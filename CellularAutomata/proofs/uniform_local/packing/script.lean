@@ -91,7 +91,7 @@ theorem log_append (l r : Word (Pipe.Op α I)) (u : I → Word α) :
     | add i x => simp [log,ih]
     | copy i j => by_cases e : i = j <;> simp [log,ih,e]
 
-private theorem chain (i : I) (w : Word α) (u : I → Word α) :
+theorem chain (i : I) (w : Word α) (u : I → Word α) :
     let l := w.map (Pipe.Op.add i)
     l.foldl Pipe.Op.act u = Function.update u i (u i ++ w) ∧ log l u = [] := by
   induction w generalizing u with
@@ -145,6 +145,11 @@ private theorem compiled (m : ℕ) (p : Script α) (i : ℕ) (fits : i+p.depth �
 theorem deploy (p : Script α) {m : ℕ} (fits : p.depth ≤ m) :
     log (code m p 0) (fun _ => []) = (p.visit []).2 :=
   (compiled m p 0 (by omega) (fun _ => [])).2.2
+
+theorem resume (p : Script α) {m : ℕ} (fits : p.depth ≤ m) (u : Fin (m+1) → Word α) :
+    log (code m p 0) u = (p.visit (u 0)).2 := by
+  have first : reg m 0 = 0 := Fin.ext (Nat.min_zero _)
+  simpa only [first] using (compiled m p 0 (by omega) u).2.2
 
 end Script
 end CellularAutomata.UniformLocal.Pace.Packing
