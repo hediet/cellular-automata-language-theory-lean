@@ -58,6 +58,16 @@ def prefixes (k : ℕ) := (List.range (k+1)).flatMap names
     ds ∈ prefixes k ↔ ds.length ≤ k := by
   simp [prefixes]
 
+theorem unique_prefixes (k : ℕ) : (prefixes k).Nodup := by
+  induction k with
+  | zero => simp [prefixes,names]
+  | succ k ih =>
+    rw [prefixes,List.range_succ,List.flatMap_append,List.flatMap_singleton]
+    refine List.nodup_append'.mpr ⟨ih,unique _,fun v h g => ?_⟩
+    have : v.length ≤ k := mem_prefixes.mp h
+    have := mem.mp g
+    omega
+
 theorem count_prefixes (k : ℕ) : (prefixes k).length ≤ 2*2^k := by
   induction k with
   | zero => decide

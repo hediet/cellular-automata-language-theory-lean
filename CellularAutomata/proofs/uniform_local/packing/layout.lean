@@ -77,7 +77,7 @@ theorem bound (a k : ℕ) : sites a k ≤ 2^k*(logs a k+3+3*a) := by
     rw [← Nat.mul_add]
     exact Nat.mul_le_mul_left _ (by omega)
 
-private theorem square (k : ℕ) : k*k ≤ 2*2^k := by
+theorem square (k : ℕ) : k*k ≤ 2*2^k := by
   induction k with
   | zero => decide
   | succ k ih =>

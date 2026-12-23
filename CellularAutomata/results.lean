@@ -61,7 +61,7 @@ import CellularAutomata.proofs.advice_theory.intervals.colors
 import CellularAutomata.proofs.advice_theory.intervals.menu
 import CellularAutomata.proofs.causal_simulation
 import CellularAutomata.proofs.uniform_local
-import CellularAutomata.proofs.uniform_local.packing.rounds
+import CellularAutomata.proofs.uniform_local.packing.supply
 import CellularAutomata.frontier
 
 /-!
@@ -1612,6 +1612,16 @@ theorem result_unary_suffix_runs {B : Advice Unit Γ} (h : B.IsUniformlyLocallyS
       b.rounds P ≤ C*(2*b.H+∑ n ∈ b.jobs, b.d n) ∧
       ∀ n ∈ b.jobs, b.word P n = ((B (List.replicate n ())).drop (b.start n)).map some :=
   Batch.runs h
+
+open UniformLocal.Pace.Packing in
+/-- The spaced extraction run pays for all rolling-page updates.
+Every connected placement of the terminals supplies the exact
+verification list, including repeated proposals. -/
+theorem result_unary_page_runs {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    ∃ (P : Kit Γ) (C : ℕ), ∀ b : Batch, 0 < b.H → b.Fits →
+      b.spaced P ≤ C*(2*b.H+∑ n ∈ b.jobs, b.d n) ∧ b.Feeds P ∧
+      ∀ n ∈ b.jobs, b.word P n = ((B (List.replicate n ())).drop (b.start n)).map some :=
+  Batch.paced h
 
 open Advice.Unary in
 /-- The same finite recipe for every horizon, with linear column and

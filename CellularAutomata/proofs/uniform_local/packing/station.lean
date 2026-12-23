@@ -122,6 +122,12 @@ def side (m t : ℕ) (pos : Bool) : ℤ :=
   let d := (m:ℤ)-1-t
   if pos then d else -d
 
+theorem flags (pos : 0 < B) (t : ℕ) :
+    let bus := (processor C T).pipe.scan (Column.empty (pulse B)) (marked x n G bit)
+    (bus t).1 = pulse B t ∧ ((bus t).2.1.isSome = true ↔ t < x.length) := by
+  rw [Column.scan (realized C T x n G B bit pos),marked_length]
+  simp [Column.bus,Column.slice]
+
 theorem completed (pos : 0 < B) (k : ℕ) (live : (k+1)*B < x.length)
     (sign : Bool) (i : T.Slot) :
     let bus := (processor C T).pipe.scan (Column.empty (pulse B)) (marked x n G bit)

@@ -18,28 +18,30 @@ namespace Extract
 
 variable (T : Reader (Label β) β) (D H : ℕ)
 
-def addresses (β : Type) :=
-  (Fan.names (r.k-r.G) ×ˢ (Fan.prefixes r.G).dedup).map fun u =>
-    r.raw (β := β) (u.1 ++ u.2)
+noncomputable def groups : List (Word Bool × Fin (2*bins D) × Bool × T.Slot) :=
+  Fan.names (r.k-r.G) ×ˢ Finset.univ.toList
 
 noncomputable def roster : List (Ticket T D) :=
-  (addresses r β ×ˢ Finset.univ.toList).filter fun c => decide
+  ((groups r T D ×ˢ Fan.prefixes r.G).map fun x =>
+    (r.raw (β := β) (x.1.1 ++ x.2),x.1.2)).filter fun c => decide
     (r.n < c.1.length+r.G ∧ boundary D H (epoch r.L) c.2.1.val * epoch r.L < c.1.length)
 
 omit [Alphabet β] in
 private theorem unique : (roster r T D H).Nodup := by
   apply List.Nodup.filter
-  refine List.Nodup.product ?_ (Finset.nodup_toList _)
-  apply List.Nodup.map_on _ ((Fan.unique _).product (List.nodup_dedup _))
-  rintro ⟨u,v⟩ h ⟨w,x⟩ g eq
-  have hu := Fan.mem.mp (List.mem_product.mp h).1
-  have hw := Fan.mem.mp (List.mem_product.mp g).1
-  have names : u ++ v = w ++ x := raw_injective r eq
+  unfold groups
+  apply List.Nodup.map_on _ (((Fan.unique _).product (Finset.nodup_toList _)).product
+    (Fan.unique_prefixes _))
+  rintro ⟨⟨u,i⟩,v⟩ h ⟨⟨w,j⟩,x⟩ g eq
+  have hu := Fan.mem.mp (List.mem_product.mp (List.mem_product.mp h).1).1
+  have hw := Fan.mem.mp (List.mem_product.mp (List.mem_product.mp g).1).1
+  have names : u ++ v = w ++ x := raw_injective r (Prod.mk.inj eq).1
+  have slots : i = j := (Prod.mk.inj eq).2
   have same : u = w := by
     have split := congrArg (List.take (r.k-r.G)) names
     rwa [← hu,List.take_left,hu,← hw,List.take_left] at split
   subst w
-  rw [List.append_cancel_left names]
+  rw [List.append_cancel_left names,slots]
 
 variable {r}
 
@@ -56,16 +58,13 @@ theorem roster_set (ok : r.Valid) :
   simp only [List.mem_toFinset,roster,List.mem_filter,Finset.mem_univ,and_true,
     decide_eq_true_eq,tickets,Finset.mem_filter,Finset.mem_product]
   refine and_congr_left fun ⟨late,_⟩ => ?_
-  conv => lhs; arg 2; change (c.1,c.2)
-  rw [List.mem_product,Finset.mem_toList,and_iff_left (Finset.mem_univ _)]
-  unfold addresses
+  unfold groups
   constructor
   · intro h
-    obtain ⟨⟨u,v⟩,mem,rfl'⟩ := List.mem_map.mp h
-    have len := Fan.mem.mp (List.mem_product.mp mem).1
-    have last := Fan.mem_prefixes.mp (List.mem_dedup.mp (List.mem_product.mp mem).2)
+    obtain ⟨⟨⟨u,j⟩,v⟩,mem,rfl⟩ := List.mem_map.mp h
+    have len := Fan.mem.mp (List.mem_product.mp (List.mem_product.mp mem).1).1
+    have last := Fan.mem_prefixes.mp (List.mem_product.mp mem).2
     have := ok.group.1
-    rw [← rfl']
     exact station (by simp only [List.length_append];omega)
   intro mem
   obtain ⟨le,eq⟩ := station_code _ mem
@@ -74,9 +73,9 @@ theorem roster_set (ok : r.Valid) :
       _ = (r.raw (β := β) (r.code c.1)).length := congrArg List.length eq.symm
       _ = _ := by rw [raw_eq,List.length_append,List.length_map]
   have := stem_size ok β
-  refine List.mem_map.mpr ⟨((r.code c.1).take (r.k-r.G),(r.code c.1).drop (r.k-r.G)),?_,?_⟩
+  refine List.mem_map.mpr ⟨(((r.code c.1).take (r.k-r.G),c.2),(r.code c.1).drop (r.k-r.G)),?_,?_⟩
   · simp [List.mem_product]; omega
-  simpa only [List.take_append_drop] using eq
+  simp only [List.take_append_drop,eq]
 
 theorem roster_size (ok : r.Valid) :
     (roster r T D H).length = (r.tickets T D H (epoch r.L)).card := by
