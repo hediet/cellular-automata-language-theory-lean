@@ -45,6 +45,7 @@ import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.path
 import CellularAutomata.proofs.advice_theory.chunks.autonomous
 import CellularAutomata.proofs.advice_theory.chunks.coalescence
+import CellularAutomata.proofs.advice_theory.chunks.flat
 import CellularAutomata.proofs.advice_theory.chunks.unary_cost
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
@@ -1592,6 +1593,16 @@ theorem result_unary_tier_trace {B : Advice Unit Γ} (h : B.IsUniformlyLocallySi
       ∀ N, ∑ n ∈ Finset.range (N+1), (e.label n).length ≤ rate c K*(N*(K*K)) := by
   obtain ⟨c,K,w,d⟩ := of_uniform h
   exact ⟨c,K,w,d,d.plan⟩
+
+open Advice.Unary in
+/-- Print one request per deadline on a line in linear time. Chunking
+is equivalent to printing just the requested suffixes, in deadline
+order and last letter first within each suffix, with no delimiters. -/
+theorem result_unary_flat_criterion {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    ∃ (d : ℕ → ℕ) (C : ℕ), (∀ n, d n ≤ n) ∧
+      (∀ N, ∑ i ∈ Finset.range (N+1), d i ≤ C*N) ∧
+      Printable (fun b => requests d (4*b-1)) ∧ (B.IsChunked ↔ Flat B d) :=
+  flat_criterion h
 
 open UniformLocal.Pace.Packing in
 /-- A single table and fixed tests recover every requested unary suffix.
