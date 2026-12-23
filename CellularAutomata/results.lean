@@ -44,6 +44,7 @@ import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.path
 import CellularAutomata.proofs.advice_theory.chunks.autonomous
+import CellularAutomata.proofs.advice_theory.chunks.coalescence
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.replay.linker
@@ -1576,6 +1577,15 @@ costs no power, even at the exact `n-1` deadline. -/
 theorem result_unary_paced_iff_chunked (B : Advice Unit Γ) :
     (∃ k, 0 < k ∧ Advice.Unary.Paced B k) ↔ B.IsChunked :=
   Advice.Unary.paced_iff_chunked B
+
+open Advice.Coalescence in
+/-- Reverse coalescence at every finite horizon, with one width bound
+independent of the horizon. The sweep is not an autonomous generator. -/
+theorem result_unary_coalescence {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    let y := fun n => B (List.replicate n ())
+    ∃ c R, ∀ N, ∃ rows : ℕ → Finset Group, ∃ u, Playback y c N rows u ∧
+      ∀ t, Layer y c N t (rows t) ∧ Refines (rows (t+1)) (rows t) ∧ (rows t).card ≤ R :=
+  h.unary_sweep
 
 open Advice.Suffixes in
 /-- On unary input, schedule each output-trie vertex once, with bounded
