@@ -45,7 +45,7 @@ import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.path
 import CellularAutomata.proofs.advice_theory.chunks.autonomous
 import CellularAutomata.proofs.advice_theory.chunks.coalescence
-import CellularAutomata.proofs.advice_theory.chunks.tier_tests
+import CellularAutomata.proofs.advice_theory.chunks.unary_cost
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.replay.linker
@@ -1602,6 +1602,19 @@ theorem result_unary_suffix_batch {B : Advice Unit Γ} (h : B.IsUniformlyLocally
       ∀ H n d, H ≤ n → n ≤ 2*H → d ≤ n →
         P.suffix H n d = (B (List.replicate n ())).drop (n-d) :=
   Kit.batch h
+
+open Advice.Unary in
+/-- The same finite recipe for every horizon, with linear column and
+record transfer bounds. The remaining task is the elapsed time of a
+local planner; it need not coordinate different horizons. -/
+theorem result_unary_recipe {B : Advice Unit Γ} (h : B.IsUniformlyLocallySimulatable) :
+    ∃ (P : Recipe Γ) (C : ℕ), P.Sound B ∧
+      (∀ N, ∑ n ∈ Finset.Icc 1 N, P.columns n ≤ C*N) ∧
+      (∀ n, ∑ i ∈ P.crossed n, P.demand i ≤ P.speed*(P.demand n*P.width)) ∧
+      (Plannable P.plan → B.IsChunked) := by
+  obtain ⟨P,ok⟩ := Recipe.exists_sound h
+  obtain ⟨C,linear⟩ := ok.linear_columns
+  exact ⟨P,C,ok,linear,ok.insertion,ok.of_plan⟩
 
 open Advice.Coalescence in
 /-- Reverse coalescence at every finite horizon, with one width bound
