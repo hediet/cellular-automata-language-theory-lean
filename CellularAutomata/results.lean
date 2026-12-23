@@ -43,6 +43,7 @@ import CellularAutomata.proofs.advice_theory.chunks.lists
 import CellularAutomata.proofs.advice_theory.chunks.near
 import CellularAutomata.proofs.advice_theory.chunks.pair_reader
 import CellularAutomata.proofs.advice_theory.chunks.path
+import CellularAutomata.proofs.advice_theory.chunks.autonomous
 import CellularAutomata.proofs.advice_theory.chunks.sharp
 import CellularAutomata.proofs.advice_theory.chunks.smoothing.menu
 import CellularAutomata.proofs.advice_theory.chunks.replay.linker
@@ -1569,6 +1570,12 @@ theorem result_chunked_implications (A : Advice α Γ) :
     (A.IsChunked → A.IsUniformlyLocallySimulatable) ∧
     (A.IsUniformlyLocallySimulatable → Nonempty A.rt_closed ∧ ∃ K c, A.HasPrefixMenu K c) :=
   ⟨Advice.IsChunked.uniform, Advice.IsUniformlyLocallySimulatable.closed_and_menu⟩
+
+/-- On unary input a constant period between autonomous register updates
+costs no power, even at the exact `n-1` deadline. -/
+theorem result_unary_paced_iff_chunked (B : Advice Unit Γ) :
+    (∃ k, 0 < k ∧ Advice.Unary.Paced B k) ↔ B.IsChunked :=
+  Advice.Unary.paced_iff_chunked B
 
 open Advice.Suffixes in
 /-- On unary input, schedule each output-trie vertex once, with bounded
